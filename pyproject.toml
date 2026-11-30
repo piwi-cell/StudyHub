@@ -12,6 +12,7 @@ dependencies = [
     "anthropic==2.3.0",
     "pypdf==6.21.2",
     "python-multipart==0.0.32",
+    "mcp==2.3.0",
 ]
 
 [dependency-groups]

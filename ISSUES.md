@@ -122,6 +122,15 @@ D Integrationen (`int/`). Stretch-Ziele sind mit ⭐ markiert.
 - [x] Tests mit ersetztem Claude-Aufruf (`tests/test_chat.py`)
 - [ ] Live-Test mit angemeldetem Claude-Abo auf dem Mac (Dokument, kleiner Kurs, großer Kurs)
 
+### H15 · MCP-Server für Claude Desktop wiederherstellen
+**Branch:** `ki/mcp-server`
+
+- [x] `server/mcp_server.py` aus H11 zurück, Lerncoach-Prompt im Server selbst (ohne Claude-Desktop-Knopf)
+- [x] Abhängigkeit `mcp` wieder in `pyproject.toml`/`uv.lock`, Lizenz in `THIRD_PARTY_NOTICES.md`
+- [x] Tests `tests/test_mcp_server.py` laufen gegen den aktuellen Stand
+- [x] `docs/mcp.md`: Einrichtung von Hand
+- [ ] Live-Test in Claude Desktop auf dem Mac
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
