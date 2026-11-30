@@ -167,8 +167,20 @@ def mirror_files(hidden: bool = False) -> list[Path]:
         return []
     skip = studyhub.hidden_files()
     return [p for p in MIRROR_DIR.rglob("*")
-            if p.is_file() and not any(part.startswith(".") for part in p.relative_to(MIRROR_DIR).parts)
+            if p.is_file() and not p.name.startswith("~$")  # Office-Sperrdateien verschwinden jederzeit
+            and not any(part.startswith(".") for part in p.relative_to(MIRROR_DIR).parts)
             and (core.nfc(p.relative_to(MIRROR_DIR).as_posix()) in skip) == hidden]
+
+
+def file_infos(paths: list[Path], cached: dict[str, dict]) -> list[dict]:
+    """file_info für alle Dateien; Dateien, die seit dem Auflisten verschwunden sind, fallen weg."""
+    infos = []
+    for path in paths:
+        try:
+            infos.append(file_info(path, cached))
+        except FileNotFoundError:
+            continue
+    return infos
 
 
 def file_info(path: Path, cached: dict[str, dict]) -> dict:
@@ -366,7 +378,7 @@ def include_new(body: IncludeNew) -> dict:
 @app.get("/api/files", dependencies=[api])
 def list_files() -> dict:
     cached = cached_by_path()
-    files = [file_info(p, cached) for p in mirror_files()]
+    files = file_infos(mirror_files(), cached)
     files.sort(key=lambda f: (f["course"].casefold(), f["folder"].casefold(), f["name"].casefold()))
     return {"files": files}
 
@@ -716,7 +728,7 @@ def telegram_test() -> dict:
 def studyhub_data() -> dict:
     """Alle Daten für ui/studyhub im Format von DATEN und MODUL_DETAILS (siehe docs/studyhub-api.md)."""
     config, cached = core.load_config(), cached_by_path()
-    files = [file_info(p, cached) for p in mirror_files()]
+    files = file_infos(mirror_files(), cached)
     status = core.load_state()
     data = studyhub.overview(config, files, cached, studyhub.load_state(), karten=cards.load(),
                              exams=studyhub.load_exams(), hidden=[file_info(p, cached) for p in mirror_files(True)])

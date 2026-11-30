@@ -196,3 +196,17 @@ def test_same_semester_with_different_spellings():
     semester = studyhub.overview(config, [], {}, {}, now=NOW)["daten"]["semester"]
     assert [(s["name"], s["status"], len(s["module"])) for s in semester] == [
         ("HWS 2026", "aktuell", 2), ("FSS 2026", "abgeschlossen", 1)]
+
+
+def test_studyhub_survives_lock_files_and_vanished_files():
+    """Office-Sperrdateien (~$…) und tote Links im Spiegel dürfen StudyHub nicht lahmlegen."""
+    core.save_config({"uni_id": "demo", "target_dir": "", "courses": {}})
+    folder = core.MIRROR_DIR / "VWL/Folien"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Einfuehrung.pptx").write_bytes(b"x")
+    (folder / "~$Einfuehrung.pptx").write_bytes(b"x")
+    (folder / "weg.pdf").symlink_to(folder / "gibt-es-nicht.pdf")
+    data = TestClient(app).get("/api/studyhub", headers=AUTH)
+    assert data.status_code == 200
+    namen = [f["name"] for g in data.json()["details"]["vwl"]["dokumente"] for f in g["dateien"]]
+    assert namen == ["Einfuehrung.pptx"]
