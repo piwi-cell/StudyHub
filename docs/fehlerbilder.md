@@ -6,12 +6,14 @@ mit den letzten Zeilen von `ILIAS-Sync.log` und `ILIAS-Sync-pferd.log`. Einträg
 als Nachschlagewerk.
 
 Format je Eintrag: Überschrift `### F<nr> · Titel`, darunter die Zeilen `- **Symptom:**`, `- **Erkennung:**`
-(optional, Ausdruck in Backticks), `- **Ursache:**`, `- **Prüfung:**`, `- **Lösung:**`. Neue Fehlerbilder
+(optional, Ausdruck in Backticks), `- **Bereich:**` (optional; `Abgleich` = gilt als erledigt, wenn danach ein
+Abgleich gelungen ist), `- **Ursache:**`, `- **Prüfung:**`, `- **Lösung:**`. Neue Fehlerbilder
 bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 
 ### F01 · ILIAS-Anmeldung abgelehnt
 - **Symptom:** Mitteilung „ILIAS-Anmeldung fehlgeschlagen“, keine neuen Dateien.
 - **Erkennung:** `Anmeldung abgelehnt|Uni-ID oder Passwort falsch`
+- **Bereich:** Abgleich
 - **Ursache:** Uni-Passwort geändert oder falsch gespeichert.
 - **Prüfung:** `studyhub_status` → `passwort_gespeichert`; Protokoll `ILIAS-Sync-pferd.log`.
 - **Lösung:** In StudyHub unter Einstellungen › ILIAS-Zugang neu anmelden.
@@ -19,6 +21,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F02 · Kein Passwort im Schlüsselbund
 - **Symptom:** Abgleich bricht sofort ab.
 - **Erkennung:** `Kein Passwort im Schlüsselbund`
+- **Bereich:** Abgleich
 - **Ursache:** Eintrag im Schlüsselbund fehlt (neu eingerichtet, gelöscht, Uni-ID gewechselt).
 - **Prüfung:** `studyhub_status` → `passwort_gespeichert`.
 - **Lösung:** Einstellungen › ILIAS-Zugang neu anmelden.
@@ -26,6 +29,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F03 · Zweiter Faktor verlangt
 - **Symptom:** Abgleich scheitert trotz richtigem Passwort.
 - **Erkennung:** `zweiten Faktor`
+- **Bereich:** Abgleich
 - **Ursache:** Das ILIAS-Konto verlangt eine Zwei-Faktor-Anmeldung; PFERD unterstützt das hier nicht.
 - **Prüfung:** Im Browser bei ILIAS anmelden und schauen, ob ein zweiter Faktor kommt.
 - **Lösung:** Derzeit keine automatische; Problem an den Maintainer melden.
@@ -33,6 +37,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F04 · ILIAS nicht erreichbar
 - **Symptom:** „ILIAS nicht erreichbar“ nach etwa einer Stunde Fehlversuchen.
 - **Erkennung:** `keine Verbindung zu ILIAS|ClientConnector`
+- **Bereich:** Abgleich
 - **Ursache:** Kein Internet, VPN/Proxy, ILIAS-Wartung.
 - **Prüfung:** `studyhub_status` → `abgleich_fehlversuche`; ilias.uni-mannheim.de im Browser öffnen.
 - **Lösung:** Netz prüfen, später erneut synchronisieren. Bei Wartung abwarten.
@@ -40,6 +45,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F05 · Kursübersicht nicht gelesen
 - **Symptom:** Abgleich endet ohne neue Dateien, Meldung „Kursübersicht nicht gelesen“.
 - **Erkennung:** `Kursübersicht nicht gelesen`
+- **Bereich:** Abgleich
 - **Ursache:** ILIAS hat die Seite geändert oder PFERD ist abgestürzt.
 - **Prüfung:** `ILIAS-Sync-pferd.log` vollständig lesen (Traceback).
 - **Lösung:** Erneut versuchen; bleibt es, mit Ausschnitt aus dem PFERD-Protokoll an den Maintainer melden.
@@ -47,6 +53,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F06 · Abgleich nach 45 Minuten abgebrochen
 - **Symptom:** Abgleich hängt lange und bricht ab.
 - **Erkennung:** `Abbruch nach 45 Minuten`
+- **Bereich:** Abgleich
 - **Ursache:** Sehr große Kurse (Videos) oder langsame Verbindung.
 - **Prüfung:** Welche Kurse aktiv sind (`list_courses`), Größe neuer Dateien.
 - **Lösung:** Kurse mit großen Videos in Einstellungen › Kurse abwählen oder später erneut starten.
@@ -54,6 +61,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F07 · Noch nicht eingerichtet
 - **Symptom:** Abgleich macht nichts.
 - **Erkennung:** `Noch nicht eingerichtet`
+- **Bereich:** Abgleich
 - **Ursache:** Uni-ID oder Zielordner fehlen in den Einstellungen.
 - **Prüfung:** `studyhub_status` → `eingerichtet`, `zielordner`.
 - **Lösung:** StudyHub öffnen und die Einrichtung abschließen.
@@ -61,6 +69,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F08 · Abgleich läuft bereits
 - **Symptom:** „Ein Abgleich läuft bereits“, obwohl nichts passiert.
 - **Erkennung:** `Ein Abgleich läuft bereits`
+- **Bereich:** Abgleich
 - **Ursache:** Hintergrund-Job und App starten gleichzeitig; selten ein hängender PFERD-Prozess.
 - **Prüfung:** Aktivitätsanzeige nach `pferd_runner` suchen.
 - **Lösung:** Einige Minuten warten. Hängt ein Prozess über 45 Minuten, beenden und erneut synchronisieren.
@@ -68,6 +77,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F09 · Unerwarteter Fehler im Abgleich
 - **Symptom:** Mitteilung „StudyHub: unerwarteter Fehler“.
 - **Erkennung:** `Unerwarteter Fehler`
+- **Bereich:** Abgleich
 - **Ursache:** Programmfehler; der Traceback steht im Protokoll.
 - **Prüfung:** Die Zeilen nach „Unerwarteter Fehler“ in `ILIAS-Sync.log` lesen.
 - **Lösung:** Ursache aus dem Traceback beheben (siehe KI-Einweisung, Abschnitt Code) oder melden.
@@ -75,6 +85,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F10 · Datei nicht in den Zielordner kopiert
 - **Symptom:** Datei ist in StudyHub, aber nicht im Finder.
 - **Erkennung:** `Zielordner: .* nicht kopiert`
+- **Bereich:** Abgleich
 - **Ursache:** Zielordner nicht erreichbar (iCloud nicht synchronisiert, externes Laufwerk fehlt) oder Rechte.
 - **Prüfung:** `studyhub_diagnose` → Prüfung „Zielordner“; Ordner im Finder öffnen.
 - **Lösung:** Laufwerk bzw. iCloud Drive verfügbar machen, erneut synchronisieren. Gelöschte Dateien kopiert
@@ -125,7 +136,8 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F17 · MCP-Server „studyhub“ fehlt in Claude Desktop
 - **Symptom:** Claude kennt die StudyHub-Werkzeuge nicht.
 - **Ursache:** Eintrag in `claude_desktop_config.json` fehlt oder Pfad falsch; Claude Desktop nicht neu gestartet.
-- **Prüfung:** Claude Desktop › Einstellungen › Entwickler; Pfad zum Programmordner (siehe `docs/mcp.md`).
+- **Prüfung:** Claude Desktop › Einstellungen › Entwickler; Pfad zum Programmordner (siehe `docs/mcp.md`). Der
+  Eintrag kann auch anders heißen (bei älteren Installationen `ilias-lerner`); entscheidend ist der Pfad zu `server/mcp_server.py`.
 - **Lösung:** Eintrag nach `docs/mcp.md` setzen, Claude Desktop mit ⌘Q beenden und neu öffnen.
 
 ### F18 · Seiten als Bild nicht verfügbar
