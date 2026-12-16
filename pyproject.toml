@@ -13,6 +13,8 @@ dependencies = [
     "pypdf==6.21.2",
     "python-multipart==0.0.32",
     "mcp==2.3.0",
+    "playwright==1.66.0",    # ecoreps: Anmeldefenster, Abruf, PDF-Druck (nutzt installiertes Chrome)
+    "segno==1.6.6",          # QR-Codes auf den Videokarten der ecoreps-PDFs
 ]
 
 [dependency-groups]

@@ -197,6 +197,7 @@ button { font: inherit; color: inherit; }
   transition: transform var(--dauer) var(--ease), box-shadow var(--dauer) var(--ease);
 }
 .knopf-hell:hover { box-shadow: var(--glas-rim), var(--schatten-2); }
+.knopf-hell:disabled { opacity: .45; cursor: default; box-shadow: var(--glas-rim); }
 
 /* Drück-Effekt für alles Klickbare */
 .pille:active, .knopf-hell:active, .kachel:active, .chip:active,

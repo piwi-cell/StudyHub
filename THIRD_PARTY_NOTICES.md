@@ -38,6 +38,7 @@ PFERD (Programm zum Abruf der ILIAS-Dateien, github.com/Garmelon/PFERD) wird unv
 | docstring-parser | 0.18.0 | MIT |
 | fastapi | 0.162.0 | MIT |
 | frozenlist | 1.8.0 | Apache-2.0 |
+| greenlet | 3.5.6 | MIT AND PSF-2.0 |
 | h11 | 0.16.0 | MIT |
 | httpcore | 1.0.9 | BSD-3-Clause |
 | httpcore2 | 2.16.0 | BSD-3-Clause |
@@ -60,11 +61,13 @@ PFERD (Programm zum Abruf der ILIAS-Dateien, github.com/Garmelon/PFERD) wird unv
 | opentelemetry-api | 1.45.1 | Apache-2.0 |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause |
 | pferd | 3.9.4 | MIT |
+| playwright | 1.66.0 | Apache-2.0 |
 | propcache | 0.5.4 | Apache-2.0 |
 | proxy-tools | 0.1.0 | MIT |
 | pycparser | 3.12 | BSD-3-Clause |
 | pydantic | 2.14.1 | MIT |
 | pydantic-core | 2.50.1 | MIT |
+| pyee | 13.0.1 | MIT |
 | pyjwt | 2.15.1 | MIT |
 | pyobjc-core | 12.2.2 | MIT |
 | pyobjc-framework-cocoa | 12.2.2 | MIT |
@@ -80,6 +83,7 @@ PFERD (Programm zum Abruf der ILIAS-Dateien, github.com/Garmelon/PFERD) wird unv
 | referencing | 0.37.0 | MIT |
 | rich | 15.0.0 | MIT |
 | rpds-py | 2026.9.1 | MIT |
+| segno | 1.6.6 | BSD-3-Clause |
 | sniffio | 1.3.1 | MIT / Apache-2.0 |
 | soupsieve | 3.0.4 | MIT |
 | sse-starlette | 3.5.1 | BSD-3-Clause |
@@ -113,3 +117,6 @@ httpx2-jsfetch, jeepney, pythonnet, pywin32, pywin32-ctypes, qtpy, secretstorage
 Ollama und die Gemma-Modelle installiert man selbst (ollama.com); für Gemma gelten die Gemma-Nutzungsbedingungen
 von Google. Die KI-Dienste (Anthropic, OpenAI, Google, ElevenLabs) nutzt man mit eigenem API-Key unter deren
 Bedingungen.
+
+Playwright druckt die ecoreps-PDFs mit dem installierten Google Chrome. Fehlt Chrome, lädt StudyHub beim ersten
+ecoreps-Abgleich ein Chromium von Playwright nach (BSD-3-Clause und die Lizenzen der enthaltenen Bibliotheken).

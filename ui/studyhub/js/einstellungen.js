@@ -4,7 +4,7 @@
 // Kurse und Einstellungen der App im StudyHub-Design.
 // Sie sprechen dieselben Endpunkte an wie ui/app.js:
 //   /api/courses (Kurse an/aus, umbenennen), /api/settings, /api/account, /api/ai/providers,
-//   /api/telegram/connect|test|disconnect
+//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Anmeldung, Abgleich, Lösungen)
 // Ohne laufende App (kein Token) zeigen sie nur einen Hinweis.
 // Zugangsdaten und API-Keys gehen nur an den lokalen Server (der legt sie im Schlüsselbund ab)
 // und werden nie angezeigt.
@@ -17,6 +17,7 @@ const EINSTELLUNGEN = {
   laedt: false,
   busy: "", // gerade laufende Aktion, z. B. "account"
   umbenennen: null, // Kurs-Titel, der gerade umbenannt wird
+  ecoreps: null, // Antwort von /api/ecoreps
 };
 
 const KI_NAMEN = { "claude-abo": "Claude (Abo)", claude: "Claude (API-Key)", openai: "ChatGPT", gemini: "Gemini", gemma: "Gemma" };
@@ -32,9 +33,10 @@ async function einstellungenLaden() {
   if (EINSTELLUNGEN.laedt) return;
   EINSTELLUNGEN.laedt = true;
   try {
-    const [settings, providers, kurse, nutzung] = await Promise.all([api("/api/settings"), api("/api/ai/providers"),
-      api("/api/courses"), api("/api/ai/usage").catch(() => null)]);
-    Object.assign(EINSTELLUNGEN, { settings, providers, kurse, nutzung, fehler: null });
+    const [settings, providers, kurse, nutzung, ecoreps] = await Promise.all([api("/api/settings"), api("/api/ai/providers"),
+      api("/api/courses"), api("/api/ai/usage").catch(() => null), api("/api/ecoreps").catch(() => null)]);
+    Object.assign(EINSTELLUNGEN, { settings, providers, kurse, nutzung, ecoreps, fehler: null });
+    if (ecoreps?.laeuft) ecorepsBeobachten();
   } catch (fehler) {
     EINSTELLUNGEN.fehler = fehler.message; // nicht endlos neu versuchen
   }
@@ -221,9 +223,79 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}`);
 
-    return `<div class="einst-raster">${zugang}${abgleich}${ki}${weitergabe}${info}</div>`;
+    return `<div class="einst-raster">${zugang}${abgleich}${ecorepsKarte()}${ki}${weitergabe}${info}</div>`;
   });
 };
+
+// ecoreps als Quelle: Kapitel als saubere PDFs unter <Kurs>/ecoreps/ (server/ecoreps/)
+function ecorepsKarte() {
+  const e = EINSTELLUNGEN.ecoreps;
+  if (!e) return "";
+  const a = e.aufgabe || {};
+  const laeuft = e.laeuft;
+  let stand = "";
+  if (laeuft && a.aufgabe === "anmeldung") stand = "Im Browserfenster bei ecoreps anmelden …";
+  else if (laeuft && a.fortschritt) stand = `Kapitel ${a.fortschritt.fertig} von ${a.fortschritt.gesamt}: ${esc(a.fortschritt.kapitel)}`;
+  else if (laeuft) stand = "Verbinde mit ecoreps …";
+  else if (a.fehler) stand = `<span class="chat-fehler">${esc(a.fehler)}</span>`;
+  else if (a.aufgabe === "abgleich" && a.ergebnis) {
+    const r = a.ergebnis;
+    stand = `Fertig: ${anzahl(r.neu.length, "PDF", "PDFs")} neu oder geändert, ${r.unveraendert} unverändert`
+      + (r.fehler.length ? `, ${r.fehler.length} mit Fehler (siehe Protokoll)` : "");
+  } else if (a.aufgabe === "anmeldung" && a.ergebnis) stand = "Angemeldet";
+  const gesperrt = e.demo || laeuft ? "disabled" : "";
+  const kurse = e.kurse.map((k) => {
+    const letzter = k.letzter ? `zuletzt ${new Date(k.letzter.zeit * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}, ${k.letzter.kapitel} Kapitel` : "noch nicht abgeglichen";
+    return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}`, `
+      <button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
+      <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`);
+  }).join("");
+  const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
+  return karte("ecoreps", "dokument", `
+    ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : e.angemeldet ? "Sitzung gespeichert; läuft sie ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
+      `${e.angemeldet ? bereit(true, "gespeichert") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${gesperrt || (e.kurse.length ? "" : "disabled")}>Anmelden</button>`)}
+    ${kurse || `<p class="klein">Noch kein Kurs. Kursadresse von ecoreps einfügen und einem Kursordner zuordnen.</p>`}
+    <form class="einst-form" data-form="einst-eco-kurs">
+      <input class="tutor-feld" name="kurs" placeholder="Kursadresse, z. B. https://ecoreps.de/courses/course/fima" aria-label="ecoreps-Kursadresse">
+      <input class="tutor-feld" name="ordner" list="eco-ordner" placeholder="Kursordner" aria-label="Kursordner">
+      <datalist id="eco-ordner">${ordner}</datalist>
+      <button class="knopf-hell">Hinzufügen</button>
+    </form>
+    ${zeile("Lösungen im PDF", "", `<div class="segment" role="group">${Object.entries({ inline: "unter der Aufgabe", ende: "am Kapitelende" }).map(([wert, text]) => `
+      <button class="segment-knopf" data-aktion="live-e-eco-loesungen" data-wert="${wert}" aria-pressed="${e.einstellungen.loesungen === wert}">${text}</button>`).join("")}</div>`)}
+    ${stand ? `<p class="klein">${stand}${laeuft && a.aufgabe === "abgleich" ? ` <button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>` : ""}</p>` : ""}`,
+  "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
+}
+
+// Während einer ecoreps-Aufgabe alle 2 Sekunden den Stand holen
+let ecorepsTimer = null;
+function ecorepsBeobachten() {
+  if (ecorepsTimer) return;
+  ecorepsTimer = setInterval(async () => {
+    try {
+      EINSTELLUNGEN.ecoreps = await api("/api/ecoreps");
+    } catch (_) {
+      return;
+    }
+    if (!EINSTELLUNGEN.ecoreps.laeuft) {
+      clearInterval(ecorepsTimer);
+      ecorepsTimer = null;
+    }
+    neuZeichnen();
+  }, 2000);
+}
+
+async function ecorepsAktion(pfad, optionen, meldung) {
+  try {
+    await api(pfad, optionen);
+    if (meldung) zeigeToast(meldung);
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+  EINSTELLUNGEN.ecoreps = await api("/api/ecoreps").catch(() => EINSTELLUNGEN.ecoreps);
+  if (EINSTELLUNGEN.ecoreps?.laeuft) ecorepsBeobachten();
+  neuZeichnen();
+}
 
 // Claude über das Abo (Claude Code headless): installiert? angemeldet? Anmeldung öffnet Terminal und Browser
 function claudeAboZeile(c) {
@@ -303,6 +375,21 @@ EINSTELLUNGEN.klick = async function (ds) {
     case "live-e-telegram-test":
       api("/api/telegram/test", { method: "POST" }).then(() => zeigeToast("Testnachricht gesendet")).catch((f) => zeigeToast(f.message));
       break;
+    case "live-e-eco-anmelden":
+      await ecorepsAktion("/api/ecoreps/anmelden", { method: "POST", body: { kurs: EINSTELLUNGEN.ecoreps.kurse[0].slug } }, "Browserfenster öffnet sich");
+      break;
+    case "live-e-eco-abgleich":
+      await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");
+      break;
+    case "live-e-eco-stopp":
+      await ecorepsAktion("/api/ecoreps/stopp", { method: "POST" }, "Hält nach dem aktuellen Kapitel an");
+      break;
+    case "live-e-eco-entfernen":
+      await ecorepsAktion(`/api/ecoreps/kurse/${encodeURIComponent(ds.kurs)}`, { method: "DELETE" }, "Zuordnung entfernt, PDFs bleiben erhalten");
+      break;
+    case "live-e-eco-loesungen":
+      await ecorepsAktion("/api/ecoreps/einstellungen", { method: "PATCH", body: { loesungen: ds.wert } }, "Gilt ab dem nächsten Abgleich");
+      break;
     case "live-e-telegram-aus":
       await api("/api/telegram/disconnect", { method: "POST" }).catch((f) => zeigeToast(f.message));
       EINSTELLUNGEN.settings = await api("/api/settings");
@@ -375,6 +462,9 @@ document.addEventListener("submit", async (e) => {
       neuZeichnen();
       break;
     }
+    case "einst-eco-kurs":
+      await ecorepsAktion("/api/ecoreps/kurse", { method: "POST", body: { kurs: form.elements.kurs.value, ordner: form.elements.ordner.value } }, "ecoreps-Kurs zugeordnet");
+      break;
     case "einst-telegram":
       if (!wert.trim()) return;
       EINSTELLUNGEN.busy = "telegram";

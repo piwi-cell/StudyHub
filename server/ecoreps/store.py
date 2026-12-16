@@ -44,6 +44,24 @@ def _id(value: str) -> str:
     return value
 
 
+def slug_from_input(text: str) -> str:
+    """Kurskürzel aus einer Eingabe: das Kürzel selbst oder die Kursadresse
+    https://ecoreps.de/courses/course/<kürzel>[/…]."""
+    text = (text or "").strip()
+    match = re.search(r"ecoreps\.de/courses/course/([^/?#]+)", text)
+    return _slug(match.group(1) if match else text)
+
+
+def remove_course(slug: str) -> None:
+    """Zuordnung lösen. Abgelegte PDFs bleiben im Kursordner, die Technik-Daten des Kurses werden gelöscht."""
+    import shutil
+
+    mapping = course_folders()
+    mapping.pop(_slug(slug), None)
+    save_raw(tech_dir() / "kurse.json", mapping)
+    shutil.rmtree(tech_dir() / slug, ignore_errors=True)
+
+
 def course_file(slug: str) -> Path:
     return tech_dir() / _slug(slug) / "course.json"
 
@@ -96,10 +114,35 @@ def safe_file_name(name: str) -> str:
     return name[:MAX_NAME].rstrip(" .") or "Kapitel"
 
 
-def pdf_relative(column_folder: str, nr: str, title: str) -> str:
-    """Pfad eines Kapitel-PDFs innerhalb des Kursordners: ecoreps/<NN Bereich>/<Nr Titel>.pdf."""
+def pdf_relative(column_folder: str, nr: str, title: str, parents: tuple[str, ...] = ()) -> str:
+    """Pfad eines Kapitel-PDFs innerhalb des Kursordners: ecoreps/<NN Bereich>/[<Oberkapitel>/…]<Nr Titel>.pdf.
+    parents: Namen der übergeordneten Kapitel (z. B. „01 Klausur HWS 2024“), damit gleichnamige Kapitel wie
+    „Aufgabe 1“ verschiedener Klausuren getrennt bleiben."""
     stem = safe_file_name(" ".join(x for x in (nr, title) if x))
-    return f"{FOLDER}/{safe_file_name(column_folder)}/{stem}.pdf"
+    folders = "/".join(safe_file_name(p) for p in (column_folder, *parents))
+    return f"{FOLDER}/{folders}/{stem}.pdf"
+
+
+def load_index(slug: str) -> dict:
+    """Abrufstand je Kapitel: {kapitel_id: {"stand": …, "satz": …, "pdf": …}}."""
+    return load_raw(tech_dir() / _slug(slug) / "index.json") or {}
+
+
+def save_index(slug: str, index: dict) -> None:
+    save_raw(tech_dir() / _slug(slug) / "index.json", index)
+
+
+SETTINGS = {"loesungen": "inline"}
+
+
+def load_settings() -> dict:
+    return {**SETTINGS, **(load_raw(tech_dir() / "einstellungen.json") or {})}
+
+
+def save_settings(settings: dict) -> dict:
+    merged = {**load_settings(), **{k: v for k, v in settings.items() if k in SETTINGS}}
+    save_raw(tech_dir() / "einstellungen.json", merged)
+    return merged
 
 
 def write_library_file(course_folder: str, relative: str, data: bytes) -> str | None:

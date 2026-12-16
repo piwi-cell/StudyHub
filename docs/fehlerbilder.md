@@ -145,3 +145,30 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** `~$…`-Sperrdateien verschwinden zwischen Auflisten und Lesen.
 - **Prüfung:** Installation älter als 30.11.2026?
 - **Lösung:** Aktualisieren. Tritt es in neuer Version auf: Fehler melden.
+
+### F21 · ecoreps: Anmeldung abgelaufen
+- **Symptom:** ecoreps-Abgleich bricht ab mit „Bei ecoreps nicht angemeldet“ oder „ecoreps verweigert den Zugriff“.
+- **Erkennung:** `ecoreps.*(nicht angemeldet|verweigert den Zugriff)`
+- **Ursache:** Die gespeicherte Browsersitzung (`ecoreps/profile/` im Datenordner) ist abgelaufen, oder der Kurs ist für das Konto nicht freigeschaltet (HTTP 401/403).
+- **Prüfung:** Ist der Kurs im Browser unter ecoreps.de mit demselben Konto sichtbar?
+- **Lösung:** Einstellungen › ecoreps › Anmelden, im Fenster einloggen, dann erneut abgleichen. Profilordner nicht von Hand ändern.
+
+### F22 · ecoreps: Chrome fehlt, Chromium lädt nicht
+- **Symptom:** ecoreps-Anmeldung oder -Abgleich meldet „Chromium konnte nicht geladen werden“.
+- **Erkennung:** `ecoreps.*Chromium konnte nicht geladen werden`
+- **Ursache:** Weder Google Chrome installiert noch Playwrights Chromium ladbar (kein Netz, kein Schreibrecht).
+- **Prüfung:** Liegt `/Applications/Google Chrome.app` vor? Läuft `.venv/bin/python -m playwright install chromium` im Programmordner?
+- **Lösung:** Google Chrome installieren (bevorzugt) oder den Befehl oben im Terminal ausführen.
+
+### F23 · ecoreps: einzelne Kapitel fehlen
+- **Symptom:** Nach dem ecoreps-Abgleich fehlen einzelne PDFs; die Meldung nennt „mit Fehler (siehe Protokoll)“.
+- **Erkennung:** `ecoreps: \d{2}(\.\d{2})* .*: `
+- **Ursache:** Ein Kapitel hatte eine unerwartete Form (z. B. „Kapitelantwort ohne sections“) oder ein Bild war nicht abrufbar. Andere Kapitel laufen weiter.
+- **Prüfung:** Protokollzeile `ecoreps: <Nr Titel>: <Grund>`; Rohantwort unter `ecoreps/<kürzel>/chapters/<id>.json`.
+- **Lösung:** Erneut abgleichen. Bleibt der Fehler, hat ecoreps die Schnittstelle geändert: Fehler mit der Protokollzeile melden, `server/ecoreps/parse.py` anpassen.
+
+### F24 · ecoreps: PDF als „aktualisiert“-Kopie im Zielordner
+- **Symptom:** Im Zielordner liegt neben einem ecoreps-PDF eine Kopie „… (aktualisiert TT.MM.)“.
+- **Ursache:** Gewollt: ecoreps hat das Kapitel geändert (oder die Einstellung „Lösungen im PDF“ wurde umgestellt). Der Abgleich überschreibt im Zielordner nie, damit Notizen in der alten Fassung bleiben.
+- **Prüfung:** Wurde die Einstellung „Lösungen im PDF“ geändert?
+- **Lösung:** Alte Fassung bei Bedarf selbst löschen; sie wird nicht erneut kopiert.

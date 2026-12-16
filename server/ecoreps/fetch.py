@@ -1,0 +1,174 @@
+"""Zugang zu ecoreps über einen Browser (Playwright): Anmeldung, Abruf der Schnittstelle, PDF-Druck.
+
+Anmeldung wie im ursprünglichen Video-Downloader: Ein Browserfenster mit eigenem Profil öffnet die
+Kursseite, man meldet sich dort selbst an. StudyHub sieht kein Passwort. Für den Abruf liest StudyHub
+den Zugangstoken der Seite (localStorage „access_token“, Keycloak) und hält ihn nur im Speicher.
+
+Als Browser dient das installierte Google Chrome; fehlt es, Playwrights eigenes Chromium (wird beim
+ersten Bedarf einmalig nachgeladen).
+"""
+
+import subprocess
+import sys
+import time
+from html import escape
+from pathlib import Path
+
+import core
+from ecoreps import store
+
+SITE = "https://ecoreps.de/courses/course"
+API = "https://app.ecoreps.de/v2"
+LOGIN_TIMEOUT = 600  # Sekunden, die das Anmeldefenster wartet
+PAUSE = 0.15  # Sekunden zwischen zwei Abrufen, um ecoreps nicht zu belasten
+
+
+class EcorepsError(Exception):
+    pass
+
+
+class LoginRequired(EcorepsError):
+    def __init__(self, message: str = "Bei ecoreps nicht angemeldet: bitte in StudyHub neu anmelden"):
+        super().__init__(message)
+
+
+def profile_dir() -> Path:
+    return store.tech_dir() / "profile"
+
+
+def has_profile() -> bool:
+    return profile_dir().is_dir() and any(profile_dir().iterdir())
+
+
+def install_chromium() -> None:
+    core.log("ecoreps: Google Chrome fehlt, lade Chromium für Playwright …")
+    result = subprocess.run([sys.executable, "-m", "playwright", "install", "chromium"],
+                            capture_output=True, text=True)
+    if result.returncode != 0:
+        raise EcorepsError("Chromium konnte nicht geladen werden: "
+                           + (result.stderr.strip().splitlines() or ["unbekannter Fehler"])[-1])
+
+
+def _launch(playwright, headless: bool, **options):
+    profile_dir().mkdir(parents=True, exist_ok=True)
+    chromium = playwright.chromium
+    try:
+        return chromium.launch_persistent_context(str(profile_dir()), channel="chrome", headless=headless, **options)
+    except Exception as chrome_error:
+        try:
+            return chromium.launch_persistent_context(str(profile_dir()), headless=headless, **options)
+        except Exception:
+            core.log(f"ecoreps: Chrome nicht nutzbar ({str(chrome_error).splitlines()[0]})")
+            install_chromium()
+            return chromium.launch_persistent_context(str(profile_dir()), headless=headless, **options)
+
+
+def login(slug: str, timeout: int = LOGIN_TIMEOUT) -> str:
+    """Öffnet ein Browserfenster auf der Kursseite und wartet, bis die Anmeldung erkannt ist.
+    Liefert eine gekürzte Nutzerkennung (zur Anzeige)."""
+    from playwright.sync_api import sync_playwright
+
+    store._slug(slug)
+    with sync_playwright() as playwright:
+        context = _launch(playwright, headless=False, viewport={"width": 1200, "height": 850})
+        try:
+            page = context.pages[0] if context.pages else context.new_page()
+            state = {"user": ""}
+
+            def on_response(response):
+                if response.url.endswith("/v2/profile/me"):
+                    try:
+                        state["user"] = str(response.json().get("user_id") or "")
+                    except Exception:  # Antwort ohne JSON: weiter warten
+                        pass
+
+            page.on("response", on_response)
+            page.goto(f"{SITE}/{slug}")
+            for _ in range(timeout):
+                page.wait_for_timeout(1000)
+                if state["user"] and not state["user"].startswith("anonymous"):
+                    page.wait_for_timeout(2000)  # Seite die Sitzung speichern lassen
+                    core.log("ecoreps: angemeldet")
+                    return state["user"][:6] + "…"
+                if page.is_closed():
+                    break
+            raise EcorepsError("Keine Anmeldung erkannt (Fenster geschlossen oder Zeit abgelaufen)")
+        finally:
+            context.close()
+
+
+class Client:
+    """Abruf mit gespeicherter Anmeldung; als Kontextmanager benutzen."""
+
+    def __init__(self, slug: str):
+        self.slug = store._slug(slug)
+        self._playwright = self._context = None
+        self._headers: dict[str, str] = {}
+
+    def __enter__(self):
+        from playwright.sync_api import sync_playwright
+
+        if not has_profile():
+            raise LoginRequired()
+        self._playwright = sync_playwright().start()
+        try:
+            self._context = _launch(self._playwright, headless=True)
+            page = self._context.new_page()
+            page.goto(f"{SITE}/{self.slug}", wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(1500)
+            token = page.evaluate("() => localStorage.getItem('access_token')")
+            page.close()
+        except Exception:
+            self.__exit__(None, None, None)
+            raise
+        if not token:
+            self.__exit__(None, None, None)
+            raise LoginRequired()
+        self._headers = {"Authorization": f"Bearer {token}"}
+        return self
+
+    def __exit__(self, *_exc):
+        if self._context is not None:
+            self._context.close()
+        if self._playwright is not None:
+            self._playwright.stop()
+        self._context = self._playwright = None
+        self._headers = {}
+
+    def _get(self, url: str):
+        time.sleep(PAUSE)
+        response = self._context.request.get(url, headers=self._headers, timeout=60000)
+        if response.status in (401, 403):
+            raise LoginRequired("ecoreps verweigert den Zugriff: Anmeldung abgelaufen oder Kurs nicht freigeschaltet")
+        if not response.ok:
+            raise EcorepsError(f"ecoreps antwortet mit HTTP {response.status}")
+        return response
+
+    def course(self) -> dict:
+        return self._get(f"{API}/content/courses/{self.slug}").json()
+
+    def chapter(self, chapter_id: str) -> dict:
+        return self._get(f"{API}/content/chapters/{store._id(chapter_id)}").json()
+
+    def image(self, url: str) -> bytes:
+        if not url.startswith(f"{API}/media/"):
+            raise EcorepsError("Bildadresse außerhalb von ecoreps")
+        return self._get(url).body()
+
+    def pdf(self, html_file: Path, footer: str) -> bytes:
+        """Druckt eine lokale HTML-Datei (Bilder relativ daneben) als PDF mit Fußzeile."""
+        page = self._context.new_page()
+        try:
+            page.goto(html_file.resolve().as_uri(), wait_until="load")
+            return page.pdf(
+                format="A4", print_background=True, prefer_css_page_size=True, display_header_footer=True,
+                header_template="<span></span>",
+                footer_template=(
+                    '<div style="font:7.5px -apple-system,Helvetica,Arial,sans-serif;color:#6b7078;width:100%;'
+                    'padding:0 13mm;display:flex;justify-content:space-between">'
+                    f'<span>{escape(footer)}</span><span><span class="pageNumber"></span> / '
+                    '<span class="totalPages"></span></span></div>'
+                ),
+            )
+        finally:
+            page.close()

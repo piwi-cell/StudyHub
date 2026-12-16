@@ -171,8 +171,9 @@ Die Kapitel-API liefert den Text nur als gerenderte LaTeX-Bilder (ein Bild je Ab
 Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ihrer Stelle, ohne Seitenreste.
 
 - [x] A: Datenmodell, Parser für Kurs- und Kapitelantwort, HTML-Druckvorlage mit Videokarten, Ablage (`server/ecoreps/`), Tests mit künstlichen Daten
-- [ ] A: Abschnittstyp `AdminsOnly` an einem echten Aufgaben-Kapitel geprüft (heute Annahme: Aufgabenstellung)
-- [ ] B: PDF aus der Vorlage, QR-Codes, Login und Abruf, Einstellungen und Oberfläche (Abhängigkeiten Playwright, segno: Freigabe offen)
+- [x] A: Abschnittstyp `AdminsOnly` an echten Aufgaben-Kapiteln geprüft: Aufgabenstellung
+- [x] B: PDF aus der Vorlage, QR-Codes, Login und Abruf, Einstellungen und Oberfläche (Playwright, segno: freigegeben 16.12.)
+- [ ] B: am Mac mit echtem Login geprüft (Anmeldefenster, Abgleich eines Kurses, PDFs im Zielordner)
 - [ ] B: drei echte Kapitel (Zusammenfassung, Aufgabe, Altklausur) neben dem alten PDF verglichen
 - [ ] C: Abschrift je Bild mit Claude → Markdown mit LaTeX und Textebene im PDF; 20 Bilder stichprobenartig geprüft
 - [ ] D: Video-Download (yt-dlp, imageio-ffmpeg: Freigabe offen), Karten verlinken auf dem Mac das lokale Video
