@@ -132,7 +132,7 @@ def save_index(slug: str, index: dict) -> None:
     save_raw(tech_dir() / _slug(slug) / "index.json", index)
 
 
-SETTINGS = {"loesungen": "inline"}
+SETTINGS = {"loesungen": "inline", "abschrift": False}
 
 
 def load_settings() -> dict:
