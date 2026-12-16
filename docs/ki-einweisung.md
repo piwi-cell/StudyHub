@@ -26,7 +26,8 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | Datenordner (`core.APP_DIR`) | `~/Library/Application Support/ILIAS-Sync` (mit `ILIAS_SYNC_HOME` bzw. `--demo` ein anderer) |
 | Einstellungen, Abgleich-Zustand | `config.json`, `state.json` im Datenordner |
 | Spiegel der Kursdateien (`core.MIRROR_DIR`) | `Spiegel/<Kurs>/<Ordner>/<Datei>` im Datenordner, Arbeitskopie von PFERD |
-| Zielordner | `target_dir` in `config.json`; was die Person im Finder sieht. Wird nie überschrieben oder geleert |
+| Zielordner (Kursbibliothek) | `target_dir` in `config.json`, im Code nur über `library.library_dir()`; was die Person im Finder sieht. Vorschlag für Neuinstallationen `~/StudyHub`, bestehende Installationen behalten ihren Ordner. Wird nie überschrieben oder geleert |
+| Verzeichnis der Kursbibliothek | `kursbibliothek.sqlite3` im Datenordner, Tabelle `files`: je Datei im Spiegel Pfad, Kurs, Quelle (`ilias`, `upload`, `ecoreps`), Art, Größe, Hash (wie KI-Cache), erstmals gesehen, geändert, entfernt seit. Nachgezogen nach jedem Abgleich (`core/library.py` `scan()`), beim Start der App und nach Uploads; gelöschte Dateien bleiben als „entfernt“ stehen. Nicht verwechseln mit `libraries/bibliothek.sqlite3` (Uni-Bibliotheken) |
 | Markdown-Fassung je Dokument | `Markdown/<Kurs>/…/<Datei>.md` im Datenordner, Seiten als „## Seite n“ |
 | KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Kurs-Skills `KI/kurs-skills.json` |
 | Chat (Baustein `chat`) | `chat/chat.json` im Datenordner (bis Phase 1 `KI/chat.json`, beim ersten Start verschoben); `chat/feature.json` = Datenstand |

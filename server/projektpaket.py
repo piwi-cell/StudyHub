@@ -22,6 +22,7 @@ from pathlib import Path
 import ai
 import core
 import ki_kontext
+import library
 import markdown_docs
 import studyhub
 import uploads
@@ -66,9 +67,10 @@ def anchors_file() -> Path:
 
 def package_dir(config: dict, course: str) -> Path:
     """<Zielordner>/<Kursordner>/Projektpaket. Ohne Zielordner gibt es kein Paket."""
-    if not config.get("target_dir"):
+    root = library.library_dir(config)
+    if root is None:
         raise PackageError("Kein Zielordner eingerichtet: Das Projektpaket liegt im Kursordner des Zielordners")
-    return Path(config["target_dir"]) / course / FOLDER
+    return root / course / FOLDER
 
 
 def course_files(course: str) -> list[tuple[Path, str]]:
@@ -353,11 +355,12 @@ def _cleanup(target: Path, written: set[Path], copied: set[Path]) -> int:
 
 def refresh_existing(config: dict) -> int:
     """Hintergrund: vorhandene Pakete nach einem Abgleich auffrischen. Legt keine neuen an."""
-    if not config.get("target_dir"):
+    root = library.library_dir(config)
+    if root is None:
         return 0
     done = 0
     for course in courses():
-        if (Path(config["target_dir"]) / course / FOLDER / "INHALT.md").exists():
+        if (root / course / FOLDER / "INHALT.md").exists():
             try:
                 build(course, config)
                 done += 1

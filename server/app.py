@@ -39,6 +39,7 @@ import ecoreps.store  # noqa: E402
 import features  # noqa: E402
 import goodnotes  # noqa: E402
 import integrations  # noqa: E402
+import library  # noqa: E402
 import markdown_docs  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
@@ -77,6 +78,7 @@ def search_index_worker() -> None:
         _index_wake.clear()
         try:
             if not sync_running():
+                library.scan()  # Verzeichnis der Kursbibliothek (erster Start: ganzer Bestand)
                 files = [(p, core.nfc(p.relative_to(MIRROR_DIR).as_posix())) for p in mirror_files()]
                 if added := search_index.index_all(files, stop=_stopping.is_set):
                     core.log(f"Suche: {added} Dateien durchsuchbar gemacht")
@@ -304,6 +306,7 @@ def rename_app_data(old: str, new: str) -> None:
     projektpaket.rename_folder(old, new)
     course_skills.rename_folder(old, new)
     features.course_renamed(old, new)
+    library.rename_folder(old, new)
     core.log(f"Kurs umbenannt: {old} → {new} (Lernstand und KI-Ergebnisse übernommen)")
 
 
@@ -370,9 +373,9 @@ def get_file(path: str) -> FileResponse:
 
 @app.post("/api/reveal", dependencies=[api])
 def reveal(body: dict) -> dict:
-    config = core.load_config()
+    root = library.library_dir()
     file = mirror_path(body.get("path", ""))  # nur Dateien aus dem Spiegel, kein „../“
-    target = Path(config["target_dir"]) / file.relative_to(MIRROR_DIR.resolve()) if config["target_dir"] else None
+    target = root / file.relative_to(MIRROR_DIR.resolve()) if root else None
     file = target if target and target.exists() else file
     app_platform.reveal(file)
     return {"ok": True}
@@ -532,7 +535,8 @@ def settings() -> dict:
 
 def folder_suggestions() -> list[dict]:
     """Zielordner-Vorschläge für den Einrichtungs-Assistenten, wie im Terminal-Assistenten."""
-    suggestions = []
+    suggestions = [{"label": "StudyHub im Benutzerordner", "path": str(library.DEFAULT_DIR),
+                    "hint": "Standard, nur auf diesem Mac"}]
     if cli.ICLOUD.exists():
         suggestions.append({"label": "iCloud Drive › ILIAS", "path": str(cli.ICLOUD / "ILIAS"),
                             "hint": "auch auf iPad und iPhone, gut für GoodNotes"})
