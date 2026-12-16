@@ -164,6 +164,20 @@ Schritt 3 · Oberfläche
 - [x] Tests mit ersetzter API (kein echter Aufruf)
 - [x] Am Mac mit echtem Key geprüft
 
+### V3 · ecoreps als Quelle: saubere PDFs, klickbare Videos
+**Branch:** `claude/project-thread-y27g71` · Plan: Gesamtvision Phase 3, Doc „ecoreps-Quelle: Plan“
+
+Die Kapitel-API liefert den Text nur als gerenderte LaTeX-Bilder (ein Bild je Abschnitt), Videos als Vimeo-IDs mit Länge.
+Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ihrer Stelle, ohne Seitenreste.
+
+- [x] A: Datenmodell, Parser für Kurs- und Kapitelantwort, HTML-Druckvorlage mit Videokarten, Ablage (`server/ecoreps/`), Tests mit künstlichen Daten
+- [ ] A: Abschnittstyp `AdminsOnly` an einem echten Aufgaben-Kapitel geprüft (heute Annahme: Aufgabenstellung)
+- [ ] B: PDF aus der Vorlage, QR-Codes, Login und Abruf, Einstellungen und Oberfläche (Abhängigkeiten Playwright, segno: Freigabe offen)
+- [ ] B: drei echte Kapitel (Zusammenfassung, Aufgabe, Altklausur) neben dem alten PDF verglichen
+- [ ] C: Abschrift je Bild mit Claude → Markdown mit LaTeX und Textebene im PDF; 20 Bilder stichprobenartig geprüft
+- [ ] D: Video-Download (yt-dlp, imageio-ffmpeg: Freigabe offen), Karten verlinken auf dem Mac das lokale Video
+- [ ] E: Baustein-Hülle (Katalog-Schalter, Standard aus), sobald das Fundament steht
+
 ### H9 · Tests und Qualität (laufend)
 **Verantwortlich:** alle
 

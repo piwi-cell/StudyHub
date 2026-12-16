@@ -1,0 +1,131 @@
+"""Ablage der ecoreps-Quelle.
+
+Technik (nie im sichtbaren Ordner): <Datenordner>/ecoreps/
+    kurse.json                      ecoreps-Kurs -> Kursordner in StudyHub
+    <slug>/course.json              Kursstruktur, nur die von StudyHub gelesenen Felder
+    <slug>/chapters/<id>.json       Rohantwort je Kapitel (neu setzen ohne erneuten Abruf)
+    <slug>/images/<sha256>.<endung> Abschnittsbilder
+Sichtbar: im Spiegel unter <Kurs>/ecoreps/<NN Bereich>/<Nr Titel>.pdf. Von dort kopiert der Abgleich
+sie in den Zielordner, wie eigene Uploads (PFERD läuft mit on_conflict = no-delete).
+
+Alle Schreibvorgänge in den Spiegel laufen über write_library_file(), damit sie später an einer Stelle
+um Metadaten (Quelle, Herkunft, Hash) und das Ereignis „datei.neu“ ergänzt werden können.
+"""
+
+import hashlib
+import json
+import re
+from pathlib import Path
+
+import core
+import courses
+
+FOLDER = "ecoreps"
+MAX_NAME = 120
+
+
+class StoreError(Exception):
+    pass
+
+
+def tech_dir() -> Path:
+    return core.APP_DIR / FOLDER  # erst beim Aufruf auflösen: Tests und --demo setzen den Datenordner
+
+
+def _slug(slug: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,80}", slug or ""):
+        raise StoreError(f"Ungültiger Kurs-Kürzel: {slug!r}")
+    return slug
+
+
+def _id(value: str) -> str:
+    if not re.fullmatch(r"[A-Za-z0-9]{1,64}", value or ""):
+        raise StoreError(f"Ungültige Kapitel-ID: {value!r}")
+    return value
+
+
+def course_file(slug: str) -> Path:
+    return tech_dir() / _slug(slug) / "course.json"
+
+
+def chapter_file(slug: str, chapter_id: str) -> Path:
+    return tech_dir() / _slug(slug) / "chapters" / f"{_id(chapter_id)}.json"
+
+
+def image_file(slug: str, url: str, suffix: str = ".png") -> Path:
+    """Bild nach Hash seiner Adresse; ecoreps vergibt je Inhalt eine eigene Adresse."""
+    if not re.fullmatch(r"\.[a-z0-9]{2,5}", suffix):
+        raise StoreError(f"Ungültige Dateiendung: {suffix!r}")
+    return tech_dir() / _slug(slug) / "images" / f"{hashlib.sha256(url.encode('utf-8')).hexdigest()}{suffix}"
+
+
+def save_raw(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
+    tmp.replace(path)
+
+
+def load_raw(path: Path) -> dict | None:
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+
+
+def course_folders() -> dict[str, str]:
+    """Zuordnung ecoreps-Kurs (slug) -> Kursordner im Spiegel."""
+    return load_raw(tech_dir() / "kurse.json") or {}
+
+
+def set_course_folder(slug: str, folder: str) -> str:
+    """Ordnet einen ecoreps-Kurs einem Kursordner zu. Der Ordner darf ein ILIAS-Kurs sein oder ein
+    eigener, nur für ecoreps (z. B. ein Kurs ohne ILIAS-Gegenstück)."""
+    name = core.nfc(courses.safe_folder_name(folder))
+    if name.startswith("."):
+        raise StoreError("Ungültiger Kursordner")
+    mapping = course_folders()
+    mapping[_slug(slug)] = name
+    save_raw(tech_dir() / "kurse.json", mapping)
+    return name
+
+
+def safe_file_name(name: str) -> str:
+    name = re.sub(r"[\x00-\x1f/:\\]", "-", core.nfc(name))
+    name = re.sub(r"\s+", " ", name).strip(" .")
+    return name[:MAX_NAME].rstrip(" .") or "Kapitel"
+
+
+def pdf_relative(column_folder: str, nr: str, title: str) -> str:
+    """Pfad eines Kapitel-PDFs innerhalb des Kursordners: ecoreps/<NN Bereich>/<Nr Titel>.pdf."""
+    stem = safe_file_name(" ".join(x for x in (nr, title) if x))
+    return f"{FOLDER}/{safe_file_name(column_folder)}/{stem}.pdf"
+
+
+def write_library_file(course_folder: str, relative: str, data: bytes) -> str | None:
+    """Schreibt eine Datei in den Spiegel unter <Kurs>/ecoreps/…; einziger Schreibweg in die Bibliothek.
+
+    Unveränderte Inhalte werden nicht neu geschrieben (sonst entstünde im Zielordner bei jedem Lauf eine
+    „aktualisiert“-Kopie). Liefert den relativen Pfad im Spiegel oder None, wenn nichts zu tun war.
+    """
+    course_folder = core.nfc(course_folder)
+    if not course_folder or course_folder.startswith(".") or "/" in course_folder:
+        raise StoreError("Ungültiger Kursordner")
+    if not core.nfc(relative).startswith(f"{FOLDER}/"):
+        raise StoreError("Ziel liegt nicht im ecoreps-Ordner")
+    base = (core.MIRROR_DIR / course_folder / FOLDER).resolve()
+    path = (core.MIRROR_DIR / course_folder / relative).resolve()
+    if base not in path.parents or any(part.startswith(".") for part in Path(relative).parts):
+        raise StoreError("Ziel liegt außerhalb des Kursordners")
+    if path.is_file() and hashlib.sha256(path.read_bytes()).digest() == hashlib.sha256(data).digest():
+        return None
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(f".{path.name}.tmp")  # versteckt: der Abgleich überspringt Punktdateien
+    try:
+        tmp.write_bytes(data)
+        tmp.replace(path)
+    finally:
+        tmp.unlink(missing_ok=True)
+    result = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+    core.log(f"ecoreps: {result} gespeichert ({len(data) // 1000} KB)")
+    return result
