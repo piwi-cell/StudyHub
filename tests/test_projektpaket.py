@@ -174,6 +174,8 @@ def test_package_tools_over_mcp(course):
 
 
 def test_api_shows_anchors_and_builds_package(course, monkeypatch):
+    import subprocess
+
     from fastapi.testclient import TestClient
 
     import app as app_module
@@ -186,10 +188,10 @@ def test_api_shows_anchors_and_builds_package(course, monkeypatch):
     assert files[f"{COURSE}/Übungen/Blatt 4.pdf"]["anker"] == "Ü04"
 
     opened = []
-    monkeypatch.setattr(app_module.app_platform, "open_path", opened.append)
+    monkeypatch.setattr(subprocess, "run", lambda args, **_: opened.append(args))
     assert client.post("/api/projektpaket/zeigen", json={"kurs": COURSE}, headers=auth).status_code == 404
     assert client.post("/api/projektpaket", json={"kurs": COURSE}, headers=auth).json()["markdown"] == 4
     assert client.post("/api/projektpaket/zeigen", json={"kurs": COURSE}, headers=auth).json()["ok"]
-    assert opened[-1] == core.APP_DIR / "Ziel" / COURSE / "Projektpaket"
+    assert opened[-1] == ["open", str(core.APP_DIR / "Ziel" / COURSE / "Projektpaket")]
     assert client.post("/api/projektpaket", json={"kurs": "Mathe"}, headers=auth).status_code == 404
     assert client.post("/api/projektpaket", json={"kurs": COURSE}).status_code == 403
