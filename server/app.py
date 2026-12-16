@@ -768,7 +768,7 @@ def project_package_reveal(body: PackageRequest) -> dict:
         raise HTTPException(400, str(error)) from None
     if not folder.is_dir():
         raise HTTPException(404, "Noch kein Projektpaket: erst erstellen")
-    subprocess.run(["open", str(folder)], check=False)
+    app_platform.open_path(folder)
     return {"ok": True, "pfad": str(folder)}
 
 
