@@ -126,6 +126,17 @@ def assign(course: str, files: list[tuple[Path, str]]) -> dict[str, str]:
     return {rel: known[rel] for _, rel in files}
 
 
+def anchors_for(paths: list[str]) -> dict[str, str]:
+    """Anker für Pfade aus mehreren Kursen (für die Oberfläche); vergibt fehlende."""
+    by_course: dict[str, list[tuple[Path, str]]] = {}
+    for relative in paths:
+        by_course.setdefault(relative.split("/", 1)[0], []).append((core.MIRROR_DIR / relative, relative))
+    anchors = {}
+    for course, files in by_course.items():
+        anchors.update(assign(course, files))
+    return anchors
+
+
 def rename_folder(old: str, new: str) -> None:
     """Kursordner umbenannt: Anker ziehen mit (gleiche Nummern)."""
     store = core.load_json(anchors_file(), {})

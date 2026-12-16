@@ -149,7 +149,11 @@ Schritt 2 · Projektpaket je Kurs
 - [x] Tests `tests/test_projektpaket.py`
 - [ ] Am Mac: Paket für einen echten Kurs erzeugen, Kursordner in ein Claude-Projekt laden, Zitate mit Ankern prüfen
 
-Schritt 3 · Oberfläche (Knopf im Kurs, Anker im Lernplan)
+Schritt 3 · Oberfläche
+- [x] Tab „Dokumente“: Knöpfe „Projektpaket für Claude“ und „Im Finder zeigen“ (`POST /api/projektpaket`, `/api/projektpaket/zeigen`)
+- [x] Anker je Datei in der Dateiliste (`/api/studyhub` liefert `anker`)
+- [x] Anleitung: Abschnitt „Projektpaket für Claude“; Test der Endpunkte
+- [ ] Am Mac: Knopf, Finder, Darstellung im Dark Mode
 
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B

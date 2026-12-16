@@ -737,6 +737,11 @@ def studyhub_data() -> dict:
     status = core.load_state()
     data = studyhub.overview(config, files, cached, studyhub.load_state(), karten=cards.load(),
                              exams=studyhub.load_exams(), hidden=[file_info(p, cached) for p in mirror_files(True)])
+    # feste Anker (VL03, Ü04 …) wie im Projektpaket und in den MCP-Werkzeugen get_slide/get_task
+    files_by_module = [f for detail in data["details"].values() for g in detail["dokumente"] for f in g["dateien"]]
+    anchors = projektpaket.anchors_for([f["pfad"] for f in files_by_module])
+    for f in files_by_module:
+        f["anker"] = anchors.get(f["pfad"])
     data["skills"] = studyhub.load_skills()
     data["kursSkills"] = studyhub.escape_tree(course_skills.load())  # KI-Ausgaben nur maskiert ins HTML
     data["sync"] = {
@@ -744,6 +749,32 @@ def studyhub_data() -> dict:
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
     return data
+
+
+class PackageRequest(BaseModel):
+    kurs: str
+
+
+@app.post("/api/projektpaket", dependencies=[api])
+def project_package(body: PackageRequest) -> dict:
+    """Projektpaket eines Kurses anlegen oder auffrischen (<Zielordner>/<Kurs>/Projektpaket)."""
+    try:
+        return projektpaket.build(_course(body.kurs), core.load_config())
+    except (projektpaket.PackageError, OSError) as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@app.post("/api/projektpaket/zeigen", dependencies=[api])
+def project_package_reveal(body: PackageRequest) -> dict:
+    """Projektpaket im Finder zeigen (zum Hochladen in ein Claude-Projekt)."""
+    try:
+        folder = projektpaket.package_dir(core.load_config(), _course(body.kurs))
+    except projektpaket.PackageError as error:
+        raise HTTPException(400, str(error)) from None
+    if not folder.is_dir():
+        raise HTTPException(404, "Noch kein Projektpaket: erst erstellen")
+    subprocess.run(["open", str(folder)], check=False)
+    return {"ok": True, "pfad": str(folder)}
 
 
 class LernplanUpdate(BaseModel):

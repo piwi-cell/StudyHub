@@ -421,6 +421,25 @@ LIVE.klick = async function (ds) {
       dateiAuswahl(ds.modul); // ohne await davor: der Dateidialog braucht den Klick als Auslöser
       break;
 
+    // --- Projektpaket für Claude-Projekte (INHALT.md, Markdown mit Ankern) ---
+    case "live-projektpaket": {
+      zustand.projektpaketLaeuft = true;
+      neuZeichnen();
+      try {
+        const r = await api("/api/projektpaket", { method: "POST", body: { kurs: d.kurs } });
+        zeigeToast(`Projektpaket fertig: ${r.dateien} Dateien, ${r.markdown} als Markdown${r.gescannt ? `, ${r.gescannt} gescannt` : ""} · „Im Finder zeigen“`);
+      } catch (fehler) {
+        zeigeToast(fehler.message);
+      } finally {
+        zustand.projektpaketLaeuft = false;
+        neuZeichnen();
+      }
+      break;
+    }
+    case "live-projektpaket-zeigen":
+      api("/api/projektpaket/zeigen", { method: "POST", body: { kurs: d.kurs } }).catch((f) => zeigeToast(f.message));
+      break;
+
     // --- Karten: Anki und Textdateien ---
     case "live-anki-verbinden":
       LIVE.anki = await api("/api/anki/status").catch((f) => ({ ready: false, decks: [], hinweis: f.message }));
