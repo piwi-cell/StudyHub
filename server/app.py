@@ -38,6 +38,8 @@ import cli  # noqa: E402
 import core  # noqa: E402
 import course_skills  # noqa: E402
 import courses  # noqa: E402
+import ecoreps.jobs  # noqa: E402
+import ecoreps.store  # noqa: E402
 import goodnotes  # noqa: E402
 import integrations  # noqa: E402
 import libraries  # noqa: E402
@@ -1169,4 +1171,87 @@ def summary_write(body: SummaryText) -> dict:
         raise HTTPException(400, str(error)) from None
     _after_upload(config)
     return {"ok": True, "pfad": path}
+
+
+# --- ecoreps als Quelle (server/ecoreps/) ------------------------------------------
+
+
+@app.get("/api/ecoreps", dependencies=[api])
+def ecoreps_status() -> dict:
+    """Zugeordnete ecoreps-Kurse, Anmeldestand, laufende Aufgabe und Einstellungen."""
+    return {**ecoreps.jobs.status(), "demo": DEMO}
+
+
+class EcorepsCourse(BaseModel):
+    kurs: str  # Kürzel oder Kursadresse https://ecoreps.de/courses/course/<kürzel>
+    ordner: str | None = None
+
+
+def _ecoreps_slug(text: str) -> str:
+    try:
+        return ecoreps.store.slug_from_input(text)
+    except ecoreps.store.StoreError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@app.post("/api/ecoreps/kurse", dependencies=[api])
+def ecoreps_course_add(body: EcorepsCourse) -> dict:
+    """ecoreps-Kurs einem Kursordner zuordnen (ILIAS-Kurs oder eigener Ordner nur für ecoreps)."""
+    slug = _ecoreps_slug(body.kurs)
+    if not (body.ordner or "").strip():
+        raise HTTPException(400, "Bitte einen Kursordner angeben")
+    try:
+        folder = ecoreps.store.set_course_folder(slug, body.ordner)
+    except ecoreps.store.StoreError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"kurs": slug, "ordner": folder}
+
+
+@app.delete("/api/ecoreps/kurse/{kurs}", dependencies=[api])
+def ecoreps_course_remove(kurs: str) -> dict:
+    """Zuordnung lösen; abgelegte PDFs bleiben im Kursordner."""
+    if ecoreps.jobs.running():
+        raise HTTPException(409, "Erst den laufenden ecoreps-Abgleich abwarten")
+    ecoreps.store.remove_course(_ecoreps_slug(kurs))
+    return {"ok": True}
+
+
+@app.post("/api/ecoreps/anmelden", dependencies=[api])
+def ecoreps_login(body: EcorepsCourse) -> dict:
+    """Öffnet ein Browserfenster für die Anmeldung bei ecoreps (StudyHub sieht kein Passwort)."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_login(_ecoreps_slug(body.kurs)):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"gestartet": True}
+
+
+@app.post("/api/ecoreps/abgleich", dependencies=[api])
+def ecoreps_sync(body: EcorepsCourse) -> dict:
+    """Kurs abgleichen: geänderte Kapitel holen und als PDF unter <Kurs>/ecoreps/ ablegen."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    slug = _ecoreps_slug(body.kurs)
+    if slug not in ecoreps.store.course_folders():
+        raise HTTPException(400, "Kurs ist noch keinem Kursordner zugeordnet")
+    if not ecoreps.jobs.start_sync(slug, on_done=lambda: _after_upload(core.load_config())):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"gestartet": True}
+
+
+@app.post("/api/ecoreps/stopp", dependencies=[api])
+def ecoreps_stop() -> dict:
+    """Laufenden Abgleich nach dem aktuellen Kapitel beenden."""
+    ecoreps.jobs.stop()
+    return {"ok": True}
+
+
+class EcorepsSettings(BaseModel):
+    loesungen: Literal["inline", "ende"]
+
+
+@app.patch("/api/ecoreps/einstellungen", dependencies=[api])
+def ecoreps_settings(body: EcorepsSettings) -> dict:
+    """Lösungen unter der Aufgabe („inline“) oder gesammelt am Kapitelende („ende“)."""
+    return ecoreps.store.save_settings({"loesungen": body.loesungen})
 

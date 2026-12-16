@@ -71,3 +71,14 @@ class Course:
 
         for column in self.columns:
             yield from visit(column, column.chapters)
+
+    def walk_paths(self):
+        """(Bereich, Kapitel, übergeordnete Kapitel) für alle Kapitel in Lesereihenfolge."""
+
+        def visit(column, chapters, parents):
+            for chapter in chapters:
+                yield column, chapter, parents
+                yield from visit(column, chapter.children, (*parents, chapter))
+
+        for column in self.columns:
+            yield from visit(column, column.chapters, ())

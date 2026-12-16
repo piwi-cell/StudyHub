@@ -25,8 +25,8 @@ header .crumb { font-size: 8.5pt; color: #6b7078; letter-spacing: .02em; }
 header h1 { font-size: 17pt; line-height: 1.2; margin: 3pt 0 0; }
 header h1 .nr { color: #1f9d6b; font-variant-numeric: tabular-nums; margin-right: 6pt; }
 header .meta { font-size: 8.5pt; color: #6b7078; margin-top: 3pt; }
-section.part { margin: 0 0 10pt; }
-section.part h2 { font-size: 11pt; margin: 0 0 4pt; }
+section.part { margin: 0 0 10pt; break-inside: avoid; }  /* passt ein Abschnitt auf eine Seite, nie zerteilen */
+section.part h2 { font-size: 11pt; margin: 0 0 4pt; break-after: avoid; }
 section.part .label { display: inline-block; font-size: 7.5pt; font-weight: 600; text-transform: uppercase;
   letter-spacing: .06em; color: #1f9d6b; border: .75pt solid #1f9d6b; border-radius: 3pt; padding: 0 4pt;
   margin-bottom: 4pt; }

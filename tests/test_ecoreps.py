@@ -1,5 +1,6 @@
 """ecoreps-Quelle: Datenmodell, Druckvorlage und Ablage, mit künstlichen Antworten (keine echten Kursdaten)."""
 
+import json
 import re
 
 import pytest
@@ -219,3 +220,236 @@ def test_write_library_file():
 def test_write_library_file_stays_in_course(course, relative):
     with pytest.raises(store.StoreError):
         store.write_library_file(course, relative, b"x")
+
+
+# --- Schritt B: Abgleich, Hintergrundaufgaben, API ---------------------------------
+
+import time  # noqa: E402
+
+from fastapi.testclient import TestClient  # noqa: E402
+
+from ecoreps import fetch, jobs, pipeline  # noqa: E402
+
+AUTH = {"x-app-token": "test-token"}
+
+
+class FakeClient:
+    """Attrappe für fetch.Client: liefert die künstlichen Antworten und zählt Abrufe."""
+
+    def __init__(self, course=COURSE, chapters=None):
+        self.course_data = course
+        self.chapters = chapters if chapters is not None else {"c11": CHAPTER, "c111": {"_id": "c111", "sections": []},
+                                                                "c2": EXAM}
+        self.calls = {"chapter": 0, "image": 0, "pdf": 0}
+        self.pdf_inputs = []
+
+    def course(self):
+        return self.course_data
+
+    def chapter(self, chapter_id):
+        self.calls["chapter"] += 1
+        return self.chapters[chapter_id]
+
+    def image(self, url):
+        self.calls["image"] += 1
+        return b"\x89PNG" + url.encode()
+
+    def pdf(self, html_file, footer):
+        self.calls["pdf"] += 1
+        html = html_file.read_text(encoding="utf-8")
+        for src in re.findall(r'<img src="([^"]+)"', html):
+            assert (html_file.parent / src).is_file()  # Bilder relativ zur HTML-Datei erreichbar
+        self.pdf_inputs.append((html, footer))
+        return b"%PDF-" + html.encode()
+
+
+def test_qr_svg_scales():
+    svg = pipeline.qr_svg("https://ecoreps.de/courses/course/demo/x/c11")
+    assert svg.startswith("<svg") and "viewBox" in svg and "width=" not in svg.split(">")[0]
+
+
+def test_image_suffix():
+    assert pipeline.image_suffix(IMG + "abc.webp") == ".webp"
+    assert pipeline.image_suffix(IMG + "abc") == ".png"
+    assert pipeline.image_suffix(IMG + "abc.exe") == ".png"
+
+
+def test_sync_course_needs_folder():
+    with pytest.raises(store.StoreError):
+        pipeline.sync_course("demo", FakeClient())
+
+
+def test_sync_course_writes_pdfs_and_skips_unchanged():
+    store.set_course_folder("demo", "FIMA")
+    client = FakeClient()
+    result = pipeline.sync_course("demo", client)
+    assert result["kapitel"] == 3 and result["fehler"] == []
+    assert sorted(result["neu"]) == [
+        "FIMA/ecoreps/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme.pdf",
+        "FIMA/ecoreps/02 Altklausuren nach Termin/01.01 Aufgabe 1.pdf",
+    ]
+    assert client.calls == {"chapter": 3, "image": 7, "pdf": 2}
+    html, footer = client.pdf_inputs[0]
+    assert footer == "Demo-Kurs · 01.01 Zahlungsströme" and "viewBox" in html
+    # Rohdaten und reduzierte Kursstruktur liegen im Datenordner, nicht im Spiegel
+    assert store.load_raw(store.chapter_file("demo", "c11")) == CHAPTER
+    assert "price" not in store.load_raw(store.course_file("demo"))
+    assert not list(store.tech_dir().glob("demo/.satz-*"))
+
+    again = FakeClient()
+    result = pipeline.sync_course("demo", again)
+    assert result["neu"] == [] and result["unveraendert"] == 2
+    assert again.calls == {"chapter": 3, "image": 0, "pdf": 0}  # ohne Änderungsstand: Kapitel neu holen
+
+
+def test_sync_course_refetches_only_changed_chapters():
+    store.set_course_folder("demo", "FIMA")
+    course = json.loads(json.dumps(COURSE))
+    course["columns"][0]["chapters"][0]["subchapters"][0]["updatedAt"] = "2026-01-01"
+    course["columns"][1]["chapters"][0]["updatedAt"] = "2026-01-01"
+    pipeline.sync_course("demo", FakeClient(course=course))
+    client = FakeClient(course=course)
+    pipeline.sync_course("demo", client)
+    assert client.calls["chapter"] == 1  # nur c111 ohne Änderungsstand
+    course["columns"][1]["chapters"][0]["updatedAt"] = "2026-02-01"
+    changed = {**EXAM, "sections": EXAM["sections"][:2]}
+    client = FakeClient(course=course, chapters={"c11": CHAPTER, "c111": {"_id": "c111", "sections": []},
+                                                 "c2": changed})
+    result = pipeline.sync_course("demo", client)
+    assert result["neu"] == ["FIMA/ecoreps/02 Altklausuren nach Termin/01.01 Aufgabe 1.pdf"]
+    assert client.calls["pdf"] == 1
+
+
+def test_sync_course_setting_change_resets_pdf():
+    store.set_course_folder("demo", "FIMA")
+    pipeline.sync_course("demo", FakeClient())
+    store.save_settings({"loesungen": "ende"})
+    client = FakeClient()
+    result = pipeline.sync_course("demo", client)
+    assert client.calls["pdf"] == 2  # neu gesetzt; das Kapitel ohne Lösungen bleibt inhaltsgleich
+    assert result["neu"] == ["FIMA/ecoreps/02 Altklausuren nach Termin/01.01 Aufgabe 1.pdf"]
+    assert 'class="solutions"' in client.pdf_inputs[1][0]
+
+
+def test_sync_course_continues_after_chapter_error():
+    store.set_course_folder("demo", "FIMA")
+    client = FakeClient(chapters={"c11": {"_id": "c11"}, "c111": {"_id": "c111", "sections": []}, "c2": EXAM})
+    result = pipeline.sync_course("demo", client)
+    assert len(result["neu"]) == 1 and result["fehler"][0].startswith("01.01 Zahlungsströme:")
+
+
+def test_sync_course_stops_on_login_required():
+    store.set_course_folder("demo", "FIMA")
+    client = FakeClient()
+
+    def expired(_chapter_id):
+        raise fetch.LoginRequired()
+
+    client.chapter = expired
+    with pytest.raises(fetch.LoginRequired):
+        pipeline.sync_course("demo", client)
+
+
+def test_settings_and_slug_input():
+    assert store.load_settings() == {"loesungen": "inline"}
+    assert store.save_settings({"loesungen": "ende", "fremd": 1}) == {"loesungen": "ende"}
+    assert store.slug_from_input("https://ecoreps.de/courses/course/fima/zusammenfassung-neu/abc") == "fima"
+    assert store.slug_from_input(" fima ") == "fima"
+    with pytest.raises(store.StoreError):
+        store.slug_from_input("https://example.com/../x")
+
+
+def test_remove_course_keeps_pdfs():
+    store.set_course_folder("demo", "FIMA")
+    pipeline.sync_course("demo", FakeClient())
+    store.remove_course("demo")
+    assert store.course_folders() == {} and not (store.tech_dir() / "demo").exists()
+    assert list((core.MIRROR_DIR / "FIMA/ecoreps").rglob("*.pdf"))
+
+
+def _wait_for_job():
+    for _ in range(200):
+        if not jobs.running():
+            return
+        time.sleep(0.01)
+    raise AssertionError("ecoreps-Aufgabe endet nicht")
+
+
+def test_job_sync_runs_in_background(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    fake = FakeClient()
+
+    class Context:
+        def __init__(self, slug):
+            assert slug == "demo"
+
+        def __enter__(self):
+            return fake
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Context)
+    done = []
+    assert jobs.start_sync("demo", on_done=lambda: done.append(1))
+    _wait_for_job()
+    state = jobs.status()
+    assert state["aufgabe"]["fehler"] is None and len(state["aufgabe"]["ergebnis"]["neu"]) == 2
+    assert state["kurse"][0]["letzter"]["neu"] == 2 and done == [1]
+
+
+def test_job_reports_login_required(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+
+    class Expired:
+        def __init__(self, slug):
+            pass
+
+        def __enter__(self):
+            raise fetch.LoginRequired()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Expired)
+    assert jobs.start_sync("demo")
+    _wait_for_job()
+    assert jobs.status()["aufgabe"]["anmelden"] is True
+
+
+def test_client_requires_profile():
+    with pytest.raises(fetch.LoginRequired):
+        fetch.Client("demo").__enter__()
+
+
+@pytest.fixture
+def api_client():
+    from app import app
+
+    core.save_config({"uni_id": "demo", "target_dir": "", "courses": {}})
+    return TestClient(app)
+
+
+def test_api_ecoreps(api_client):
+    assert api_client.get("/api/ecoreps").status_code == 403
+    status = api_client.get("/api/ecoreps", headers=AUTH).json()
+    assert status["kurse"] == [] and status["demo"] is True and status["einstellungen"] == {"loesungen": "inline"}
+
+    added = api_client.post("/api/ecoreps/kurse", headers=AUTH,
+                            json={"kurs": "https://ecoreps.de/courses/course/fima", "ordner": "FIMA"})
+    assert added.json() == {"kurs": "fima", "ordner": "FIMA"}
+    assert api_client.post("/api/ecoreps/kurse", headers=AUTH, json={"kurs": "fima"}).status_code == 400
+    assert api_client.post("/api/ecoreps/kurse", headers=AUTH, json={"kurs": "../x", "ordner": "A"}).status_code == 400
+    assert api_client.get("/api/ecoreps", headers=AUTH).json()["kurse"][0]["ordner"] == "FIMA"
+
+    settings = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"loesungen": "ende"})
+    assert settings.json() == {"loesungen": "ende"}
+    assert api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"loesungen": "x"}).status_code == 422
+
+    # Demo-Modus (Tests): kein Browser, kein Abruf
+    assert api_client.post("/api/ecoreps/anmelden", headers=AUTH, json={"kurs": "fima"}).status_code == 400
+    assert api_client.post("/api/ecoreps/abgleich", headers=AUTH, json={"kurs": "fima"}).status_code == 400
+    assert api_client.post("/api/ecoreps/stopp", headers=AUTH).json() == {"ok": True}
+
+    assert api_client.delete("/api/ecoreps/kurse/fima", headers=AUTH).json() == {"ok": True}
+    assert api_client.get("/api/ecoreps", headers=AUTH).json()["kurse"] == []
