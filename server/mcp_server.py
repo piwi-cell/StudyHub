@@ -343,7 +343,7 @@ def studyhub_overview(
                           "notiz": _plain(e["notiz"])} for e in entries[:MAX_ENTRIES]],
             "lernthemen": [{"titel": _plain(t["titel"]), "pfad": t["pfad"], "strukturiert": t["strukturiert"]}
                            for t in detail["themen"]],
-            "lernkarten": detail["karten"]["gesamt"],
+            "lernkarten": (detail["features"].get("cards") or {}).get("gesamt"),  # None: Baustein aus
             "ohne_lernthema": [e["id"] for e in entries if e["id"] not in with_thema][:MAX_ENTRIES],
         })
     return {"kurse": modules, "letzter_abgleich": data["sync"]["letzter"]}

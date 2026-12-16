@@ -7,6 +7,7 @@
 //   widgets:  [{ id, rang, zeichnen: (m, d) => html }]          Kachel im Tab „Übersicht“ eines Kurses
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
+//   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
 //   aktionen: { "<data-aktion>": (ds, event) => {} }
 //   tasten:   (event, route) => true, wenn verbraucht
 //   tour:     [{ ziel: "#selektor", text: "…" }]               Schritte der geführten Tour (später)
@@ -32,7 +33,7 @@ const FEATURES = (() => {
       return;
     }
     for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
-    alle.push({ kursTabs: [], widgets: [], seiten: [], panels: [], aktionen: {}, tour: [], ...def });
+    alle.push({ kursTabs: [], widgets: [], seiten: [], panels: [], themaKnoepfe: [], aktionen: {}, tour: [], ...def });
   }
 
   function eingeschaltet(id) {
@@ -62,6 +63,11 @@ const FEATURES = (() => {
 
   function widgets() {
     return sammeln("widgets");
+  }
+
+  // Knöpfe der Bausteine zu einem Thema im Tab „Zusammenfassung“ (ort: "aktionen" oder "weitergabe")
+  function themaKnoepfe(ort, m, d, t) {
+    return sammeln("themaKnoepfe").filter((k) => k.ort === ort).map((k) => k.zeichnen(m, d, t)).join("");
   }
 
   function seiten() {
@@ -107,6 +113,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, kursTabs, kursTab, widgets, seiten, seite, aktion, tasten,
+  return { register, eingeschaltet, aktive, setzeAktive, kursTabs, kursTab, widgets, themaKnoepfe, seiten, seite, aktion, tasten,
            beiRoute, tour, knoepfeZeichnen };
 })();

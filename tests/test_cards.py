@@ -1,6 +1,7 @@
 """Karteikarten: SM-2, Lernstand in StudyHub, eigene Karten, Textimport/-export, Klausurtermine."""
 
 import time
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -44,7 +45,8 @@ def test_sm2_intervals_grow_and_reset():
 def _contribute(now: float):
     """features.overview mit fester Uhrzeit (der Baustein rechnet sonst mit time.time())."""
     def contribute(course, files, ai_entries):
-        return {"cards": cards.stack(DATA, course, files, ai_entries, now)}
+        with patch.object(time, "time", lambda: now):  # der Baustein rechnet mit der Uhrzeit
+            return features.overview(course, files, ai_entries)
     return contribute
 
 
@@ -54,18 +56,23 @@ def test_overview_shows_due_new_and_own_cards():
     karten = {"reviews": {ki_id: cards.schedule(None, "gewusst", NOW)}, "imported": {}}
     cards.save(DATA, karten)
     data = studyhub.overview(CONFIG, FILES, AI, {}, now=NOW, contribute=_contribute(NOW))
-    k = data["details"]["accounting"]["karten"]
-    assert (k["faellig"], k["gesamt"], k["naechste"]) == (0, 1, 1)
+    k = data["details"]["accounting"]["features"]["cards"]
+    assert (k["faellig"], k["gesamt"], k["naechste"]) == (0, 1, 1) and "info" not in k and "heute" not in k
     assert k["liste"][0]["id"] == ki_id and k["liste"][0]["faellig"] is False
-    assert data["daten"]["semester"][0]["module"][0]["karten"] == 0
+    assert data["daten"]["semester"][0]["module"][0]["info"] == "Zusammenfassung bereit"
 
     karten["imported"]["x" * 16] = {"kurs": "Accounting", "front": "<i>Soll</i>", "back": "links",
                                     "quelle": "Anki · BWL", "created": NOW}
     cards.save(DATA, karten)
     data = studyhub.overview(CONFIG, FILES, AI, {}, now=NOW + 2 * DAY, contribute=_contribute(NOW + 2 * DAY))
-    liste = data["details"]["accounting"]["karten"]["liste"]
-    assert [(c["neu"], c["faellig"], c["thema"]) for c in liste] == [(False, True, 1), (True, True, 0)]
-    assert liste[1]["frage"] == "&lt;i&gt;Soll&lt;/i&gt;" and liste[1]["lernplan"] is None
+    k = data["details"]["accounting"]["features"]["cards"]
+    assert [(c["neu"], c["faellig"], c["pfad"]) for c in k["liste"]] == [(False, True, path), (True, True, None)]
+    assert k["liste"][1]["frage"] == "&lt;i&gt;Soll&lt;/i&gt;" and k["liste"][1]["lernplan"] is None
+    assert k["info"] == "2 Karten fällig"
+    assert data["daten"]["semester"][0]["module"][0]["info"] == "2 Karten fällig"
+    assert "heute" not in data["daten"]["semester"][0]["module"][0]  # nur intern
+    assert {"text": "2 Karteikarten fällig in Accounting", "modulId": "accounting", "tab": "karteikarten",
+            "icon": "karten"} in data["daten"]["heuteDran"]
 
 
 def test_review_endpoint_saves_state():
@@ -265,13 +272,14 @@ def test_studyhub_data_carries_cards_only_when_switched_on(course):
     entry["flashcards"] = {"output": {"cards": [{"front": "Bilanz?", "back": "Aktiva = Passiva"}]}, "created": NOW}
     ai.save_entry(entry, "Accounting/Vorlesung/01.txt")
     detail = course.get("/api/studyhub", headers=AUTH).json()["details"]["accounting"]
-    assert detail["features"]["cards"]["gesamt"] == 1 and detail["karten"]["liste"][0]["frage"] == "Bilanz?"
-    assert detail["karten"]["liste"][0]["thema"] == 1  # Übergangsformat bis PR 9
+    karte = detail["features"]["cards"]["liste"][0]
+    assert detail["features"]["cards"]["gesamt"] == 1 and karte["frage"] == "Bilanz?"
+    assert karte["pfad"] == karte["lernplan"] == "Accounting/Vorlesung/01.txt" and "karten" not in detail
 
     features.set_enabled(features.get("cards"), False)
     data = course.get("/api/studyhub", headers=AUTH).json()
     detail = data["details"]["accounting"]
-    assert "cards" not in detail["features"] and detail["karten"]["liste"] == []
+    assert "cards" not in detail["features"]
     assert "karteikarten" not in {c["tab"] for c in data["daten"]["heuteDran"]}
     for method, url in (("post", "/api/cards/review"), ("get", "/api/anki/status"), ("post", "/api/anki/export")):
         response = course.request(method, url, headers=AUTH, json={"id": "a" * 16, "bewertung": "gewusst"})

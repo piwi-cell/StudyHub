@@ -6,9 +6,9 @@ import pytest
 from fastapi.testclient import TestClient
 
 import core
+import features
 import studyhub
 from app import app
-from features.cards import logic as cards
 
 AUTH = {"x-app-token": "test-token"}
 NOW = time.time()
@@ -50,10 +50,11 @@ AI = {
 
 
 def test_overview_matches_mock_format():
+    core.save_config({**core.load_config(), "features": {"cards": {"enabled": True}}})  # Baustein Karteikarten
     data = studyhub.overview(CONFIG, FILES, AI,
                              {"Accounting/Übung/Blatt 1.pdf": {"status": "erledigt"},
                               "Accounting/Tutorium/Tut 1.pdf": {"status": "nochmal"}}, now=NOW,
-                             contribute=lambda c, f, a: {"cards": cards.stack(core.APP_DIR / "cards", c, f, a, NOW)})
+                             contribute=features.overview)
     daten, details = data["daten"], data["details"]
     assert daten["nutzer"] == {"vorname": "mmuster", "initialen": "MM"}
     assert daten["naechsteKlausur"] is None
@@ -73,9 +74,9 @@ def test_overview_matches_mock_format():
     assert thema["kernidee"] == "Aktiva = <b>Passiva</b>"
     assert thema["formeln"][0]["text"] == "A = EK + FK<sub>lang</sub> + x<sup>2</sup>"
     assert thema["falle"] == "&lt;script&gt;x&lt;/script&gt;"
-    karte = details["accounting"]["karten"]["liste"][0]
+    karte = details["accounting"]["features"]["cards"]["liste"][0]
     assert karte["frage"] == "Was ist &lt;b&gt;Aktiva&lt;/b&gt;?"
-    assert karte["thema"] == 1 and karte["lernplan"] == karte["pfad"]
+    assert karte["lernplan"] == karte["pfad"] == "Accounting/Vorlesung/01 Bilanz.pdf"
     assert details["accounting"]["kurs"] == "Accounting"
     assert {c["tab"] for c in daten["heuteDran"]} == {"karteikarten", "lernplan", "dokumente"}
 

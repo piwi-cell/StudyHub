@@ -38,9 +38,6 @@ const zustand = {
   zfLaedt: null, // "karten" | "einfach" während einer simulierten KI-Aktion
   zfEditor: null, // Modul-ID, solange dort eine eigene Zusammenfassung geschrieben wird
 
-  // Karteikarten (wird beim ersten Öffnen befüllt)
-  karten: null,
-
 
   // Skills
   skills: { fima: [] }, // hinzugefügte Skills pro Modul (echte Kurse: vom Server, live.js)
@@ -78,7 +75,6 @@ function tabGruppen(modulId) {
       label: "Skills",
       tabs: [
         { id: "zusammenfassung", name: "Zusammenfassung", icon: "zusammenfassung" },
-        { id: "karteikarten", name: "Karteikarten", icon: "karten" },
         ...FEATURES.kursTabs("Skills", live), // Tabs der Bausteine (features.js)
         ...eigeneSkills,
         { id: "skill-hinzufuegen", name: "Skill hinzufügen", icon: "plus", nurIcon: true },
@@ -345,7 +341,8 @@ function seiteStart() {
     ? `${icon("kalender", 18)} Klausur ${klausurModul.name} in <strong>${DATEN.naechsteKlausur.tage} Tagen</strong>`
     : `${icon("uebersicht", 18)} <strong>${aktuell.module.filter((m) => !m.beispiel).length} Module</strong> in ${aktuell.name}`;
   const weiterModul = klausurModul || findeModul(DATEN.heuteDran[0]?.modulId) || aktuell.module[0];
-  const weiterTab = klausurModul ? "karteikarten" : DATEN.heuteDran[0]?.tab || "uebersicht";
+  const lernTab = FEATURES.kursTab("karteikarten") ? "karteikarten" : "uebersicht"; // vor der Klausur: Karten
+  const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "uebersicht";
 
   const heuteChips = DATEN.heuteDran
     .map((a) => `<a class="chip" href="#/modul/${a.modulId}/${a.tab}">${icon(a.icon, 18)}${a.text}</a>`)
@@ -367,7 +364,7 @@ function seiteStart() {
 
     <section class="heute glas" aria-labelledby="heute-titel">
       <h2 id="heute-titel" class="mini-titel">Heute dran</h2>
-      <div class="heute-liste">${heuteChips || '<p class="klein">Gerade ist nichts fällig. Neue Dateien und fällige Karteikarten erscheinen hier.</p>'}</div>
+      <div class="heute-liste">${heuteChips || '<p class="klein">Gerade ist nichts fällig. Neue Dateien und Fälliges erscheinen hier.</p>'}</div>
       ${weiterModul ? `<a class="pille" href="#/modul/${weiterModul.id}/${weiterTab}">Weiterlernen ${icon("pfeil", 18)}</a>` : ""}
     </section>
 
@@ -474,7 +471,6 @@ function tabUebersicht(m, d) {
   // Kern-Kacheln mit festem Rang; Kacheln der Bausteine reihen sich nach ihrem Rang ein
   const kacheln = [
     { rang: 10, zeichnen: widgetLernplan },
-    { rang: 20, zeichnen: widgetKarteikarten },
     { rang: 30, zeichnen: widgetZusammenfassung },
     { rang: 40, zeichnen: widgetDokumente },
     ...FEATURES.widgets(),
@@ -528,36 +524,6 @@ function widgetLernplan(m, d) {
         <h3 class="mini-titel" style="margin-bottom:4px">Als Nächstes</h3>
         <ul class="liste-zeilen">${aufgaben || '<li class="klein">Alles erledigt 🎉</li>'}</ul>
       </div>
-    </article>`;
-}
-
-function widgetKarteikarten(m, d) {
-  const k = d.karten;
-  if (!k.gesamt) {
-    return `
-      <article class="widget glas widget-karten">
-        ${widgetKopf("Karteikarten", "karten", m.id, "karteikarten")}
-        <p>Noch keine Karteikarten. Sie entstehen aus der Zusammenfassung.</p>
-        <a class="pille" href="#/modul/${m.id}/zusammenfassung">Zur Zusammenfassung ${icon("pfeil", 18)}</a>
-      </article>`;
-  }
-  const ersteKarte = k.liste.find((x) => x.frage === k.beispielFrage) || k.liste[0];
-  const thema = d.themen.find((t) => t.nr === ersteKarte.thema);
-  return `
-    <article class="widget glas widget-karten">
-      ${widgetKopf("Karteikarten", "karten", m.id, "karteikarten")}
-      <div class="karten-stapel" aria-hidden="true">
-        <span></span><span></span>
-        <div class="karte-vorschau">
-          <span class="mini">${thema ? `Thema ${thema.nr} · ${thema.titel}` : ersteKarte.quelle}</span>
-          ${k.beispielFrage}
-        </div>
-      </div>
-      <div>
-        <p class="karten-zahl"><span class="zahl-gross">${k.faellig}</span><span>fällig</span></p>
-        <p class="klein">von ${k.gesamt} Karten${k.faellig || k.naechste == null ? "" : ` · nächste in ${k.naechste} T.`}</p>
-      </div>
-      <a class="pille" href="#/modul/${m.id}/karteikarten">Lernen starten ${icon("pfeil", 18)}</a>
     </article>`;
 }
 
@@ -963,8 +929,6 @@ function tabZusammenfassung(m, d) {
       </div>`)
     .join("");
 
-  const kartenLaedt = zustand.zfLaedt === "karten";
-
   return `
     <div class="zf-layout">
       <nav class="zf-themen glas" aria-label="Themen">
@@ -988,9 +952,7 @@ function tabZusammenfassung(m, d) {
         </header>
 
         <div class="zf-aktionen">
-          <button class="pille" data-aktion="karten-erstellen" data-modul="${m.id}" data-nr="${t.nr}" ${kartenLaedt ? "disabled" : ""}>
-            ${icon(kartenLaedt ? "sync" : "karten", 18)} ${kartenLaedt ? "Karten werden erstellt …" : "Karten erstellen"}
-          </button>
+          ${FEATURES.themaKnoepfe("aktionen", m, d, t)}
           <button class="knopf-hell" data-aktion="einfacher-erklaeren" data-schluessel="${schluessel}" data-fokus="einfacher"
             aria-pressed="${einfach}">${icon("einfach", 18)} ${einfach ? "Original anzeigen" : "Einfacher erklären"}</button>
           <button class="knopf-hell" data-aktion="vorlesen-thema" data-modul="${m.id}" data-nr="${t.nr}">${icon("lautsprecher", 18)} Vorlesen</button>
@@ -1014,183 +976,6 @@ function tabZusammenfassung(m, d) {
         <p class="quelle">${icon("dokument", 14)} Quelle: ${t.quelle}</p>
       </article>
     </div>`;
-}
-
-// ---------- 6e) Tab „Karteikarten“ ----------
-
-// Neue Lernrunde für ein Thema (oder alle) vorbereiten. Ohne „alle“ nur fällige und neue Karten
-// (Lernstand nach SM-2 vom Server; Beispielkarten haben keinen und gelten als fällig).
-function neueRunde(modulId, filter = "alle", zaehlerBehalten = false, alleKarten = false) {
-  const d = MODUL_DETAILS[modulId];
-  const alt = zustand.karten;
-  const imThema = d.karten.liste.filter((k) => filter === "alle" || k.thema === Number(filter));
-  zustand.karten = {
-    modul: modulId,
-    filter,
-    alleKarten,
-    imThema: imThema.length,
-    stapel: alleKarten ? imThema : imThema.filter((k) => k.faellig !== false),
-    index: 0,
-    aufgedeckt: false,
-    gewusst: zaehlerBehalten && alt ? alt.gewusst : d.karten.runde.gewusst,
-    nochmal: zaehlerBehalten && alt ? alt.nochmal : d.karten.runde.nochmal,
-  };
-}
-
-function tabKarteikarten(m, d) {
-  const werkzeuge = d.live ? LIVE.kartenWerkzeuge(m, d) : "";
-  if (!d.karten.liste.length) {
-    return `
-      <div class="platzhalter glas">
-        <div class="platzhalter-icon">${icon("karten", 28)}</div>
-        <h2>Noch keine Karteikarten</h2>
-        <p>Karteikarten entstehen aus der Zusammenfassung: Thema öffnen und „Karten erstellen“ wählen.
-          ${d.live ? "Oder Karten aus Anki bzw. einer Textdatei übernehmen." : ""}</p>
-        <a class="pille" href="#/modul/${m.id}/zusammenfassung">Zur Zusammenfassung ${icon("pfeil", 18)}</a>
-      </div>
-      ${werkzeuge}`;
-  }
-  if (!zustand.karten || zustand.karten.modul !== m.id) neueRunde(m.id);
-  const k = zustand.karten;
-  const gesamt = k.stapel.length;
-  const offen = Math.max(0, gesamt - k.index);
-
-  const eigene = d.karten.liste.some((x) => x.thema === 0)
-    ? [{ id: "0", name: "Eigene & Anki" }] : [];
-  const filter = [{ id: "alle", name: "Alle Themen" }, ...d.themen.map((t) => ({ id: String(t.nr), name: `${t.nr} ${t.titel}` })), ...eigene]
-    .map((f) => `<button class="segment-knopf" data-aktion="karten-filter" data-wert="${f.id}" data-fokus="kfilter-${f.id}"
-      aria-pressed="${k.filter === f.id}">${f.name}</button>`)
-    .join("");
-
-  const statistik = `
-    <div class="runde-stats" aria-label="Diese Runde">
-      <span class="mini-titel">Diese Runde</span>
-      <span><i class="ampel-punkt ampel-sitzt"></i><b>${k.gewusst}</b> gewusst</span>
-      <span><i class="ampel-punkt ampel-nochmal"></i><b>${k.nochmal}</b> nochmal</span>
-      <span><i class="ampel-punkt ampel-offen"></i><b>${offen}</b> offen</span>
-    </div>`;
-
-  // Nichts fällig (und noch nichts geübt): Hinweis auf die nächste Wiederholung
-  if (!k.stapel.length) {
-    const naechste = d.karten.naechste;
-    return `
-      <div class="tab-inhalt">
-        <div class="segment segment-scroll" role="group" aria-label="Nach Thema filtern">${filter}</div>
-        <div class="karte-buehne mit-aura">
-          <div class="aura" aria-hidden="true"></div>
-          <div class="karte glas karte-fertig">
-            <span class="platzhalter-icon">${icon("haken", 28)}</span>
-            <h2>Heute nichts fällig</h2>
-            <p>${naechste == null ? "Alle Karten sind wiederholt." : naechste <= 1 ? "Die nächsten Karten sind morgen fällig." : `Die nächsten Karten sind in ${naechste} Tagen fällig.`}
-              Du kannst trotzdem alle ${k.imThema} Karten üben; das verschiebt ihre Termine.</p>
-            <button class="pille" data-aktion="karten-alle-ueben">Trotzdem alle üben</button>
-          </div>
-        </div>
-        ${werkzeuge}
-      </div>`;
-  }
-
-  // Stapel leer → Runde geschafft
-  if (k.index >= k.stapel.length) {
-    return `
-      <div class="tab-inhalt">
-        <div class="segment segment-scroll" role="group" aria-label="Nach Thema filtern">${filter}</div>
-        <div class="karte-buehne mit-aura">
-          <div class="aura" aria-hidden="true"></div>
-          <div class="karte glas karte-fertig">
-            <span class="platzhalter-icon">${icon("haken", 28)}</span>
-            <h2>Runde geschafft!</h2>
-            <p>${k.gewusst} gewusst · ${k.nochmal} nochmal. „Nochmal“-Themen stehen jetzt im Lernplan.</p>
-            <button class="pille" data-aktion="karten-neue-runde">Neue Runde starten</button>
-          </div>
-        </div>
-        ${statistik}
-        ${werkzeuge}
-      </div>`;
-  }
-
-  const karte = k.stapel[k.index];
-  const thema = d.themen.find((t) => t.nr === karte.thema); // fehlt bei eigenen und Anki-Karten
-  const position = k.index + 1;
-  const etikett = thema ? `Thema ${thema.nr} · ${thema.titel}` : karte.quelle;
-  const zustandKarte = karte.neu ? "neu" : karte.faellig === false ? `erst in ${karte.inTagen} T. fällig` : "fällig";
-
-  const vorne = `
-    <div class="karte glas" aria-live="polite">
-      <div class="karte-oben">
-        <span class="mini">${etikett}${karte.faellig === undefined ? "" : ` · ${zustandKarte}`}</span>
-        <button class="icon-knopf" data-aktion="karte-vorlesen" aria-label="Frage vorlesen">${icon("lautsprecher", 18)}</button>
-      </div>
-      <h2 class="karte-frage">${karte.frage}</h2>
-      <span class="mini karte-hinweis">Erst selbst überlegen, dann umdrehen</span>
-    </div>`;
-
-  const hinten = `
-    <div class="karte glas karte-hinten" aria-live="polite">
-      <div class="karte-oben">
-        <span class="mini">Antwort · ${karte.frage}</span>
-        <button class="icon-knopf" data-aktion="karte-vorlesen" aria-label="Antwort vorlesen">${icon("lautsprecher", 18)}</button>
-      </div>
-      ${karte.formel ? `<div class="formel-ausdruck karte-formel">${formelAusdruck(karte.formel)}</div>` : ""}
-      <p class="karte-antwort">${karte.antwort}</p>
-      <p class="quelle">${icon("dokument", 14)} Quelle: ${karte.quelle}</p>
-    </div>`;
-
-  const aktionen = k.aufgedeckt
-    ? `
-      <div class="bewertungen" role="group" aria-label="Wie gut wusstest du es?">
-        <button class="bewertung bewertung-nochmal" data-aktion="karte-bewerten" data-wert="nochmal" data-fokus="bew-nochmal">Nochmal <kbd>1</kbd></button>
-        <button class="bewertung bewertung-schwer" data-aktion="karte-bewerten" data-wert="schwer" data-fokus="bew-schwer">Schwer <kbd>2</kbd></button>
-        <button class="bewertung bewertung-gewusst" data-aktion="karte-bewerten" data-wert="gewusst" data-fokus="bew-gewusst">Gewusst <kbd>3</kbd></button>
-      </div>`
-    : `<button class="pille pille-gross" data-aktion="karte-aufdecken" data-fokus="aufdecken">Antwort zeigen <kbd>Leertaste</kbd></button>`;
-
-  return `
-    <div class="tab-inhalt">
-      <div class="karten-kopf">
-        ${thema ? `<a class="hinweis-chip" href="#/modul/${m.id}/zusammenfassung" data-aktion="thema-waehlen" data-modul="${m.id}" data-nr="${thema.nr}">
-          ${icon("zusammenfassung", 16)} basiert auf Zusammenfassung · Thema ${thema.nr}
-        </a>` : `<span class="hinweis-chip">${icon("karten", 16)} ${karte.quelle}</span>`}
-        <span class="klein">Karte <b>${position}</b> von ${gesamt}${k.alleKarten ? "" : " fälligen"}</span>
-      </div>
-      <div class="segment segment-scroll" role="group" aria-label="Nach Thema filtern">${filter}</div>
-
-      <div class="karte-buehne mit-aura">
-        <div class="aura" aria-hidden="true"></div>
-        ${k.aufgedeckt ? hinten : vorne}
-      </div>
-
-      <div class="karte-aktionen">${aktionen}</div>
-
-      <div class="karten-fuss">
-        ${statistik}
-        <button class="link-leise" data-aktion="karte-melden">${icon("flagge", 14)} Karte als falsch melden</button>
-      </div>
-      ${werkzeuge}
-    </div>`;
-}
-
-function karteBewerten(wert) {
-  const k = zustand.karten;
-  const karte = k.stapel[k.index];
-  k.aufgedeckt = false;
-  LIVE.karteBewertet(k.modul, karte, wert); // bei echten Kursen im Browser speichern
-
-  if (wert === "gewusst" || wert === "schwer") {
-    // Schwer zählt als gewusst; der Abstand bis zur nächsten Wiederholung wächst nur langsamer
-    k.gewusst++;
-    k.index++;
-  } else {
-    // „Nochmal“-Karten markieren das Thema im Lernplan (eigene und Anki-Karten haben keinen Eintrag)
-    k.nochmal++;
-    k.index++;
-    const eintrag = karte.lernplan ? findeEintrag(k.modul, karte.lernplan) : null;
-    if (eintrag) {
-      setzeStatus(k.modul, karte.lernplan, "nochmal");
-      zeigeToast(`${eintrag.nr} ${nurText(eintrag.titel)} im Lernplan auf „nochmal üben“ gesetzt`);
-    }
-  }
-  neuZeichnen("aufdecken");
 }
 
 // ---------- 6g) Tab „+ Skill hinzufügen“ ----------
@@ -1342,7 +1127,6 @@ const TAB_INHALT = {
   dokumente: tabDokumente,
   lernplan: tabLernplan,
   zusammenfassung: tabZusammenfassung,
-  karteikarten: tabKarteikarten,
   "skill-hinzufuegen": tabSkillHinzufuegen,
 };
 
@@ -1477,55 +1261,6 @@ document.addEventListener("click", (event) => {
       vorlesen(`${t.titel}. ${einfach ? t.einfacher : t.kernidee} Typische Klausurfalle: ${t.falle}`);
       break;
     }
-    case "karten-erstellen": {
-      zustand.zfLaedt = "karten";
-      neuZeichnen();
-      const anzahl = MODUL_DETAILS[ds.modul].karten.liste.filter((k) => k.thema === Number(ds.nr)).length;
-      setTimeout(() => {
-        zustand.zfLaedt = null;
-        neueRunde(ds.modul, ds.nr, true);
-        zeigeToast(`${anzahl} Karten zu Thema ${ds.nr} erstellt`);
-        location.hash = `#/modul/${ds.modul}/karteikarten`;
-      }, 1500);
-      break;
-    }
-
-    // --- Karteikarten ---
-    case "karten-filter":
-      neueRunde(zustand.karten.modul, ds.wert, true);
-      neuZeichnen();
-      break;
-    case "karte-aufdecken":
-      zustand.karten.aufgedeckt = true;
-      neuZeichnen("bew-gewusst");
-      break;
-    case "karte-bewerten":
-      karteBewerten(ds.wert);
-      break;
-    case "karte-vorlesen": {
-      const k = zustand.karten;
-      const karte = k.stapel[k.index];
-      const formel = karte.formel ? `${nurText(formelAusdruck(karte.formel))}. ` : "";
-      vorlesen(nurText(k.aufgedeckt ? `${formel}${karte.antwort}` : karte.frage));
-      break;
-    }
-    case "karten-alle-ueben":
-      neueRunde(zustand.karten.modul, zustand.karten.filter, true, true);
-      neuZeichnen();
-      break;
-    case "karten-neue-runde": {
-      const modul = zustand.karten.modul;
-      zustand.karten = null;
-      neueRunde(modul);
-      zustand.karten.gewusst = 0;
-      zustand.karten.nochmal = 0;
-      neuZeichnen();
-      break;
-    }
-    case "karte-melden":
-      zeigeToast("Danke! Die Karte wird geprüft.");
-      break;
-
     // --- Skills ---
     case "skill-hinzufuegen":
     case "skill-entfernen": {
@@ -1603,7 +1338,7 @@ $("#menue-knopf").addEventListener("click", () => {
   sidebarMobil(!$("#sidebar").classList.contains("offen"));
 });
 
-// Tastatur: ⌘K = Suche; auf den Karteikarten Leertaste = umdrehen, 1/2/3 = bewerten
+// Tastatur: ⌘K = Suche; übrige Kürzel gehören den Bausteinen (z. B. Karteikarten: Leertaste, 1/2/3)
 document.addEventListener("keydown", (event) => {
   if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "k") {
     event.preventDefault();
@@ -1611,20 +1346,7 @@ document.addEventListener("keydown", (event) => {
     return;
   }
 
-  const r = aktuelleRoute();
-  if (FEATURES.tasten(event, r)) return; // Tastenkürzel der Bausteine
-  const k = zustand.karten;
-  if (r.tab !== "karteikarten" || !k || k.index >= k.stapel.length) return;
-  if (event.target.closest("input, textarea, [contenteditable]")) return;
-  const aufKnopf = event.target.closest("button, a"); // dort löst die Leertaste schon selbst einen Klick aus
-
-  if (event.key === " " && !k.aufgedeckt && !aufKnopf) {
-    event.preventDefault();
-    k.aufgedeckt = true;
-    neuZeichnen();
-  } else if (k.aufgedeckt && ["1", "2", "3"].includes(event.key)) {
-    karteBewerten({ 1: "nochmal", 2: "schwer", 3: "gewusst" }[event.key]);
-  }
+  FEATURES.tasten(event, aktuelleRoute()); // Tastenkürzel der Bausteine, z. B. Karteikarten
 });
 
 // Start: ohne Token sofort die Beispieldaten zeichnen; mit Token erst „Lädt …“, dann die echten Daten

@@ -40,6 +40,7 @@ if (TOKEN) {
 | `themen[]` | ein Thema pro Dokument mit KI-Ergebnis | kann **leer** sein → Hinweis „Noch keine Zusammenfassung“ statt `d.themen[0]` |
 | `themen[].einfacher` | evtl. `""` | nur vorhanden, wenn das strukturierte Thema erzeugt wurde |
 | `themen[].pfad`, `.strukturiert`, `.zusammenfassung` | neu | ob das Thema schon strukturiert ist (sonst aus der Markdown-Zusammenfassung abgeleitet) |
+| `karten` | `features.cards` (Baustein) | `{ liste, faellig, gesamt, naechste, info?, heute? }`; Karten nennen `pfad` und `lernplan` (Dateipfad) statt Themennummer, `features/cards.js` ordnet Thema und Lernplan-Eintrag zu (`kartenVon()`). Ausgeschaltet fehlt `features.cards` |
 | `karten.liste` | kann leer sein | → Hinweis statt „Runde geschafft“ |
 | `karten.beispielThema` | neu | ersetzt den festen Text „Thema 3 · Werte von Renten“ im Widget |
 | `karten.liste[].formel` | `{ text: "" }` | KI-Karten haben keine eigene Formel |
@@ -63,7 +64,7 @@ Formeln enthalten nur `<sub>`/`<sup>`, Kernideen nur `<b>` und `<br>`.
 | Vorlesen (`sprich`) | Stimme des Systems (Browser-Sprachausgabe), kein Server-Aufruf |
 | Skill mit KI (Formelsammlung, Mindmap, Glossar, Übungsaufgaben) | `POST /api/studyhub/skill-erstellen` `{ kurs, skill }`; Ergebnisse in `kursSkills[<kurs>][<skill>]` von `GET /api/studyhub` (Texte HTML-maskiert) |
 | Claude-Abo | `GET /api/ai/claude-status` → `{ installed, logged_in, method, email }`, `POST /api/ai/claude-login` (Terminal + Browser), `POST /api/markdown/zeigen` (Markdown-Ordner im Finder) |
-| Karte bewerten (Nochmal/Schwer/Gewusst) | `POST /api/cards/review` `{ id, bewertung }` → `{ inTagen, faellig }` (SM-2, Baustein `server/features/cards/`; ausgeschaltet 404 und leerer Stapel). Karten in `/api/studyhub` tragen `id`, `neu`, `faellig`, `inTagen`; fällige zuerst. `karten.faellig` zählt fällige, `karten.naechste` = Tage bis zur nächsten |
+| Karte bewerten (Nochmal/Schwer/Gewusst) | `POST /api/cards/review` `{ id, bewertung }` → `{ inTagen, faellig }` (SM-2, Baustein `server/features/cards/`; ausgeschaltet 404). Karten in `/api/studyhub` (`details[…].features.cards`) tragen `id`, `neu`, `faellig`, `inTagen`; fällige zuerst. `faellig` zählt fällige, `naechste` = Tage bis zur nächsten |
 | Anki | `GET /api/anki/status` → `{ ready, decks, hinweis? }`, `POST /api/anki/import` `{ kurs, deck }`, `POST /api/anki/export` `{ kurs }` (Deck `StudyHub::<Kurs>`). Braucht laufendes Anki mit AnkiConnect (Code 2055492159) |
 | Karten als Textdatei | `POST /api/cards/import` (multipart `kurs`, `file`; Tabulator, Anki „Notizen als Text“), `GET /api/cards/export?kurs=…` (Download) bzw. `POST /api/cards/export` `{ kurs }` (Datei in `~/Downloads`) |
 | Klausurtermin | `PATCH /api/studyhub/klausur` `{ kurs, datum: "JJJJ-MM-TT" \| null }`; Module tragen `klausur: { datum, tage } \| null`, `naechsteKlausur` = nächste künftige |
