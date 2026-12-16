@@ -64,7 +64,7 @@ def duration_text(seconds: int) -> str:
 
 def _video_card(video: Video, number: int, link: str, qr: Callable[[str], str] | None, qr_url: str) -> str:
     title = video.title or f"Video {number}"
-    local = link.startswith("file:")
+    local = not link.startswith(("http:", "https:"))
     sub = " · ".join(x for x in (duration_text(video.duration), "Video öffnen" if local else "Video ansehen") if x)
     code = f'<span class="qr">{qr(qr_url)}</span>' if qr else ""
     return (f'<a class="video" href="{escape(link, quote=True)}"><span class="play">{PLAY}</span>'
@@ -87,10 +87,10 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
     """Vollständiges HTML-Dokument eines Kapitels.
 
     image_src(part): Adresse des Abschnittsbilds (lokale Datei oder data:-URL).
-    video_link(video): Ziel der Videokarte, z. B. das heruntergeladene Video (file:-URL); Standard ist die
+    video_link(video): Ziel der Videokarte, z. B. das heruntergeladene Video (studyhub://video/…); Standard ist die
         ecoreps-Kapitelseite, weil das Video dort eingebettet ist (Vimeo spielt es nur dort ab).
     qr(url): SVG-Code eines QR-Codes für die Karte, oder None für Karten ohne QR. Eine lokale Datei kann
-        ein anderes Gerät nicht öffnen; der QR-Code zeigt dann auf die ecoreps-Kapitelseite.
+        ein anderes Gerät nicht öffnen; bei lokalen Links zeigt der QR-Code auf die ecoreps-Kapitelseite.
     solutions: "inline" (Lösung unter der Aufgabe) oder "ende" (alle Lösungen gesammelt am Kapitelende).
     texts: Abschrift je Abschnitts-ID; wird als unsichtbare Textebene über das Bild gelegt.
     """
@@ -104,7 +104,7 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
             number += 1
             target = link(video)
             cards.append(_video_card(video, number, target, qr,
-                                     chapter.url if target.startswith("file:") else target))
+                                     target if target.startswith(("http:", "https:")) else chapter.url))
         html = _part(part, image_src, cards, (texts or {}).get(part.id, ""))
         (tail if solutions == SOLUTIONS_END and part.kind == SOLUTION else body).append(html)
     if tail:

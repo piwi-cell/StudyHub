@@ -285,6 +285,7 @@ def providers() -> dict:
     abo = claude_cli.status()
     return {
         CLAUDE_ABO: {"ready": abo["logged_in"], "installed": abo["installed"], "email": abo["email"],
+                     "expired": abo.get("expired", False),
                      "models": CLAUDE_MODELS},
         "claude": {"ready": claude_ready(), "models": CLAUDE_MODELS},
         "openai": {"ready": bool(openai_key()), "models": OPENAI_MODELS},

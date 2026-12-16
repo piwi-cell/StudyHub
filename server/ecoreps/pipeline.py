@@ -99,7 +99,9 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             images = _download_images(slug, chapter, client)
             texts, note = _texts(images, transcriber, model, result)
             links = _video_links(slug, folder, chapter)
-            key = _render_key(raw, solutions, texts, links)
+            # Die Einstellung „Lösungen“ ändert nur Kapitel mit Lösungen; andere nicht neu setzen
+            has_solutions = any(p.kind == render.SOLUTION for p in chapter.parts)
+            key = _render_key(raw, solutions if has_solutions else render.SOLUTIONS_INLINE, texts, links)
             pdf_file = core.MIRROR_DIR / folder / relative
             if known.get("satz") == key and known.get("pdf") == relative and pdf_file.is_file():
                 result["unveraendert"] += 1
@@ -162,7 +164,7 @@ def _chapter_videos(slug, folder, course, entry, state, stop, result, progress=N
 
 
 def _video_links(slug: str, folder: str, chapter) -> dict[str, str]:
-    """Vimeo-ID -> file:-URL der geladenen Videos dieses Kapitels (nur vorhandene Dateien)."""
+    """Vimeo-ID -> studyhub://-Link der geladenen Videos dieses Kapitels (nur vorhandene Dateien)."""
     ids = {v.vimeo_id for part in chapter.parts for v in part.videos}
     if not ids:
         return {}
@@ -175,7 +177,7 @@ def _video_links(slug: str, folder: str, chapter) -> dict[str, str]:
     for vimeo_id in ids & index.keys():
         path = root / index[vimeo_id]["datei"]
         if path.is_file():
-            links[vimeo_id] = path.absolute().as_uri()
+            links[vimeo_id] = videos.video_url(slug, vimeo_id)
     return links
 
 

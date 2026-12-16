@@ -142,3 +142,14 @@ def test_macos_job_commands_match_previous_launchctl_calls(monkeypatch, tmp_path
         ["bootout", "gui/501/de.test.job"], ["disable", "gui/501/de.test.job"],
         ["bootout", "gui/501/de.test.job"], ["enable", "gui/501/de.test.job"],
     ]
+
+
+def test_on_open_url_is_part_of_every_backend(platform_calls):
+    import app_platform
+    from app_platform import macos, null, windows
+
+    for backend in (macos, null, windows):
+        assert callable(getattr(backend, "on_open_url", None))
+    handler = print
+    app_platform.on_open_url(handler)
+    assert platform_calls[-1] == ("on_open_url", handler)

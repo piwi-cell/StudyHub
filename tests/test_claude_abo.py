@@ -78,7 +78,41 @@ def test_not_logged_in_is_explained(monkeypatch):
 def test_missing_claude_code_is_explained():
     with pytest.raises(claude_cli.CLIError, match="nicht installiert"):
         claude_cli.run("x", "y", "claude-opus-5-5")
-    assert claude_cli.status(refresh=True) == {"installed": False, "logged_in": False, "method": "none", "email": ""}
+    assert claude_cli.status(refresh=True) == {"installed": False, "logged_in": False, "expired": False,
+                                               "method": "none", "email": ""}
+
+
+def test_expired_login_overrides_auth_status(monkeypatch, tmp_path):
+    """`claude auth status` meldet eine abgelaufene Anmeldung als angemeldet; erst der Aufruf scheitert."""
+    monkeypatch.setattr(claude_cli, "EXPIRED_FILE", tmp_path / "abgelaufen")
+    monkeypatch.setattr(claude_cli, "binary", lambda: "/bin/claude")
+    monkeypatch.setenv("CLAUDE_CODE_ENTRYPOINT", "cli")
+    monkeypatch.setenv("ANTHROPIC_BASE_URL", "http://proxy")
+    state = {"expired": True, "envs": []}
+
+    def fake_run(command, **kwargs):
+        state["envs"].append(kwargs.get("env") or {})
+        if command[1:3] == ["auth", "status"]:
+            out = {"loggedIn": True, "authMethod": "oauth_token", "email": "a@b.c"}
+        elif state["expired"]:
+            out = {"type": "result", "is_error": True, "result": "Login expired · Run /login to sign in again"}
+        else:
+            out = {"type": "result", "is_error": False, "result": "ok", "usage": {}}
+        return subprocess.CompletedProcess(command, 0, json.dumps(out), "")
+
+    monkeypatch.setattr(subprocess, "run", fake_run)
+    assert claude_cli.status(refresh=True)["logged_in"] is True
+    with pytest.raises(claude_cli.CLIError, match="nicht angemeldet"):
+        claude_cli.run("x", "y", "claude-opus-5-5")
+    status = claude_cli.status()
+    assert status["logged_in"] is False and status["expired"] is True
+    assert claude_cli.status(refresh=True)["expired"] is True  # Probe scheitert weiter
+    state["expired"] = False  # neu angemeldet
+    assert claude_cli.status(refresh=True) == {"installed": True, "logged_in": True, "expired": False,
+                                               "method": "oauth_token", "email": "a@b.c"}
+    assert not claude_cli.EXPIRED_FILE.exists()
+    assert all("CLAUDE_CODE_ENTRYPOINT" not in env and "ANTHROPIC_BASE_URL" not in env for env in state["envs"])
+    assert all("PATH" in env for env in state["envs"])
 
 
 def test_abo_works_with_markdown_instead_of_pdf(fake_cli):

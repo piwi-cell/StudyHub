@@ -31,6 +31,10 @@ def open_url(url: str) -> None:
     _todo("open_url")
 
 
+def on_open_url(handler) -> None:
+    _todo("on_open_url")
+
+
 def notify(title: str, message: str) -> None:
     _todo("notify")
 

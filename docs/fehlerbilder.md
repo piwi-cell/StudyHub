@@ -188,9 +188,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 
 ### F25 · ecoreps: Abschrift fehlt oder Abgleich bricht mit „bei Claude anmelden“ ab
 - **Symptom:** Der ecoreps-Abgleich meldet „Für die Abschrift bei Claude anmelden“, oder einzelne Kapitel stehen mit Abschrift-Fehler in der Liste; die PDFs haben keinen auswählbaren Text.
-- **Ursache:** Der Schalter „Abschrift durch Claude“ ist an, aber Claude Code (Abo) ist nicht installiert oder nicht angemeldet; oder Claude hat für ein Bild keine Abschrift geliefert (Zeitlimit, Kontingent).
+- **Erkennung:** `Claude: Anmeldung ungültig`
+- **Ursache:** Der Schalter „Abschrift durch Claude“ ist an, aber Claude Code (Abo) ist nicht installiert, nicht angemeldet oder die Anmeldung ist abgelaufen (`claude auth status` meldet dann trotzdem „angemeldet“; erst der Aufruf antwortet „Login expired“, StudyHub merkt sich das in `KI/claude-anmeldung-abgelaufen` und zeigt „Anmeldung abgelaufen“); oder Claude hat für ein Bild keine Abschrift geliefert (Zeitlimit, Kontingent).
 - **Prüfung:** Einstellungen › KI › Claude Abo: Status „angemeldet“? Liegen unter `ecoreps/<kürzel>/text/` Dateien?
-- **Lösung:** Bei Claude anmelden und den Abgleich neu starten; fertige Abschriften bleiben im Cache, nur fehlende werden nachgeholt. Das PDF entsteht auch ohne Abschrift; sie wird beim nächsten Abgleich ergänzt.
+- **Lösung:** Bei Claude anmelden (Einstellungen › KI › Claude Abo › Anmelden, danach „Prüfen“: ein kleiner Probeaufruf bestätigt die Anmeldung) und den Abgleich neu starten; fertige Abschriften bleiben im Cache, nur fehlende werden nachgeholt. Das PDF entsteht auch ohne Abschrift; sie wird beim nächsten Abgleich ergänzt.
 
 ### F26 · App bleibt hell, obwohl macOS auf „Dunkel“ steht
 - **Symptom:** Finder und andere Apps sind dunkel, StudyHub zeigt helle Flächen.
@@ -211,3 +212,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Bausteine (`server/features/`) lassen sich einzeln abschalten (`config.json` → `features.<id>.enabled`); fehlt eine Fähigkeit der Plattform (`requires`), bleibt er aus. Beim ersten Start nach dem Update ziehen alte Daten in den Datenordner des Bausteins um (Chat: `KI/chat.json` → `chat/chat.json`; Bibliotheken: `bibliothek.sqlite3` → `libraries/bibliothek.sqlite3`, `bib_alarm` → `features.libraries.alarm`); lag dort schon eine Datei, liegt der alte Stand als `chat.json.alt` daneben.
 - **Prüfung:** `features` in `/api/status`, `GET /api/features` (`enabled`, `active`, `missing`); `config.json` → `features`; `<id>/feature.json` (Datenstand); gibt es `<id>/*.alt`? Protokoll: `Bausteine: aus der bisherigen Installation übernommen`.
 - **Lösung:** Baustein unter Einstellungen › Bausteine einschalten. Neuinstallationen starten ohne Bausteine (außer gewähltem Startpaket); Bestandsinstallationen behalten beim ersten Start Chat und Bibliotheken. Wer im Assistenten „Nur Dateien“ gewählt hat, hat sie bewusst aus. Ausgeschaltete Bibliotheken halten ihren launchd-Job an; beim Einschalten läuft er wieder. Verlauf aus `chat.json.alt` nur nach Rückfrage mit `chat.json` zusammenführen.
+
+### F29 · ecoreps: Klick auf die Videokarte öffnet kein Video
+- **Symptom:** In Vorschau passiert beim Klick auf „Video öffnen“ nichts, oder macOS meldet, dass kein Programm die Adresse `studyhub://…` öffnen kann; oder StudyHub zeigt „Dieses Video ist (noch) nicht geladen“ bzw. „Video nicht gefunden“.
+- **Erkennung:** `ecoreps: Videolink `
+- **Ursache:** Das Schema `studyhub://` kennt macOS erst, wenn die App mit aktuellem `scripts/make_app.sh` gebaut wurde (Installer). Hinweise von StudyHub: Video noch nicht geladen (Bereich abgewählt, Schalter aus) oder die Datei unter `<Kurs>/ecoreps/Videos/` wurde gelöscht oder verschoben. Vorschau fragt vor dem Öffnen nach („In anderer App öffnen“); das ist gewollt.
+- **Prüfung:** Öffnet `open "studyhub://video/<kürzel>/<vimeo-id>"` im Terminal StudyHub? Steht die Vimeo-ID in `ecoreps/<kürzel>/videos.json`, und liegt die Datei dort?
+- **Lösung:** StudyHub mit dem Installer aktualisieren (registriert das Schema neu). Fehlt das Video: Eintrag aus `videos.json` entfernen und abgleichen.

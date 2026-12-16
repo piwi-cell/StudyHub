@@ -36,6 +36,14 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- Videokarten in ecoreps-PDFs verlinken auf studyhub://video/<kurs>/<vimeo-id> (server/ecoreps/videos.py) -->
+  <key>CFBundleURLTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleURLName</key><string>local.ilias-lerner.video</string>
+      <key>CFBundleURLSchemes</key><array><string>studyhub</string></array>
+    </dict>
+  </array>
 </dict>
 </plist>
 PLIST
@@ -56,6 +64,9 @@ LAUNCHER
 chmod +x "$APP/Contents/MacOS/StudyHub"
 # Selbst gebaut, nicht heruntergeladen: Quarantäne-Vermerke kopierter Dateien (z. B. aus einem ZIP) entfernen
 xattr -dr com.apple.quarantine "$APP" 2>/dev/null || true
+# Schema studyhub:// sofort bei macOS anmelden (sonst erst nach dem ersten Start der App)
+LSREGISTER=/System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister
+[ -x "$LSREGISTER" ] && "$LSREGISTER" -f "$APP" 2>/dev/null || true
 
 echo "Fertig: $APP"
 echo "Starten per Doppelklick im Finder, oder: open \"$APP\""

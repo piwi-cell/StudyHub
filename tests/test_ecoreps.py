@@ -150,27 +150,27 @@ def test_render_chapter_layout():
 
 
 def test_render_qr_and_custom_link():
-    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"studyhub://video/{v.vimeo_id}",
+    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"https://example.org/{v.vimeo_id}",
                      qr=lambda url: f"<svg data-url='{url}'></svg>")
-    assert 'href="studyhub://video/1006954558"' in html
-    assert "<svg data-url='studyhub://video/1006954759'>" in html
+    assert 'href="https://example.org/1006954558"' in html and "Video ansehen" in html
+    assert "<svg data-url='https://example.org/1006954759'>" in html
 
 
 def test_render_local_video_keeps_qr_on_ecoreps():
-    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"file:///Bibliothek/{v.vimeo_id}.mp4",
+    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"studyhub://video/demo/{v.vimeo_id}",
                      qr=lambda url: f"<svg data-url='{url}'></svg>")
-    assert 'href="file:///Bibliothek/1006954558.mp4"' in html and "Video öffnen" in html
-    assert "<svg data-url='https://ecoreps.de/courses/course/" in html and "data-url='file:" not in html
+    assert 'href="studyhub://video/demo/1006954558"' in html and "Video öffnen" in html
+    assert "<svg data-url='https://ecoreps.de/courses/course/" in html and "data-url='studyhub:" not in html
 
 
 def test_sync_rerenders_when_video_arrives(library):
     client = FakeClient()
     pipeline.sync_course("demo", client)  # Videos aus: Karte auf ecoreps
-    assert "file://" not in client.pdf_inputs[0][0]
+    assert "studyhub://" not in client.pdf_inputs[0][0]
     store.save_settings({"videos": True})
     again = FakeClient()
     result = pipeline.sync_course("demo", again, downloader=_fake_downloader([]))
-    assert len(result["videos"]) == 2 and again.calls["pdf"] == 1 and "file://" in again.pdf_inputs[0][0]
+    assert len(result["videos"]) == 2 and again.calls["pdf"] == 1 and "studyhub://video/demo/" in again.pdf_inputs[0][0]
 
 
 def test_render_solutions_at_end():
@@ -343,9 +343,9 @@ def test_sync_course_setting_change_resets_pdf():
     store.save_settings({"loesungen": "ende"})
     client = FakeClient()
     result = pipeline.sync_course("demo", client)
-    assert client.calls["pdf"] == 2  # neu gesetzt; das Kapitel ohne Lösungen bleibt inhaltsgleich
+    assert client.calls["pdf"] == 1  # nur das Kapitel mit Lösungen wird neu gesetzt (Mac-Test 16.12.)
     assert result["neu"] == ["FIMA/ecoreps/02 Altklausuren nach Termin/01.01 Aufgabe 1.pdf"]
-    assert 'class="solutions"' in client.pdf_inputs[1][0]
+    assert 'class="solutions"' in client.pdf_inputs[0][0]
 
 
 def test_sync_course_continues_after_chapter_error():
@@ -656,7 +656,8 @@ def test_sync_downloads_videos_into_library_not_mirror(library):
     video = library / "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4"
     assert video.is_file()
     html = next(h for h, footer in client.pdf_inputs if "Zahlungsströme" in footer)
-    assert f'href="{video.absolute().as_uri()}"' in html and "Video öffnen" in html  # Karte verlinkt lokal
+    assert 'href="studyhub://video/demo/1006954558"' in html and "Video öffnen" in html  # Karte verlinkt lokal
+    assert videos.video_path("studyhub://video/demo/1006954558") == video.resolve()
     assert not list(core.MIRROR_DIR.rglob("*.mp4"))  # nie im Spiegel, also nie an GoodNotes
     assert not (store.tech_dir() / "demo" / "video-tmp").exists()
     assert store.load_video_index("demo")["2000000001"]["bytes"] == 300
@@ -723,3 +724,20 @@ def test_api_ecoreps_video_settings(api_client):
                                   {"titel": "Altklausuren nach Termin", "videos": False}]
     assert course["videos"] == {"anzahl": 0, "bytes": 0}
     assert api_client.patch("/api/ecoreps/kurse/demo/videos", json={"bereich": "x", "videos": True}).status_code == 403
+
+
+def test_video_url_opens_only_known_videos(library, platform_calls):
+    store.save_settings({"videos": True})
+    pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader([]))
+    url = videos.video_url("demo", "1006954759")
+    videos.open_video_url(url)
+    assert platform_calls[-1] == ("open_path", str(videos.video_path(url)))
+    for bad in ("studyhub://video/demo/999", "studyhub://video/../1006954759", "studyhub://andere/demo/1",
+                "file:///etc/passwd", "studyhub://video/fremd/1006954759"):
+        with pytest.raises(store.StoreError):
+            videos.video_path(bad)
+    videos.open_video_url("studyhub://video/demo/999")
+    assert platform_calls[-1][0] == "alert" and "nicht geladen" in platform_calls[-1][2]
+    videos.video_path(url).unlink()  # gelöscht: Hinweis statt Absturz
+    videos.open_video_url(url)
+    assert platform_calls[-1][0] == "alert" and "nicht gefunden" in platform_calls[-1][2]

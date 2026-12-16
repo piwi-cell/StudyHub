@@ -265,8 +265,7 @@ function ecorepsKarte() {
   const laeuft = e.laeuft;
   let stand = "";
   if (laeuft && a.aufgabe === "anmeldung") stand = "Im Browserfenster bei ecoreps anmelden …";
-  else if (laeuft && a.fortschritt) stand = `Kapitel ${a.fortschritt.fertig} von ${a.fortschritt.gesamt}: ${esc(a.fortschritt.kapitel)}`;
-  else if (laeuft) stand = "Verbinde mit ecoreps …";
+  else if (laeuft) stand = ""; // Fortschritt und „Anhalten“ stehen beim Kurs, direkt am Knopf
   else if (a.fehler) stand = `<span class="chat-fehler">${esc(a.fehler)}</span>`;
   else if (a.aufgabe === "abgleich" && a.ergebnis) {
     const r = a.ergebnis;
@@ -281,9 +280,15 @@ function ecorepsKarte() {
     const videos = k.videos?.anzahl ? ` · ${anzahl(k.videos.anzahl, "Video", "Videos")} (${gb(k.videos.bytes)})` : "";
     const bereiche = e.einstellungen.videos ? (k.bereiche || []).map((b) => zeile(`Videos: ${esc(b.titel)}`, "",
       schalter(`eco-video:${encodeURIComponent(k.slug)}:${encodeURIComponent(b.titel)}`, b.videos, `Videos aus ${esc(b.titel)} laden`))).join("") : "";
-    return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}`, `
-      <button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
-      <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`) + bereiche;
+    const aktiv = laeuft && a.aufgabe === "abgleich" && a.kurs === k.slug;
+    const fortschritt = !aktiv ? "" : a.fortschritt
+      ? `<br><b>Kapitel ${a.fortschritt.fertig} von ${a.fortschritt.gesamt}</b>: ${esc(a.fortschritt.kapitel)}`
+      : "<br><b>Verbinde mit ecoreps …</b>";
+    const knoepfe = aktiv
+      ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
+      : `<button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
+      <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`;
+    return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}${fortschritt}`, knoepfe) + bereiche;
   }).join("");
   const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
   return karte("ecoreps", "dokument", `
@@ -302,7 +307,7 @@ function ecorepsKarte() {
       schalter("eco-abschrift", e.einstellungen.abschrift, "Abschrift durch Claude"))}
     ${zeile("Videos herunterladen", "direkt im Zielordner unter Kursordner/ecoreps/Videos, gegliedert wie die PDFs; die Videokarten im PDF öffnen dann das lokale Video. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
       schalter("eco-videos", e.einstellungen.videos, "Videos herunterladen"))}
-    ${stand ? `<p class="klein">${stand}${laeuft && a.aufgabe === "abgleich" ? ` <button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>` : ""}</p>` : ""}`,
+    ${stand ? `<p class="klein">${stand}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
 }
 
@@ -340,7 +345,9 @@ async function ecorepsAktion(pfad, optionen, meldung) {
 function claudeAboZeile(c) {
   if (!c.installed) return zeile("Claude (Abo)", "Claude Code fehlt: StudyHub-Installer erneut ausführen", bereit(false));
   if (c.ready) return zeile("Claude (Abo)", c.email ? `angemeldet als ${esc(c.email)}` : "angemeldet, ohne API-Key", bereit(true));
-  return zeile("Claude (Abo)", "einmal mit deinem Claude-Konto anmelden (öffnet Terminal und Browser), danach „Prüfen“",
+  const unter = c.expired ? "Anmeldung abgelaufen: Claude hat den letzten Auftrag abgelehnt. Neu anmelden, danach „Prüfen“"
+    : "einmal mit deinem Claude-Konto anmelden (öffnet Terminal und Browser), danach „Prüfen“";
+  return zeile("Claude (Abo)", unter,
     `<button class="knopf-hell" data-aktion="live-e-claude-login">Anmelden</button> <button class="knopf-hell" data-aktion="live-e-claude-pruefen">Prüfen</button>`);
 }
 
@@ -404,7 +411,7 @@ EINSTELLUNGEN.klick = async function (ds) {
       const status = await api("/api/ai/claude-status").catch((f) => (zeigeToast(f.message), null));
       if (!status) break;
       EINSTELLUNGEN.providers = await api("/api/ai/providers");
-      zeigeToast(status.logged_in ? "Claude ist angemeldet" : "Noch nicht angemeldet");
+      zeigeToast(status.logged_in ? "Claude ist angemeldet" : status.expired ? "Anmeldung weiter abgelaufen" : "Noch nicht angemeldet");
       neuZeichnen();
       break;
     }
@@ -421,7 +428,7 @@ EINSTELLUNGEN.klick = async function (ds) {
       await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");
       break;
     case "live-e-eco-stopp":
-      await ecorepsAktion("/api/ecoreps/stopp", { method: "POST" }, "Hält nach dem aktuellen Kapitel an");
+      await ecorepsAktion("/api/ecoreps/stopp", { method: "POST" }, "Hält nach dem aktuellen Kapitel bzw. Video an");
       break;
     case "live-e-eco-entfernen":
       await ecorepsAktion(`/api/ecoreps/kurse/${encodeURIComponent(ds.kurs)}`, { method: "DELETE" }, "Zuordnung entfernt, PDFs bleiben erhalten");
