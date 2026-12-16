@@ -32,7 +32,7 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | Lernstand | `studyhub.json` (Status je Datei), `karten.json` (Lernkarten-Wiederholung), `klausuren.json` |
 | Suche, Bibliotheken | `suchindex.sqlite3`, `bibliothek.sqlite3` |
 | Lernprofil, Änderungsprotokoll, Patches, Anker | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/`, `projektpaket/anker.json` im Datenordner |
-| ecoreps (Quelle, `server/ecoreps/`) | Technik in `ecoreps/` im Datenordner: `kurse.json` (ecoreps-Kurs → Kursordner), `einstellungen.json`, `profile/` (Browserprofil mit der ecoreps-Sitzung, nie anfassen), `<kürzel>/course.json`, `chapters/<id>.json` (Rohantworten), `images/` (Abschnittsbilder), `index.json` (Abrufstand). PDFs im Spiegel unter `<Kurs>/ecoreps/<NN Bereich>/…/<Nr Titel>.pdf`, der Abgleich kopiert sie in den Zielordner |
+| ecoreps (Quelle, `server/ecoreps/`) | Technik in `ecoreps/` im Datenordner: `kurse.json` (ecoreps-Kurs → Kursordner), `einstellungen.json`, `profile/` (Browserprofil mit der ecoreps-Sitzung, nie anfassen), `<kürzel>/course.json`, `chapters/<id>.json` (Rohantworten), `images/` (Abschnittsbilder), `text/<Bild>.md` (Claude-Abschrift je Bild, Cache), `index.json` (Abrufstand). Mit „Abschrift durch Claude“ zusätzlich Markdown je Kapitel unter `Markdown/<Kurs>/ecoreps/…` und eine unsichtbare, durchsuchbare Textebene im PDF. PDFs im Spiegel unter `<Kurs>/ecoreps/<NN Bereich>/…/<Nr Titel>.pdf`, der Abgleich kopiert sie in den Zielordner |
 | Projektpaket je Kurs | `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/, Originale/) |
 | Zugangsdaten | macOS-Schlüsselbund, Dienst „ILIAS-Sync“ (Uni-ID, API-Keys, Telegram, Notion). Nie auslesen oder ausgeben |
 | Hintergrund-Jobs | `~/Library/LaunchAgents/local.ilias-sync.plist` (Abgleich), `local.ilias-lerner.bibliothek.plist` |
@@ -81,7 +81,8 @@ Grenzen: kein Löschen, kein Senden, keine Einstellungen, keine Zugangsdaten. Pf
 2. **Lernprofil beachten:** `read_learning_profile` lesen und danach handeln (Format, Tempo, Lernzeiten,
    Schwächen). Neue Beobachtungen nach kurzer Rückfrage mit `update_learning_profile` festhalten.
 3. **Inhalte belegen:** nur aus den Unterlagen. Zitiere mit Ankern aus `get_course_index` bzw. `INHALT.md`:
-   `[VL03 · F12]` (Vorlesung 3, Folie 12), `[Ü04 · A2b]` (Übung 4, Aufgabe 2b), `[D01 · S3]` (Dokument, Seite).
+   `[VL03 · F12]` (Vorlesung 3, Folie 12), `[Ü04 · A2b]` (Übungsblatt 4, Aufgabe 2b), `[L04 · A2b]` (Lösung
+   dazu), `[T03 · A1]` (Tutorium), `[K02 · A5]` (Klausur), `[D01 · S3]` (Dokument, Seite).
    Steht etwas nicht drin, sag das.
 4. **Proaktiv sein:** Fällt dir auf, dass ein Ablauf nicht zu den Lerngewohnheiten passt, etwas fehlt oder
    wiederholt klemmt, schlag eine konkrete Änderung vor (was, warum, Aufwand, wie rückgängig) und setze sie

@@ -96,7 +96,7 @@ def test_build_writes_complete_package(course):
 
     index = (package / "INHALT.md").read_text(encoding="utf-8")
     assert index.startswith(f"# Inhaltsverzeichnis: {COURSE}") and "Nichts ist gekürzt" in index
-    assert "| VL03 | [03 Hypothesentests](<Markdown/VL03 – 03 Hypothesentests.md>) | 3 | ja |" in index
+    assert "| VL03 | [03 Hypothesentests](<Markdown/VL03 – 03 Hypothesentests.md>) · Vorlesung | 3 | ja |" in index
     assert "A1, A2, A2a, A2b, A2c, A3" in index
     assert "[Grafik.png](<Originale/Vorlesung/Grafik.png>)" in index
     assert (package / "Originale/Vorlesung/Grafik.png").read_bytes() == b"png"
@@ -191,3 +191,79 @@ def test_api_shows_anchors_and_builds_package(course, platform_calls):
     assert platform_calls[-1] == ("open_path", str(core.APP_DIR / "Ziel" / COURSE / "Projektpaket"))
     assert client.post("/api/projektpaket", json={"kurs": "Mathe"}, headers=auth).status_code == 404
     assert client.post("/api/projektpaket", json={"kurs": COURSE}).status_code == 403
+
+
+@pytest.mark.parametrize("relative, prefix", [
+    ("K/Vorlesung/03 Bilanz.pdf", "VL"),
+    ("K/Übungen/Übung_4.pdf", "Ü"),
+    ("K/Übungen/Lösungsfolien Übung_4.pdf", "L"),
+    ("K/Tutorien/Tutorium_3.pdf", "T"),
+    ("K/Übungen/Zusätzliche Aufgaben_1.pdf", "Ü"),
+    ("K/Altklausuren/FiMa_2024_1.pdf", "K"),
+    ("K/Klausur/Deckblatt Klausur mit Rundungsregeln.pdf", "D"),
+    ("K/Tutorien/Raumauslastung Tutorien.url", "D"),
+    ("K/Übungen/Zoom-Link.webloc", "D"),
+    ("K/Eigene Dateien/Mitschrift 3.pdf", "E"),
+    ("K/Organisation.pdf", "D"),
+])
+def test_prefix_by_kind(relative, prefix):
+    assert projektpaket.prefix_of(relative) == prefix
+
+
+def test_sheet_numbers_survive_solutions_and_tutorials(monkeypatch):
+    """Übung_4, Lösungsfolien Übung_4 und Tutorium_4 teilen sich keine Nummernfolge mehr (Praxistest FIMA)."""
+    names = ["Übungen/Übung_1.pdf", "Übungen/Lösungsfolien Übung_1.pdf", "Übungen/Übung_4.pdf",
+             "Übungen/Lösungsfolien Übung_4.pdf", "Tutorien/Tutorium_1.pdf", "Klausuren/Klausur 2022_2.pdf",
+             "Handout A.zip", "Handout C.zip"]
+    files = []
+    for name in names:
+        file = core.MIRROR_DIR / "Fima" / name
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_bytes(b"x")
+        files.append((file, f"Fima/{name}"))
+    anchors = {rel.split("/", 1)[1]: a for rel, a in projektpaket.assign("Fima", files).items()}
+    assert anchors == {"Übungen/Übung_1.pdf": "Ü01", "Übungen/Lösungsfolien Übung_1.pdf": "L01",
+                       "Übungen/Übung_4.pdf": "Ü04", "Übungen/Lösungsfolien Übung_4.pdf": "L04",
+                       "Tutorien/Tutorium_1.pdf": "T01", "Klausuren/Klausur 2022_2.pdf": "K02",
+                       "Handout A.zip": "D01", "Handout C.zip": "D02"}  # D fortlaufend, ohne Lücken
+
+
+def test_old_anchor_rules_are_reassigned_once():
+    core.MIRROR_DIR.joinpath("Fima").mkdir(parents=True)
+    (core.MIRROR_DIR / "Fima/Tutorium_3.pdf").write_bytes(b"x")
+    projektpaket.anchors_file().parent.mkdir(parents=True, exist_ok=True)
+    projektpaket.anchors_file().write_text(json.dumps({"Fima": {"Fima/Tutorium_3.pdf": "Ü07"}}), encoding="utf-8")
+    assert projektpaket.assign("Fima", projektpaket.course_files("Fima")) == {"Fima/Tutorium_3.pdf": "T03"}
+    assert json.loads(projektpaket.anchors_file().read_text(encoding="utf-8"))["_schema"] == projektpaket.SCHEMA
+
+
+@pytest.mark.parametrize("line, number", [
+    ("Aufgabe 1: Annuitätentilgung", 1), ("1. Aufgabe", 1), ("A1: Zinssätze", 1), ("**Aufgabe 3 (6 Punkte)**", 3),
+    ("I: Addition mit Matrizen (nach Aufgabe 1.2 aus MWF)", 1), ("II: Multiplikation", 2), ("Exercise 4", 4),
+    ("Die Aufgabe 2 zeigt", None), ("Im Jahr 2024", None), ("A. Einleitung", None), ("Ich rechne", None),
+])
+def test_task_line_patterns(line, number):
+    assert projektpaket._task_number(line) == number
+
+
+def test_repeated_tasks_in_solution_slides_are_continued_not_duplicated():
+    pages = {1: "Aufgabe 1\na) Zins\nb) Rente", 2: "Aufgabe 1\na) Lösung Teil 1", 3: "a) Lösung Teil 2\nb) Lösung",
+             4: "Aufgabe 2\na) Neu"}
+    text, tasks = projektpaket.document_markdown("L04", "K/Übungen/Lösungsfolien Übung_4.pdf", pages, 4, "text", "x")
+    assert list(tasks) == ["A1", "A1a", "A1b", "A2", "A2a"]
+    assert text.count("#### [L04 · A1a]\n") == 1 and text.count("#### [L04 · A1a] (Fortsetzung)") == 2
+
+
+def test_get_task_joins_continuations_and_trims_page_tail(course, monkeypatch):
+    pages = {core.MIRROR_DIR / COURSE / "Übungen/Lösungsfolien Übung_2.pdf":
+             ["A1: Zinssätze\na) Effektivzins von Bank B?", "a) Lösung: 5 %\nb) Rente", "Page 3\nA2: Neu"]}
+    original = ai.extract_pages
+    monkeypatch.setattr(ai, "extract_pages", lambda path: pages.get(path) or original(path))
+    for path in pages:
+        path.write_bytes(b"%PDF-1.4 L")
+    projektpaket.course_index(COURSE, course)
+    part = projektpaket.get_task("[L02 · A1a]", COURSE)
+    assert part["seiten_mit_teilen"] == [1, 2]
+    assert "Effektivzins" in part["text"] and "Lösung: 5 %" in part["text"] and "Rente" not in part["text"]
+    whole = projektpaket.get_task("[L02 · A1]", COURSE)
+    assert whole["text"].rstrip().endswith("b) Rente")  # Seite 3 („Page 3“) gehört nicht mehr dazu

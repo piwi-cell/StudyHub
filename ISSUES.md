@@ -149,6 +149,13 @@ Schritt 2 · Projektpaket je Kurs
 - [x] Tests `tests/test_projektpaket.py`
 - [ ] Am Mac: Paket für einen echten Kurs erzeugen, Kursordner in ein Claude-Projekt laden, Zitate mit Ankern prüfen
 
+Nachbesserung aus dem Praxistest (16.12., FIMA und QM)
+- [x] Anker-Präfixe getrennt: Ü Übungsblatt, L Lösung, T Tutorium, K Klausur; Organisatorisches (Deckblatt, Raumplan, Links) nach D; D/E fortlaufend; alte `anker.json` einmal neu vergeben
+- [x] Aufgaben auch „2. Aufgabe“, „A2:“, römisch „II:“, in allen Dateiarten außer Vorlesungen; Wiederholungen als „(Fortsetzung)“, `get_task` fasst zusammen
+- [x] `get_task` ohne angefangene Folgeseite; INHALT.md mit Ordner bei gleichen Dateinamen, `Originale/` nur erwähnt, wenn vorhanden
+- [x] Diagnose: Abgleich-Fehler vor dem letzten erfolgreichen Abgleich nicht mehr als Warnung (`Bereich: Abgleich`)
+- [ ] Am Mac: Paket für FIMA und QM neu erzeugen, Aufgaben in Tutorium_2, Zusätzliche Aufgaben_1, Lösungsfolien Übung_2, QM Übung 1 prüfen
+
 Schritt 3 · Oberfläche
 - [x] Tab „Dokumente“: Knöpfe „Projektpaket für Claude“ und „Im Finder zeigen“ (`POST /api/projektpaket`, `/api/projektpaket/zeigen`)
 - [x] Anker je Datei in der Dateiliste (`/api/studyhub` liefert `anker`)
@@ -195,7 +202,8 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] B: PDF aus der Vorlage, QR-Codes, Login und Abruf, Einstellungen und Oberfläche (Playwright, segno: freigegeben 16.12.)
 - [ ] B: am Mac mit echtem Login geprüft (Anmeldefenster, Abgleich eines Kurses, PDFs im Zielordner)
 - [ ] B: drei echte Kapitel (Zusammenfassung, Aufgabe, Altklausur) neben dem alten PDF verglichen
-- [ ] C: Abschrift je Bild mit Claude → Markdown mit LaTeX und Textebene im PDF; 20 Bilder stichprobenartig geprüft
+- [x] C: Abschrift je Bild mit Claude (Abo, Schalter „Abschrift durch Claude“, Standard aus) → Markdown mit LaTeX und unsichtbare Textebene im PDF
+- [ ] C: am Mac 20 Bilder stichprobenartig gegen die Abschrift geprüft (auch WebP-Bilder der Altklausuren)
 - [ ] D: Video-Download (yt-dlp, imageio-ffmpeg: Freigabe offen), Karten verlinken auf dem Mac das lokale Video
 - [ ] E: Baustein-Hülle (Katalog-Schalter, Standard aus), sobald das Fundament steht
 

@@ -30,12 +30,26 @@ FOLDER = "Projektpaket"
 COPIES = "Originale"
 MD_FOLDER = "Markdown"
 MARKER = "<!-- studyhub-projektpaket"
-PREFIXES = {"VL": "Vorlesungen", "Ü": "Übungen und Tutorien", "D": "Weitere Dokumente", "E": "Eigene Dateien"}
+PREFIXES = {"VL": "Vorlesungen", "Ü": "Übungsblätter und Aufgaben", "T": "Tutorien", "L": "Lösungen",
+            "K": "Klausuren", "D": "Weitere Dokumente", "E": "Eigene Dateien"}
+SCHEMA = 2  # Fassung der Anker-Regeln; ältere anker.json werden einmal neu vergeben (2: T, L, K getrennt)
 NUMBER = re.compile(r"(?<!\d)(\d{1,2})(?!\d)")
+ORGA = re.compile(r"deckblatt|raum|zoom|organisat|termin|anmeld|syllabus|modulbeschreibung|semesterplan", re.I)
+KLAUSUR = re.compile(r"klausur|\bexams?\b|midterm", re.I)
+LOESUNG = re.compile(r"lösung|loesung|solution", re.I)
+TUTORIUM = re.compile(r"tutori", re.I)
+NO_NUMBER = {"D", "E"}  # fortlaufend statt Nummer aus dem Dateinamen (sonst Lücken wie D01, D03, D07)
 PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
-TASK = re.compile(r"^\W{0,4}(?:Aufgabe|Exercise|Problem|Task|Frage|Question)\s*(\d{1,2})(?!\d)", re.I)
+TASKS = [  # Zeilenanfänge, die eine Aufgabe beginnen
+    re.compile(r"^\W{0,4}(?:Aufgabe|Exercise|Problem|Task|Frage|Question)\s*(\d{1,2})(?!\d)", re.I),  # Aufgabe 2
+    re.compile(r"^\W{0,4}(\d{1,2})\.\s*(?:Aufgabe|Exercise|Problem|Task)\b", re.I),  # 2. Aufgabe
+    re.compile(r"^\W{0,4}A\s?(\d{1,2})\s*[:.)]"),  # A2: Zinssätze
+    re.compile(r"^\W{0,4}(I{1,3}|IV|VI{0,3}|IX|X)\s*[:.)]\s+\S"),  # II: Matrizen
+]
+ROMAN = {"I": 1, "II": 2, "III": 3, "IV": 4, "V": 5, "VI": 6, "VII": 7, "VIII": 8, "IX": 9, "X": 10}
 SUBTASK = re.compile(r"^\s*\(?([a-h])\)\s+\S")
-ANCHOR = re.compile(r"\[?\s*(VL|Ü|UE|U|D|E)\s*(\d{1,3})\s*(?:[·\-:,/]\s*|\s+)(F|S|A)\s*(\d{1,4})\s*([a-h]?)\s*\]?",
+ANCHOR = re.compile(r"\[?\s*(VL|Ü|UE|U|T|L|K|D|E)\s*(\d{1,3})"
+                    r"\s*(?:[·\-:,/]\s*|\s+)(F|S|A)\s*(\d{1,4})\s*([a-h]?)\s*\]?",
                     re.I)
 
 
@@ -82,18 +96,24 @@ def _folder(relative: str) -> str:
 
 
 def prefix_of(relative: str) -> str:
+    """Art einer Datei, zuerst nach Dateiname, dann nach Ordner: Organisatorisches (Deckblatt, Raumplan,
+    Links) ist D; Klausuren K, Lösungen L, Tutorien T, Übungen Ü, Vorlesungen VL, sonst D."""
     folder, name = _folder(relative), relative.rsplit("/", 1)[-1]
     if studyhub.is_own(folder):
         return "E"
-    if studyhub.UEBUNG.search(folder):
-        return "Ü"
-    if studyhub.VORLESUNG.search(folder):
-        return "VL"
-    if studyhub.UEBUNG.search(name):
-        return "Ü"
-    if studyhub.VORLESUNG.search(name):
-        return "VL"
+    if ORGA.search(name) or Path(name).suffix.lower() in (".url", ".webloc"):
+        return "D"
+    rules = [("K", KLAUSUR), ("L", LOESUNG), ("T", TUTORIUM), ("Ü", studyhub.UEBUNG), ("VL", studyhub.VORLESUNG)]
+    for text in (name, folder):
+        for prefix, pattern in rules:
+            if pattern.search(text):
+                return prefix
     return "D"
+
+
+def _store() -> dict:
+    store = core.load_json(anchors_file(), {})
+    return store if store.get("_schema") == SCHEMA else {"_schema": SCHEMA}  # alte Regeln: einmal neu vergeben
 
 
 # --- Anker --------------------------------------------------------------------
@@ -101,12 +121,14 @@ def prefix_of(relative: str) -> str:
 
 def assign(course: str, files: list[tuple[Path, str]]) -> dict[str, str]:
     """Anker der Dateien (Pfad → „VL03“); neue Dateien bekommen neue Anker, vorhandene bleiben."""
-    store = core.load_json(anchors_file(), {})
+    store = _store()
     known: dict[str, str] = store.get(course, {})
     used = {a for a in known.values()}
     new = [rel for _, rel in files if rel not in known]
 
     def number(relative: str) -> int | None:
+        if prefix_of(relative) in NO_NUMBER:
+            return None
         match = NUMBER.search(Path(relative).stem)
         return int(match.group(1)) if match else None
 
@@ -139,7 +161,7 @@ def anchors_for(paths: list[str]) -> dict[str, str]:
 
 def rename_folder(old: str, new: str) -> None:
     """Kursordner umbenannt: Anker ziehen mit (gleiche Nummern)."""
-    store = core.load_json(anchors_file(), {})
+    store = _store()
     if old not in store:
         return
     store[new] = {core.moved_path(path, old, new) or path: anchor for path, anchor in store.pop(old).items()}
@@ -182,23 +204,39 @@ def pages(path: Path, relative: str) -> tuple[dict[int, str], int, str]:
     return found, total, art
 
 
+def _task_number(line: str) -> int | None:
+    for pattern in TASKS:
+        if match := pattern.match(line):
+            value = match.group(1)
+            return ROMAN[value] if value in ROMAN else int(value)
+    return None
+
+
 def mark_tasks(anchor: str, page_text: str, state: dict) -> tuple[str, list[str]]:
     """Aufgaben im Seitentext mit Ankern versehen (### [Ü04 · A2], #### [Ü04 · A2b]); nichts wird entfernt.
-    state ({"task": 0, "sub": ""}) trägt die laufende Aufgabe über Seitengrenzen."""
+    state ({"task": 0, "sub": "", "seen": set()}) trägt die laufende Aufgabe über Seitengrenzen. Kommt eine
+    Aufgabe erneut vor (Lösungsfolien wiederholen sie), heißt der Anker „… (Fortsetzung)“; get_task liefert
+    alle Teile zusammen."""
     out, tasks = [], []
+
+    def heading(level: str, key: str) -> None:
+        if key in state["seen"]:
+            out.append(f"{level} [{anchor} · {key}] (Fortsetzung)")
+        else:
+            state["seen"].add(key)
+            tasks.append(key)
+            out.append(f"{level} [{anchor} · {key}]")
+
     for line in page_text.splitlines():
-        if match := TASK.match(line):
-            task = int(match.group(1))
+        if (task := _task_number(line)) is not None:
             if task != state["task"]:
                 state.update(task=task, sub="")
-                tasks.append(f"A{task}")
-                out.append(f"### [{anchor} · A{task}]")
+                heading("###", f"A{task}")
         elif state["task"] and (sub := SUBTASK.match(line)):
             letter = sub.group(1)
             if letter == "a" or (state["sub"] and ord(letter) == ord(state["sub"]) + 1):
                 state["sub"] = letter
-                tasks.append(f"A{state['task']}{letter}")
-                out.append(f"#### [{anchor} · A{state['task']}{letter}]")
+                heading("####", f"A{state['task']}{letter}")
         out.append(line)
     return "\n".join(out), tasks
 
@@ -215,14 +253,14 @@ def document_markdown(anchor: str, relative: str, page_texts: dict[int, str], to
         lines.append("> Gescannte PDF: Der Text unten ist unvollständig. Inhalte stehen im Original (Seiten als "
                      "Bild, MCP view_pages).")
     tasks: dict[str, int] = {}
-    state = {"task": 0, "sub": ""}
+    state = {"task": 0, "sub": "", "seen": set()}
     for number in range(1, total + 1):
         text = page_texts.get(number, "")
         lines += ["", f"## [{anchor} · {letter}{number}]", ""]
         if not text:
             lines.append(f"_(kein Text auf dieser Seite, Inhalt nur im Original, Seite {number})_")
             continue
-        if anchor.startswith("Ü"):
+        if not anchor.startswith("VL"):  # Aufgaben in Übungen, Tutorien, Lösungen, Klausuren, Dokumenten
             text, found = mark_tasks(anchor, text, state)
             for task in found:
                 tasks.setdefault(task, number)
@@ -337,26 +375,32 @@ def _tasks_short(tasks: dict[str, int]) -> str:
 
 def index_markdown(course: str, rows: list[dict]) -> str:
     with_text = sum(1 for r in rows if r["markdown"])
+    copied = any(r["original"].startswith(COPIES + "/") for r in rows)
     lines = [
         f"# Inhaltsverzeichnis: {course}", "",
         f"Erzeugt von StudyHub am {time.strftime('%d.%m.%Y %H:%M')}. Vollständig: {len(rows)} Dateien, davon "
         f"{with_text} mit Textfassung unter `{MD_FOLDER}/`. Nichts ist gekürzt; Originale liegen im Kursordner "
-        f"(Links `../…`) oder unter `{COPIES}/`.", "",
-        "**So zitierst du:** `[VL03 · F12]` = Vorlesung 3, Folie 12 · `[Ü04 · A2b]` = Übung 4, Aufgabe 2b · "
-        "`[D01 · S3]` = Dokument 1, Seite 3. Die Anker stehen als Überschriften in den Markdown-Dateien und bleiben "
-        "fest, auch wenn neue Dateien dazukommen. Über MCP liefern `get_slide` und `get_task` genau diese Stelle.",
+        f"(Links `../…`)" + (f", fehlende oder neuere Fassungen unter `{COPIES}/`." if copied else "."), "",
+        "**So zitierst du:** `[VL03 · F12]` = Vorlesung 3, Folie 12 · `[Ü04 · A2b]` = Übungsblatt 4, Aufgabe 2b · "
+        "`[L04 · A2b]` = Lösung zu Blatt 4 · `[T03 · A1]` = Tutorium 3 · `[K02 · A5]` = Klausur 2 · "
+        "`[D01 · S3]` = Dokument 1, Seite 3. Die Nummer stammt möglichst aus dem Dateinamen (Übung_4 → Ü04); ist sie "
+        "vergeben, gilt die nächste freie. Die Anker stehen als Überschriften in den Markdown-Dateien und bleiben "
+        "fest, auch wenn neue Dateien dazukommen. Über MCP liefern `get_slide` und `get_task` genau diese Stelle; "
+        "`get_task` fasst wiederholte Teile („Fortsetzung“, z. B. in Lösungsfolien) zusammen.",
         "", "Dieser Ordner wird von StudyHub erzeugt und aufgefrischt: eigene Notizen bitte außerhalb ablegen.",
     ]
     for prefix, title in PREFIXES.items():
         group = sorted((r for r in rows if r["anker"].startswith(prefix)), key=lambda r: r["anker"])
         if not group:
             continue
-        tasks = prefix == "Ü"
+        tasks = prefix != "VL"
         lines += ["", f"## {title} ({prefix})", "",
                   "| Anker | Dokument | Seiten | Text | Original |" + (" Aufgaben |" if tasks else ""),
                   "|---|---|---|---|---|" + ("---|" if tasks else "")]
         for r in group:
             title_cell = f"[{_cell(Path(r['name']).stem)}](<{r['markdown']}>)" if r["markdown"] else _cell(r["name"])
+            if folder := _folder(r["pfad"]):  # gleiche Dateinamen in verschiedenen Ordnern unterscheidbar
+                title_cell += f" · {_cell(folder)}"
             if r["ausgeblendet"]:
                 title_cell += " (in StudyHub ausgeblendet)"
             art = {"text": "ja", "claude": "ja (von Claude übertragen)", "gescannt": "gescannt, siehe Original"}.get(
@@ -403,8 +447,9 @@ def _guide(config: dict) -> str:
 
 def find_anchor(anchor: str, course: str | None = None) -> tuple[str, str, Path]:
     """Dokument-Anker → (Kurs, Pfad, Datei). Ohne Kurs muss der Anker eindeutig sein."""
-    store = core.load_json(anchors_file(), {})
-    candidates = [c for c in store if not course or core.nfc(c).casefold() == core.nfc(course).casefold()]
+    store = _store()
+    wanted = core.nfc(course).casefold() if course else None
+    candidates = [c for c in store if c != "_schema" and (not wanted or core.nfc(c).casefold() == wanted)]
     hits = [(c, rel) for c in candidates for rel, a in store[c].items() if a == anchor]
     if not hits:
         raise PackageError(f"Anker {anchor} unbekannt" + (f" in {course}" if course else "") +
@@ -446,19 +491,30 @@ def get_task(anchor_text: str, course: str | None = None) -> dict:
     text, _ = document_markdown(doc, relative, texts, total, art, "")
     wanted = f"[{doc} · A{number}{sub}]"
     lines = text.splitlines()
-    start = next((i for i, line in enumerate(lines) if line.lstrip("#").strip() == wanted), None)
-    if start is None:
+    starts = [i for i, line in enumerate(lines) if line.lstrip("#").strip() in (wanted, f"{wanted} (Fortsetzung)")]
+    if not starts:
         raise PackageError(f"Aufgabe {wanted} nicht erkannt. Aufgaben in {doc}: siehe INHALT.md; sonst mit "
                            f"Seitenanker wie [{doc} · S1] lesen.")
-    level = len(lines[start]) - len(lines[start].lstrip("#"))
-    body = []
-    for line in lines[start + 1:]:
-        heading = len(line) - len(line.lstrip("#"))
-        if heading and heading <= level and "· A" in line:  # nächste Aufgabe gleicher oder höherer Ebene
-            break
-        body.append(line)  # Seitenwechsel („## [Ü04 · S3]“) bleiben drin, die Aufgabe läuft weiter
-    return {"anker": wanted, "kurs": found_course, "pfad": relative, "seite": _page_of(lines, start, doc),
-            "text": f"{lines[start]}\n" + "\n".join(body).strip()}
+    parts = []
+    for start in starts:
+        level = len(lines[start]) - len(lines[start].lstrip("#"))
+        body = []
+        for line in lines[start + 1:]:
+            heading = len(line) - len(line.lstrip("#"))
+            if heading and heading <= level and "· A" in line:  # nächste Aufgabe gleicher oder höherer Ebene
+                break
+            body.append(line)  # Seitenwechsel („## [Ü04 · S3]“) bleiben drin, die Aufgabe läuft weiter
+        parts.append(f"{lines[start]}\n" + "\n".join(_trim_page_tail(body)).strip())
+    return {"anker": wanted, "kurs": found_course, "pfad": relative, "seite": _page_of(lines, starts[0], doc),
+            "seiten_mit_teilen": [_page_of(lines, s, doc) for s in starts], "text": "\n\n".join(parts)}
+
+
+def _trim_page_tail(body: list[str]) -> list[str]:
+    """Angefangene nächste Seite ohne Inhalt der Aufgabe abschneiden (nur Seitenanker und Fußzeile wie „Page 2“)."""
+    heads = [i for i, line in enumerate(body) if line.startswith("## [")]
+    if heads and all(len(line.strip()) <= 12 for line in body[heads[-1] + 1:]):
+        return body[:heads[-1]]
+    return body
 
 
 def _page_of(lines: list[str], index: int, doc: str) -> int | None:

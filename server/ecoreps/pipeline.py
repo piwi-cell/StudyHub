@@ -14,8 +14,10 @@ from pathlib import Path
 
 import segno
 
+import ai
 import core
-from ecoreps import parse, render, store
+import markdown_docs
+from ecoreps import parse, render, store, transcribe
 from ecoreps.fetch import LoginRequired
 
 IMAGE_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".svg"}
@@ -31,8 +33,8 @@ def image_suffix(url: str) -> str:
     return suffix if suffix in IMAGE_SUFFIXES else ".png"
 
 
-def _render_key(raw: dict, solutions: str) -> str:
-    payload = json.dumps(raw, sort_keys=True, ensure_ascii=False) + f"|{render.TEMPLATE_VERSION}|{solutions}"
+def _render_key(raw: dict, solutions: str, texts: dict[str, str]) -> str:
+    payload = json.dumps([raw, texts], sort_keys=True, ensure_ascii=False) + f"|{render.TEMPLATE_VERSION}|{solutions}"
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -41,18 +43,28 @@ def _folder_name(chapter) -> str:
 
 
 def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
-                progress: Callable[[int, int, str], None] | None = None) -> dict:
-    """Gleicht einen Kurs ab. Liefert Zähler und die Liste neuer bzw. geänderter PDFs (relativ zum Spiegel)."""
+                progress: Callable[[int, int, str], None] | None = None,
+                transcriber: Callable[[list[Path], str], dict[Path, str]] | None = None) -> dict:
+    """Gleicht einen Kurs ab. Liefert Zähler und die Liste neuer bzw. geänderter PDFs (relativ zum Spiegel).
+
+    Mit der Einstellung „abschrift“ schreibt Claude dabei jedes noch nicht abgeschriebene Bild ab
+    (transcriber, Standard transcribe.transcribe; Tests ersetzen ihn)."""
     folder = store.course_folders().get(slug)
     if not folder:
         raise store.StoreError("Kurs ist noch keinem Kursordner zugeordnet")
-    solutions = store.load_settings()["loesungen"]
+    settings = store.load_settings()
+    solutions = settings["loesungen"]
+    model = core.load_config().get("claude_model") or ai.DEFAULT_CLAUDE_MODEL
+    if settings["abschrift"] and transcriber is None:
+        if not transcribe.ready():
+            raise transcribe.TranscribeError("Für die Abschrift bei Claude anmelden (Einstellungen › KI › Claude Abo)")
+        transcriber = transcribe.transcribe
     skeleton = parse.course_skeleton(client.course())
     store.save_raw(store.course_file(slug), skeleton)
     course = parse.parse_course(skeleton)
     index = store.load_index(slug)
     entries = [(col, ch, parents) for col, ch, parents in course.walk_paths() if ch.has_content]
-    result = {"kapitel": len(entries), "neu": [], "unveraendert": 0, "fehler": []}
+    result = {"kapitel": len(entries), "neu": [], "unveraendert": 0, "fehler": [], "abgeschrieben": 0}
     base = store.tech_dir() / slug
     for number, (column, chapter, parents) in enumerate(entries, 1):
         if stop():
@@ -73,23 +85,19 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 continue
             relative = store.pdf_relative(column.folder, chapter.nr, chapter.title,
                                           tuple(_folder_name(p) for p in parents))
-            key = _render_key(raw, solutions)
-            if known.get("satz") == key and known.get("pdf") == relative \
-                    and (core.MIRROR_DIR / folder / relative).is_file():
+            images = _download_images(slug, chapter, client)
+            texts, note = _texts(images, transcriber, model, result)
+            key = _render_key(raw, solutions, texts)
+            pdf_file = core.MIRROR_DIR / folder / relative
+            if known.get("satz") == key and known.get("pdf") == relative and pdf_file.is_file():
                 result["unveraendert"] += 1
                 index[chapter.id] = {**known, "stand": listed}
+                _save_markdown(course, column, chapter, texts, pdf_file, f"{folder}/{relative}")
+                _note(result, chapter, note)
                 continue
-            images = {}
-            for part in chapter.parts:
-                if not part.image_url:
-                    continue
-                path = store.image_file(slug, part.image_url, image_suffix(part.image_url))
-                if not path.is_file():
-                    path.parent.mkdir(parents=True, exist_ok=True)
-                    path.write_bytes(client.image(part.image_url))
-                images[part.id] = path.relative_to(base).as_posix()
+            sources = {pid: path.relative_to(base).as_posix() for pid, path in images.items()}
             html = render.chapter_html(course.title, column.title, chapter, qr=qr_svg, solutions=solutions,
-                                       image_src=lambda p, images=images: images.get(p.id, ""))
+                                       image_src=lambda p, sources=sources: sources.get(p.id, ""), texts=texts)
             html_file = base / f".satz-{chapter.id}.html"  # neben images/, damit relative Bildpfade passen
             html_file.write_text(html, encoding="utf-8")
             try:
@@ -102,7 +110,9 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             else:
                 result["unveraendert"] += 1
             index[chapter.id] = {"stand": listed, "satz": key, "pdf": relative}
-        except LoginRequired:
+            _save_markdown(course, column, chapter, texts, pdf_file, f"{folder}/{relative}")
+            _note(result, chapter, note)
+        except (LoginRequired, transcribe.AbortError):
             store.save_index(slug, index)
             raise
         except Exception as error:  # ein kaputtes Kapitel hält den Kurs nicht auf
@@ -110,6 +120,56 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             core.log(f"ecoreps: {_folder_name(chapter)}: {message}")
             result["fehler"].append(f"{_folder_name(chapter)}: {message}")
     store.save_index(slug, index)
-    core.log(f"ecoreps: {course.title}: {len(result['neu'])} PDF neu oder geändert, "
+    core.log(f"ecoreps: {course.title}: {len(result['neu'])} PDF neu oder geändert, {result['abgeschrieben']} Bilder "
+             f"abgeschrieben, "
              f"{result['unveraendert']} unverändert, {len(result['fehler'])} Fehler")
     return result
+
+
+def _note(result: dict, chapter, note: str) -> None:
+    if note:
+        core.log(f"ecoreps: {_folder_name(chapter)}: {note}")
+        result["fehler"].append(f"{_folder_name(chapter)}: {note}")
+
+
+def _download_images(slug: str, chapter, client) -> dict[str, Path]:
+    """Abschnittsbilder holen, die noch nicht lokal liegen. Liefert Abschnitts-ID -> Bilddatei."""
+    images = {}
+    for part in chapter.parts:
+        if not part.image_url:
+            continue
+        path = store.image_file(slug, part.image_url, image_suffix(part.image_url))
+        if not path.is_file():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(client.image(part.image_url))
+        images[part.id] = path
+    return images
+
+
+def _texts(images: dict[str, Path], transcriber, model: str, result: dict) -> tuple[dict[str, str], str]:
+    """Abschriften je Abschnitt: vorhandene aus dem Zwischenspeicher, fehlende über den transcriber (falls an).
+    Liefert (Abschriften, Fehlermeldung oder "")."""
+    files = list(dict.fromkeys(images.values()))
+    known = {path: text for path in files if (text := transcribe.cached(path)) is not None}
+    error = ""
+    if transcriber and len(known) < len(files):
+        try:
+            done = transcriber(files, model)
+            result["abgeschrieben"] += sum(1 for path in files if path not in known and path in done)
+            known.update(done)
+        except transcribe.TranscribeError as failure:
+            if transcribe.needs_login(failure):
+                raise transcribe.AbortError(str(failure)) from None
+            error = f"Abschrift: {failure}"
+    return {pid: known[path] for pid, path in images.items() if path in known}, error
+
+
+def _save_markdown(course, column, chapter, texts: dict[str, str], pdf_file: Path, relative: str) -> None:
+    """Markdown-Fassung aus den Abschriften, sobald alle Abschnitte abgeschrieben sind."""
+    parts = [p for p in chapter.parts if p.image_url]
+    if not parts or any(p.id not in texts for p in parts) or not pdf_file.is_file():
+        return
+    head = markdown_docs.read_header(markdown_docs.md_path(relative))
+    if head and head["art"] == "claude" and head["hash"] == ai.file_hash(pdf_file):
+        return
+    markdown_docs.save(pdf_file, relative, transcribe.chapter_markdown(course.title, column.title, chapter, texts))

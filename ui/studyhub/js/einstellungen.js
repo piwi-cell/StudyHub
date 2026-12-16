@@ -241,6 +241,7 @@ function ecorepsKarte() {
   else if (a.aufgabe === "abgleich" && a.ergebnis) {
     const r = a.ergebnis;
     stand = `Fertig: ${anzahl(r.neu.length, "PDF", "PDFs")} neu oder geändert, ${r.unveraendert} unverändert`
+      + (r.abgeschrieben ? `, ${anzahl(r.abgeschrieben, "Bild", "Bilder")} abgeschrieben` : "")
       + (r.fehler.length ? `, ${r.fehler.length} mit Fehler (siehe Protokoll)` : "");
   } else if (a.aufgabe === "anmeldung" && a.ergebnis) stand = "Angemeldet";
   const gesperrt = e.demo || laeuft ? "disabled" : "";
@@ -263,6 +264,8 @@ function ecorepsKarte() {
     </form>
     ${zeile("Lösungen im PDF", "", `<div class="segment" role="group">${Object.entries({ inline: "unter der Aufgabe", ende: "am Kapitelende" }).map(([wert, text]) => `
       <button class="segment-knopf" data-aktion="live-e-eco-loesungen" data-wert="${wert}" aria-pressed="${e.einstellungen.loesungen === wert}">${text}</button>`).join("")}</div>`)}
+    ${zeile("Abschrift durch Claude", "schreibt jedes Bild einmal ab: Text im PDF durchsuchbar, Kapitel als Markdown für Chat, Suche und Projektpaket. Verbraucht Abo-Kontingent (FIMA: rund 1000 Bilder), Formeln können Abschreibfehler haben",
+      schalter("eco-abschrift", e.einstellungen.abschrift, "Abschrift durch Claude"))}
     ${stand ? `<p class="klein">${stand}${laeuft && a.aufgabe === "abgleich" ? ` <button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>` : ""}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
 }
@@ -404,7 +407,10 @@ document.addEventListener("change", async (e) => {
   if (!feld) return;
   const name = feld.dataset.einst;
   try {
-    if (name.startsWith("kurs:")) {
+    if (name === "eco-abschrift") {
+      EINSTELLUNGEN.ecoreps.einstellungen = await api("/api/ecoreps/einstellungen", { method: "PATCH", body: { abschrift: feld.checked } });
+      zeigeToast(feld.checked ? "Abschrift beim nächsten Abgleich" : "Abschrift aus");
+    } else if (name.startsWith("kurs:")) {
       await api("/api/courses", { method: "PATCH", body: { title: entschluesseln(name.slice(5)), sync: feld.checked } });
       await kurseNeuLaden();
     } else if (name === "include_new") {

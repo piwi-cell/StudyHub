@@ -86,6 +86,14 @@ def ensure(path: Path, relative: str, use_claude: bool = False, model: str | Non
     return text, art
 
 
+def save(path: Path, relative: str, text: str, art: str = "claude") -> None:
+    """Markdown-Fassung von außen setzen, z. B. aus der Bild-Abschrift der ecoreps-PDFs. Gilt, bis sich die
+    Datei ändert (Hash im Kopf)."""
+    target = md_path(relative)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(_header(relative, ai.file_hash(path), art) + text, encoding="utf-8")
+
+
 def _body(file: Path) -> str:
     text = file.read_text(encoding="utf-8")
     return text.split("\n", 1)[1] if text.startswith("<!-- studyhub") else text
