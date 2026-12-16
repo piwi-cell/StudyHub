@@ -12,7 +12,6 @@
   ilias-sync deinstallieren   alles entfernen (deine Dateien bleiben)
 """
 
-import fcntl
 import getpass
 import shutil
 import subprocess
@@ -23,6 +22,7 @@ from pathlib import Path
 import keyring
 from keyring.errors import PasswordDeleteError
 
+import app_platform
 import core
 import courses
 import goodnotes
@@ -103,12 +103,11 @@ def pretty_path(path: str) -> str:
 @contextmanager
 def no_sync_running():
     """Während Kurse umbenannt oder Ordner geändert werden, darf kein Abgleich laufen."""
-    with open(sync.LOCK_FILE, "w") as lock:
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            fail("Gerade läuft ein Abgleich. Bitte in ein paar Minuten noch einmal versuchen.")
-            sys.exit(1)
+    lock = app_platform.try_lock(sync.LOCK_FILE, "w")
+    if lock is None:
+        fail("Gerade läuft ein Abgleich. Bitte in ein paar Minuten noch einmal versuchen.")
+        sys.exit(1)
+    with lock:
         yield
 
 
@@ -223,9 +222,7 @@ def choose_target(config: dict, state: dict) -> None:
         if target is None and answer.isdigit() and 1 <= int(answer) <= len(options):
             target = paths[int(answer) - 1]
             if target == "finder":
-                script = 'POSIX path of (choose folder with prompt "Zielordner für deine ILIAS-Dateien")'
-                picked = subprocess.run(["osascript", "-e", script], capture_output=True, text=True).stdout.strip()
-                target = Path(picked) if picked else None
+                target = app_platform.choose_folder("Zielordner für deine ILIAS-Dateien")
             elif target == "typed":
                 target = as_path(input("  Pfad (z. B. ~/Desktop/ILIAS): "))
         if target is None:

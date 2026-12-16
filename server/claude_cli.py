@@ -17,6 +17,7 @@ import subprocess
 import time
 from pathlib import Path
 
+import app_platform
 import core
 
 WORK_DIR = core.APP_DIR / "KI" / "claude-arbeitsordner"  # leer: keine CLAUDE.md, keine Projekt-Hooks
@@ -63,9 +64,7 @@ def open_login() -> None:
     claude = binary()
     if not claude:
         raise CLIError("Claude Code ist nicht installiert (StudyHub-Installer erneut ausführen)")
-    command = f"'{claude}' auth login"
-    script = f'tell application "Terminal" to do script "{command}"\ntell application "Terminal" to activate'
-    subprocess.run(["osascript", "-e", script], check=False)
+    app_platform.run_in_terminal(f"'{claude}' auth login")
     _status["checked"] = 0.0  # beim nächsten Blick neu prüfen
 
 

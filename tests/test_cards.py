@@ -214,11 +214,9 @@ def test_text_import_endpoint(course):
     assert bad.status_code == 400
 
 
-def test_export_file_lands_in_downloads(course, monkeypatch, tmp_path):
+def test_export_file_lands_in_downloads(course, monkeypatch, tmp_path, platform_calls):
     import app as app_module
-    opened = []
     monkeypatch.setattr(app_module, "DOWNLOADS", tmp_path / "Downloads")
-    monkeypatch.setattr(app_module.subprocess, "run", lambda args, check=False: opened.append(args))
     assert course.post("/api/cards/export", headers=AUTH, json={"kurs": "Accounting"}).status_code == 400
     cards.add_cards("Accounting", [("F", "A")], "Textdatei")
     r = course.post("/api/cards/export", headers=AUTH, json={"kurs": "Accounting"}).json()
@@ -226,4 +224,4 @@ def test_export_file_lands_in_downloads(course, monkeypatch, tmp_path):
     assert course.post("/api/cards/export", headers=AUTH, json={"kurs": "Accounting"}).json()["datei"] == \
         "Karten Accounting (2).txt"
     assert (tmp_path / "Downloads/Karten Accounting.txt").read_text(encoding="utf-8").endswith("F\tA\n")
-    assert opened[0][:2] == ["open", "-R"]
+    assert platform_calls[0] == ("reveal", str(tmp_path / "Downloads/Karten Accounting.txt"))

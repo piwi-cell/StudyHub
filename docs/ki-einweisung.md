@@ -49,6 +49,8 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 ```
 
 - `core/`: Abgleich (`sync.py`, `pferd_runner.py`), Kurse, Telegram, GoodNotes, Notion, launchd (`schedule.py`).
+  `core/app_platform/`: alles Betriebssystem-Abhängige (Sperren wie „Ein Abgleich läuft bereits“, Finder öffnen,
+  Mitteilungen, Dialoge); auf dem Mac Backend `macos`.
 - `server/app.py`: lokale API (FastAPI, nur `127.0.0.1`, Sitzungs-Token). `server/ai.py`: KI-Anbieter und Cache.
   `server/mcp_server.py`: MCP-Server (stdio) für Claude Desktop. `server/ki_kontext.py`: Einweisung, Status,
   Diagnose, Lernprofil, Änderungsprotokoll. `server/projektpaket.py`: Anker und Projektpaket je Kurs.

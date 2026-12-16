@@ -1,15 +1,15 @@
 """Automatischer Abgleich über launchd: von 6 bis 23 Uhr alle 30 oder 60 Minuten und beim Anmelden."""
 
-import os
 import plistlib
 import subprocess
 from pathlib import Path
 
+import app_platform
 from core import CODE_DIR, LOG_FILE, PYTHON
 
 LABEL = "local.ilias-sync"
 PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-DOMAIN = f"gui/{os.getuid()}"
+DOMAIN = app_platform.launchd_domain()
 FIRST_HOUR, LAST_HOUR = 6, 22  # letzter Start 22:30; sync.py hält zusätzlich 23–6 Uhr Ruhe
 
 

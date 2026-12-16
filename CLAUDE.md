@@ -17,6 +17,8 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 
 - `core/` – Kern des Skripts (ILIAS-Abgleich über PFERD, Kurse, Zielordner, Telegram,
   GoodNotes, Notion, launchd). Nur gezielte, kleine Änderungen; Verhalten wie im Original.
+- `core/app_platform/` – Plattformschicht: alles, was vom Betriebssystem abhängt (Sperren, `open`,
+  `osascript`, launchd). Backends `macos`, `null` (Linux/Tests), `windows` (Gerüst).
 - `server/app.py` – lokale API (FastAPI). Ruft nur Funktionen aus `core/`, `ai.py` und
   `integrations.py` auf, enthält keine eigene Fachlogik.
 - `server/ai.py` – KI-Anbieter hinter einer Schnittstelle (`run()`), Ergebnis-Cache pro Dateiinhalt.
@@ -36,6 +38,8 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 - Dateipfade aus Anfragen immer über `mirror_path()` auflösen (verhindert Zugriff außerhalb des Spiegels).
 - Dateien immer mit `encoding="utf-8"` lesen und schreiben.
 - Protokoll über `core.log()`, nicht `print`.
+- Betriebssystem-Aufrufe (`open`, `osascript`, `fcntl`, `getuid`) nur über `app_platform`. Noch direkt und
+  als Nächstes umzustellen: `open -a`, `cupsfilter`, `mdfind`, `launchctl` (Plattformplan Schritte 2 und 4).
 - Bezeichner Englisch, Kommentare und Texte in der Oberfläche Deutsch (wie im bestehenden Code).
 - Claude-Modelle: Standard `claude-opus-5-5`, wählbar Sonnet 5.5 und Haiku 5.5. Modellnamen
   und SDK-Aufrufe nur nach aktueller Dokumentation, nie raten.

@@ -10,7 +10,6 @@ Schlüsselbund.
 
 import getpass
 import json
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -20,6 +19,7 @@ from pathlib import Path, PurePosixPath
 import keyring
 from keyring.errors import PasswordDeleteError
 
+import app_platform
 from core import KEYCHAIN_SERVICE, MIRROR_DIR, log, nfc, save_config, update_config
 
 NOTION_VERSION = "2026-03-11"
@@ -210,7 +210,7 @@ def setup(config: dict) -> bool:
     print("  1. Öffne notion.so › Einstellungen › Verbindungen (Entwicklertools) › „Neue Verbindung“.")
     print("     Name z. B. „ILIAS-Sync“, Authentifizierung „Zugriffstoken“, erstellen, Token kopieren.")
     print("     (Kein „Persönliches Zugriffstoken“: das hätte Zugriff auf dein ganzes Notion.)")
-    subprocess.run(["open", "https://www.notion.so/profile/integrations"], check=False)
+    app_platform.open_url("https://www.notion.so/profile/integrations")
     token = getpass.getpass("     Token einfügen (bleibt unsichtbar): ").strip()
     try:
         bot = _api("GET", "users/me", token=token)
