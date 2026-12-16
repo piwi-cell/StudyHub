@@ -191,3 +191,9 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Der Schalter „Abschrift durch Claude“ ist an, aber Claude Code (Abo) ist nicht installiert oder nicht angemeldet; oder Claude hat für ein Bild keine Abschrift geliefert (Zeitlimit, Kontingent).
 - **Prüfung:** Einstellungen › KI › Claude Abo: Status „angemeldet“? Liegen unter `ecoreps/<kürzel>/text/` Dateien?
 - **Lösung:** Bei Claude anmelden und den Abgleich neu starten; fertige Abschriften bleiben im Cache, nur fehlende werden nachgeholt. Das PDF entsteht auch ohne Abschrift; sie wird beim nächsten Abgleich ergänzt.
+
+### F26 · App bleibt hell, obwohl macOS auf „Dunkel“ steht
+- **Symptom:** Finder und andere Apps sind dunkel, StudyHub zeigt helle Flächen.
+- **Ursache:** Vor dem Dark Mode (Branch `ui/dark-mode`) kannte die Oberfläche nur das helle Farbschema. Seitdem folgt sie der Systemeinstellung über `prefers-color-scheme`; eine eigene Umschaltung in der App gibt es nicht.
+- **Prüfung:** Systemeinstellungen → Erscheinungsbild. Bei „Automatisch“ wechselt StudyHub mit der Tageszeit. Ist die App aktuell (Farbwerte stehen in `ui/studyhub/css/styles.css`, Block `@media (prefers-color-scheme: dark)`)?
+- **Lösung:** App aktualisieren und neu starten. Einzelne helle Stellen sind Farben, die noch nicht über CSS-Variablen laufen: in `styles.css` durch eine Variable ersetzen.
