@@ -7,6 +7,8 @@ Technik (nie im sichtbaren Ordner): <Datenordner>/ecoreps/
     <slug>/images/<sha256>.<endung> Abschnittsbilder
 Sichtbar: im Spiegel unter <Kurs>/ecoreps/<NN Bereich>/<Nr Titel>.pdf. Von dort kopiert der Abgleich
 sie in den Zielordner, wie eigene Uploads (PFERD läuft mit on_conflict = no-delete).
+Videos (videos.py) liegen dagegen direkt im Zielordner unter <Kurs>/ecoreps/Videos/…: nicht doppelt auf der
+Platte und nie in der Weitergabe an Tablets, die nur aus dem Spiegel kopiert.
 
 Alle Schreibvorgänge in den Spiegel laufen über write_library_file(), damit sie später an einer Stelle
 um Metadaten (Quelle, Herkunft, Hash) und das Ereignis „datei.neu“ ergänzt werden können.
@@ -15,6 +17,7 @@ um Metadaten (Quelle, Herkunft, Hash) und das Ereignis „datei.neu“ ergänzt 
 import hashlib
 import json
 import re
+import shutil
 from pathlib import Path
 
 import core
@@ -54,8 +57,6 @@ def slug_from_input(text: str) -> str:
 
 def remove_course(slug: str) -> None:
     """Zuordnung lösen. Abgelegte PDFs bleiben im Kursordner, die Technik-Daten des Kurses werden gelöscht."""
-    import shutil
-
     mapping = course_folders()
     mapping.pop(_slug(slug), None)
     save_raw(tech_dir() / "kurse.json", mapping)
@@ -132,7 +133,8 @@ def save_index(slug: str, index: dict) -> None:
     save_raw(tech_dir() / _slug(slug) / "index.json", index)
 
 
-SETTINGS = {"loesungen": "inline", "abschrift": False}
+SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}}
+# videos_aus: {kurs: [Bereichstitel]} – Bereiche, deren Videos nicht geladen werden (Speicher begrenzen)
 
 
 def load_settings() -> dict:
@@ -143,6 +145,58 @@ def save_settings(settings: dict) -> dict:
     merged = {**load_settings(), **{k: v for k, v in settings.items() if k in SETTINGS}}
     save_raw(tech_dir() / "einstellungen.json", merged)
     return merged
+
+
+def set_video_column(slug: str, column: str, enabled: bool) -> dict:
+    """Videos eines Bereichs (z. B. „Altklausuren nach Thema“) laden oder auslassen."""
+    off = dict(load_settings()["videos_aus"])
+    columns = set(off.get(_slug(slug), []))
+    columns.discard(column) if enabled else columns.add(column)
+    if columns:
+        off[slug] = sorted(columns)
+    else:
+        off.pop(slug, None)
+    return save_settings({"videos_aus": off})
+
+
+def load_video_index(slug: str) -> dict:
+    """Geladene Videos: {vimeo_id: {"datei": relativer Pfad im Kursordner, "bytes": Größe}}."""
+    return load_raw(tech_dir() / _slug(slug) / "videos.json") or {}
+
+
+def save_video_index(slug: str, index: dict) -> None:
+    save_raw(tech_dir() / _slug(slug) / "videos.json", index)
+
+
+def video_root(course_folder: str) -> Path:
+    """<Zielordner>/<Kurs>/ecoreps – Wurzel der Videos; ohne Zielordner gibt es keinen sichtbaren Ort."""
+    target = core.load_config().get("target_dir")
+    if not target:
+        raise StoreError("Für Videos zuerst einen Zielordner wählen (Einstellungen › Abgleich)")
+    course_folder = core.nfc(course_folder)
+    if not course_folder or course_folder.startswith(".") or "/" in course_folder:
+        raise StoreError("Ungültiger Kursordner")
+    return Path(target) / course_folder / FOLDER
+
+
+def place_video(course_folder: str, relative: str, source: Path) -> str:
+    """Verschiebt ein fertig geladenes Video nach <Zielordner>/<Kurs>/ecoreps/<relative>; einziger Schreibweg
+    für Videos. Eine vorhandene Datei bleibt stehen (dann bekommt das neue Video eine Nummer). Liefert den
+    tatsächlich genutzten Pfad relativ zu video_root()."""
+    root = video_root(course_folder)
+    relative = core.nfc(relative)
+    if not relative.startswith("Videos/") or any(p.startswith(".") or p == ".." for p in Path(relative).parts):
+        raise StoreError("Ziel liegt nicht im Videoordner")
+    path = root / relative
+    number = 2
+    while path.exists():
+        path = path.with_name(f"{Path(relative).stem} ({number}){path.suffix}")
+        number += 1
+    path.parent.mkdir(parents=True, exist_ok=True)
+    shutil.move(str(source), path)
+    result = path.relative_to(root).as_posix()
+    core.log(f"ecoreps: Video {course_folder}/ecoreps/{result} gespeichert ({path.stat().st_size // 1_000_000} MB)")
+    return result
 
 
 def write_library_file(course_folder: str, relative: str, data: bytes) -> str | None:

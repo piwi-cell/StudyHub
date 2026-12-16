@@ -67,14 +67,24 @@ def stop() -> None:
     _stop.set()
 
 
+def _course_info(slug: str, folder: str, settings: dict) -> dict:
+    """Stand eines Kurses für die Oberfläche: letzter Abgleich, Bereiche (Video-Auswahl), geladene Videos."""
+    skeleton = store.load_raw(store.course_file(slug)) or {}
+    off = set(settings["videos_aus"].get(slug, []))
+    columns = [t for c in skeleton.get("columns", []) if (t := (c.get("title") or "").strip())]
+    loaded = store.load_video_index(slug).values()
+    return {"slug": slug, "ordner": folder,
+            "letzter": store.load_raw(store.tech_dir() / slug / "letzter-abgleich.json"),
+            "bereiche": [{"titel": title, "videos": title not in off} for title in columns],
+            "videos": {"anzahl": len(loaded), "bytes": sum(v.get("bytes", 0) for v in loaded)}}
+
+
 def status() -> dict:
-    courses = store.course_folders()
-    last = {slug: store.load_raw(store.tech_dir() / slug / "letzter-abgleich.json") for slug in courses}
+    settings = store.load_settings()
     return {
         "laeuft": running(),
         "aufgabe": dict(_state),
         "angemeldet": fetch.has_profile(),  # Profil vorhanden; ob die Sitzung noch gilt, zeigt erst der Abruf
-        "kurse": [{"slug": slug, "ordner": folder, "letzter": last.get(slug)}
-                  for slug, folder in sorted(courses.items())],
-        "einstellungen": store.load_settings(),
+        "kurse": [_course_info(slug, folder, settings) for slug, folder in sorted(store.course_folders().items())],
+        "einstellungen": settings,
     }

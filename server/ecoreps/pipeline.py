@@ -17,7 +17,7 @@ import segno
 import ai
 import core
 import markdown_docs
-from ecoreps import parse, render, store, transcribe
+from ecoreps import parse, render, store, transcribe, videos
 from ecoreps.fetch import LoginRequired
 
 IMAGE_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".svg"}
@@ -33,8 +33,9 @@ def image_suffix(url: str) -> str:
     return suffix if suffix in IMAGE_SUFFIXES else ".png"
 
 
-def _render_key(raw: dict, solutions: str, texts: dict[str, str]) -> str:
-    payload = json.dumps([raw, texts], sort_keys=True, ensure_ascii=False) + f"|{render.TEMPLATE_VERSION}|{solutions}"
+def _render_key(raw: dict, solutions: str, texts: dict[str, str], links: dict[str, str]) -> str:
+    payload = (json.dumps([raw, texts, links], sort_keys=True, ensure_ascii=False)
+               + f"|{render.TEMPLATE_VERSION}|{solutions}")
     return hashlib.sha256(payload.encode("utf-8")).hexdigest()
 
 
@@ -44,11 +45,13 @@ def _folder_name(chapter) -> str:
 
 def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 progress: Callable[[int, int, str], None] | None = None,
-                transcriber: Callable[[list[Path], str], dict[Path, str]] | None = None) -> dict:
+                transcriber: Callable[[list[Path], str], dict[Path, str]] | None = None,
+                downloader: Callable | None = None) -> dict:
     """Gleicht einen Kurs ab. Liefert Zähler und die Liste neuer bzw. geänderter PDFs (relativ zum Spiegel).
 
     Mit der Einstellung „abschrift“ schreibt Claude dabei jedes noch nicht abgeschriebene Bild ab
-    (transcriber, Standard transcribe.transcribe; Tests ersetzen ihn)."""
+    (transcriber, Standard transcribe.transcribe; Tests ersetzen ihn). Mit der Einstellung „videos“ lädt er
+    danach die Videos der nicht ausgelassenen Bereiche (downloader, Standard videos.download_with_ytdlp)."""
     folder = store.course_folders().get(slug)
     if not folder:
         raise store.StoreError("Kurs ist noch keinem Kursordner zugeordnet")
@@ -64,7 +67,10 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
     course = parse.parse_course(skeleton)
     index = store.load_index(slug)
     entries = [(col, ch, parents) for col, ch, parents in course.walk_paths() if ch.has_content]
-    result = {"kapitel": len(entries), "neu": [], "unveraendert": 0, "fehler": [], "abgeschrieben": 0}
+    result = {"kapitel": len(entries), "neu": [], "unveraendert": 0, "fehler": [], "abgeschrieben": 0,
+              "videos": [], "videos_vorhanden": 0}
+    video_state = {"an": bool(settings["videos"]), "aus": set(settings["videos_aus"].get(slug, [])),
+                   "downloader": downloader, "gesehen": set()}
     base = store.tech_dir() / slug
     for number, (column, chapter, parents) in enumerate(entries, 1):
         if stop():
@@ -80,6 +86,11 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 raw = client.chapter(chapter.id)
                 store.save_raw(raw_file, raw)
             parse.parse_chapter(raw, chapter)
+            if video_state["an"] and not stop():  # Videos vor dem Satz: die Karte verlinkt dann gleich lokal
+                name = _folder_name(chapter)
+                shown = (lambda done, total, _title, n=number, name=name:
+                         progress(n, len(entries), f"{name} · Video {done} von {total}")) if progress else None
+                _chapter_videos(slug, folder, course, (column, chapter, parents), video_state, stop, result, shown)
             if not any(p.image_url for p in chapter.parts):
                 index[chapter.id] = {"stand": listed}
                 continue
@@ -87,7 +98,8 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                                           tuple(_folder_name(p) for p in parents))
             images = _download_images(slug, chapter, client)
             texts, note = _texts(images, transcriber, model, result)
-            key = _render_key(raw, solutions, texts)
+            links = _video_links(slug, folder, chapter)
+            key = _render_key(raw, solutions, texts, links)
             pdf_file = core.MIRROR_DIR / folder / relative
             if known.get("satz") == key and known.get("pdf") == relative and pdf_file.is_file():
                 result["unveraendert"] += 1
@@ -97,7 +109,8 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 continue
             sources = {pid: path.relative_to(base).as_posix() for pid, path in images.items()}
             html = render.chapter_html(course.title, column.title, chapter, qr=qr_svg, solutions=solutions,
-                                       image_src=lambda p, sources=sources: sources.get(p.id, ""), texts=texts)
+                                       image_src=lambda p, sources=sources: sources.get(p.id, ""), texts=texts,
+                                       video_link=lambda v, links=links, url=chapter.url: links.get(v.vimeo_id, url))
             html_file = base / f".satz-{chapter.id}.html"  # neben images/, damit relative Bildpfade passen
             html_file.write_text(html, encoding="utf-8")
             try:
@@ -120,10 +133,50 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             core.log(f"ecoreps: {_folder_name(chapter)}: {message}")
             result["fehler"].append(f"{_folder_name(chapter)}: {message}")
     store.save_index(slug, index)
+    if video_state["an"] or result["videos"]:
+        core.log(f"ecoreps: {len(result['videos'])} Videos geladen, {result['videos_vorhanden']} schon vorhanden")
     core.log(f"ecoreps: {course.title}: {len(result['neu'])} PDF neu oder geändert, {result['abgeschrieben']} Bilder "
              f"abgeschrieben, "
              f"{result['unveraendert']} unverändert, {len(result['fehler'])} Fehler")
     return result
+
+
+def _chapter_videos(slug, folder, course, entry, state, stop, result, progress=None) -> None:
+    """Videos eines Kapitels laden. Fehlt der Zielordner oder wird der Platz knapp, bleiben die Videos für den
+    Rest des Laufs aus; die PDFs laufen weiter."""
+    jobs = [job for job in videos.plan(course, [entry], state["aus"]) if job["vimeo_id"] not in state["gesehen"]]
+    state["gesehen"].update(job["vimeo_id"] for job in jobs)  # Altklausuren nach Thema verweisen auf nach Termin
+    if not jobs:
+        return
+    try:
+        loaded = videos.sync_videos(slug, folder, jobs, stop, progress, state["downloader"])
+    except store.StoreError as error:
+        result["fehler"].append(f"Videos: {error}")
+        state["an"] = False
+        return
+    result["videos"].extend(loaded["geladen"])
+    result["videos_vorhanden"] += loaded["vorhanden"]
+    result["fehler"].extend(loaded["fehler"])
+    if loaded.get("voll"):
+        state["an"] = False
+
+
+def _video_links(slug: str, folder: str, chapter) -> dict[str, str]:
+    """Vimeo-ID -> file:-URL der geladenen Videos dieses Kapitels (nur vorhandene Dateien)."""
+    ids = {v.vimeo_id for part in chapter.parts for v in part.videos}
+    if not ids:
+        return {}
+    index = store.load_video_index(slug)
+    try:
+        root = store.video_root(folder)
+    except store.StoreError:
+        return {}
+    links = {}
+    for vimeo_id in ids & index.keys():
+        path = root / index[vimeo_id]["datei"]
+        if path.is_file():
+            links[vimeo_id] = path.absolute().as_uri()
+    return links
 
 
 def _note(result: dict, chapter, note: str) -> None:

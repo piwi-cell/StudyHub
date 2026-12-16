@@ -11,7 +11,7 @@ from html import escape
 
 from ecoreps.model import SOLUTION, TASK, Chapter, Part, Video
 
-TEMPLATE_VERSION = 2  # erhöhen, wenn sich die Vorlage ändert: Kapitel werden dann neu gesetzt
+TEMPLATE_VERSION = 3  # erhöhen, wenn sich die Vorlage ändert: Kapitel werden dann neu gesetzt
 SOLUTIONS_INLINE, SOLUTIONS_END = "inline", "ende"
 LABELS = {TASK: "Aufgabe", SOLUTION: "Lösung"}
 
@@ -62,10 +62,11 @@ def duration_text(seconds: int) -> str:
     return f"{hours}:{minutes:02d}:{secs:02d}" if hours else f"{minutes}:{secs:02d}"
 
 
-def _video_card(video: Video, number: int, link: str, qr: Callable[[str], str] | None) -> str:
+def _video_card(video: Video, number: int, link: str, qr: Callable[[str], str] | None, qr_url: str) -> str:
     title = video.title or f"Video {number}"
-    sub = " · ".join(x for x in (duration_text(video.duration), "Video ansehen") if x)
-    code = f'<span class="qr">{qr(link)}</span>' if qr else ""
+    local = link.startswith("file:")
+    sub = " · ".join(x for x in (duration_text(video.duration), "Video öffnen" if local else "Video ansehen") if x)
+    code = f'<span class="qr">{qr(qr_url)}</span>' if qr else ""
     return (f'<a class="video" href="{escape(link, quote=True)}"><span class="play">{PLAY}</span>'
             f'<span class="text"><span class="title">{escape(title)}</span><br>'
             f'<span class="sub">{escape(sub)}</span></span>{code}</a>')
@@ -86,9 +87,10 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
     """Vollständiges HTML-Dokument eines Kapitels.
 
     image_src(part): Adresse des Abschnittsbilds (lokale Datei oder data:-URL).
-    video_link(video): Ziel der Videokarte; Standard ist die ecoreps-Kapitelseite, weil das Video dort
-        eingebettet ist (Vimeo spielt es nur dort ab).
-    qr(url): SVG-Code eines QR-Codes für die Karte (fürs Tablet), oder None für Karten ohne QR.
+    video_link(video): Ziel der Videokarte, z. B. das heruntergeladene Video (file:-URL); Standard ist die
+        ecoreps-Kapitelseite, weil das Video dort eingebettet ist (Vimeo spielt es nur dort ab).
+    qr(url): SVG-Code eines QR-Codes für die Karte, oder None für Karten ohne QR. Eine lokale Datei kann
+        ein anderes Gerät nicht öffnen; der QR-Code zeigt dann auf die ecoreps-Kapitelseite.
     solutions: "inline" (Lösung unter der Aufgabe) oder "ende" (alle Lösungen gesammelt am Kapitelende).
     texts: Abschrift je Abschnitts-ID; wird als unsichtbare Textebene über das Bild gelegt.
     """
@@ -100,7 +102,9 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
         cards = []
         for video in part.videos:
             number += 1
-            cards.append(_video_card(video, number, link(video), qr))
+            target = link(video)
+            cards.append(_video_card(video, number, target, qr,
+                                     chapter.url if target.startswith("file:") else target))
         html = _part(part, image_src, cards, (texts or {}).get(part.id, ""))
         (tail if solutions == SOLUTIONS_END and part.kind == SOLUTION else body).append(html)
     if tail:

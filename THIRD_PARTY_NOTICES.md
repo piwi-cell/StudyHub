@@ -45,6 +45,7 @@ PFERD (Programm zum Abruf der ILIAS-Dateien, github.com/Garmelon/PFERD) wird unv
 | httptools | 0.9.0 | MIT |
 | httpx2 | 2.16.0 | BSD-3-Clause |
 | idna | 3.20 | BSD-3-Clause |
+| imageio-ffmpeg | 0.8.2 | BSD-2-Clause (enthält ein ffmpeg-Programm, siehe unten) |
 | jaraco-classes | 3.4.0 | MIT |
 | jaraco-context | 6.1.2 | MIT |
 | jaraco-functools | 4.6.0 | MIT |
@@ -96,6 +97,7 @@ PFERD (Programm zum Abruf der ILIAS-Dateien, github.com/Garmelon/PFERD) wird unv
 | watchfiles | 1.3.0 | MIT |
 | websockets | 17.3 | BSD-3-Clause |
 | yarl | 1.25.1 | Apache-2.0 |
+| yt-dlp | 2026.12.12 | Unlicense |
 
 
 Nur zum Entwickeln (`scripts/setup.sh` ohne `--app`), nicht in der installierten App:
@@ -120,3 +122,8 @@ Bedingungen.
 
 Playwright druckt die ecoreps-PDFs mit dem installierten Google Chrome. Fehlt Chrome, lädt StudyHub beim ersten
 ecoreps-Abgleich ein Chromium von Playwright nach (BSD-3-Clause und die Lizenzen der enthaltenen Bibliotheken).
+
+imageio-ffmpeg bringt ein fertiges ffmpeg-Programm mit (FFmpeg, gebaut mit `--enable-gpl --enable-version3`,
+also GPL-3.0). StudyHub startet es nur als eigenes Programm über yt-dlp, um Bild- und Tonspur der ecoreps-Videos
+zusammenzuführen, und bindet es nicht ein; es wird bei der Installation von PyPI geladen, nicht mit StudyHub
+weitergegeben.

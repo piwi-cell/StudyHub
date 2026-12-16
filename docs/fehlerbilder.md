@@ -182,7 +182,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 
 ### F24 · ecoreps: PDF als „aktualisiert“-Kopie im Zielordner
 - **Symptom:** Im Zielordner liegt neben einem ecoreps-PDF eine Kopie „… (aktualisiert TT.MM.)“.
-- **Ursache:** Gewollt: ecoreps hat das Kapitel geändert (oder die Einstellung „Lösungen im PDF“ wurde umgestellt). Der Abgleich überschreibt im Zielordner nie, damit Notizen in der alten Fassung bleiben.
+- **Ursache:** Gewollt: ecoreps hat das Kapitel geändert, die Einstellung „Lösungen im PDF“ wurde umgestellt, oder ein Video wurde nachgeladen (die Videokarte verlinkt dann das lokale Video). Der Abgleich überschreibt im Zielordner nie, damit Notizen in der alten Fassung bleiben.
 - **Prüfung:** Wurde die Einstellung „Lösungen im PDF“ geändert?
 - **Lösung:** Alte Fassung bei Bedarf selbst löschen; sie wird nicht erneut kopiert.
 
@@ -197,3 +197,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Vor dem Dark Mode (Branch `ui/dark-mode`) kannte die Oberfläche nur das helle Farbschema. Seitdem folgt sie der Systemeinstellung über `prefers-color-scheme`; eine eigene Umschaltung in der App gibt es nicht.
 - **Prüfung:** Systemeinstellungen → Erscheinungsbild. Bei „Automatisch“ wechselt StudyHub mit der Tageszeit. Ist die App aktuell (Farbwerte stehen in `ui/studyhub/css/styles.css`, Block `@media (prefers-color-scheme: dark)`)?
 - **Lösung:** App aktualisieren und neu starten. Einzelne helle Stellen sind Farben, die noch nicht über CSS-Variablen laufen: in `styles.css` durch eine Variable ersetzen.
+
+### F27 · ecoreps: Videos werden nicht geladen
+- **Symptom:** Der ecoreps-Abgleich meldet „Video …: HTTP Error 403“, „weniger als 5 GB frei“ oder „zuerst einen Zielordner wählen“; unter `<Kurs>/ecoreps/Videos/` fehlt etwas.
+- **Erkennung:** `ecoreps-Video `
+- **Ursache:** 403: Vimeo liefert ecoreps-Videos nur mit der ecoreps-Seite als Referer aus; ändert ecoreps oder Vimeo das Verfahren, braucht yt-dlp ein Update. Platz: StudyHub lädt nicht, wenn danach weniger als 5 GB frei wären. Zielordner: Videos liegen nur dort, nie im Spiegel.
+- **Prüfung:** Ist der Bereich in den ecoreps-Einstellungen angehakt? Steht das Video in `ecoreps/<kürzel>/videos.json` (dann gilt es als geladen, auch wenn die Datei gelöscht wurde)?
+- **Lösung:** Platz schaffen oder Bereiche abwählen; bei 403 StudyHub aktualisieren (neues yt-dlp). Ein Video erneut laden: seinen Eintrag aus `videos.json` entfernen und abgleichen.

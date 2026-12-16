@@ -156,6 +156,23 @@ def test_render_qr_and_custom_link():
     assert "<svg data-url='studyhub://video/1006954759'>" in html
 
 
+def test_render_local_video_keeps_qr_on_ecoreps():
+    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"file:///Bibliothek/{v.vimeo_id}.mp4",
+                     qr=lambda url: f"<svg data-url='{url}'></svg>")
+    assert 'href="file:///Bibliothek/1006954558.mp4"' in html and "Video öffnen" in html
+    assert "<svg data-url='https://ecoreps.de/courses/course/" in html and "data-url='file:" not in html
+
+
+def test_sync_rerenders_when_video_arrives(library):
+    client = FakeClient()
+    pipeline.sync_course("demo", client)  # Videos aus: Karte auf ecoreps
+    assert "file://" not in client.pdf_inputs[0][0]
+    store.save_settings({"videos": True})
+    again = FakeClient()
+    result = pipeline.sync_course("demo", again, downloader=_fake_downloader([]))
+    assert len(result["videos"]) == 2 and again.calls["pdf"] == 1 and "file://" in again.pdf_inputs[0][0]
+
+
 def test_render_solutions_at_end():
     inline = _rendered(EXAM, "c2")
     assert inline.index("t1.png") < inline.index("l1.png") < inline.index("t2.png")
@@ -351,8 +368,8 @@ def test_sync_course_stops_on_login_required():
 
 
 def test_settings_and_slug_input():
-    assert store.load_settings() == {"loesungen": "inline", "abschrift": False}
-    assert store.save_settings({"loesungen": "ende", "fremd": 1}) == {"loesungen": "ende", "abschrift": False}
+    assert store.load_settings() == {**store.SETTINGS, "loesungen": "inline", "abschrift": False}
+    assert store.save_settings({"loesungen": "ende", "fremd": 1}) == {**store.SETTINGS, "loesungen": "ende"}
     assert store.slug_from_input("https://ecoreps.de/courses/course/fima/zusammenfassung-neu/abc") == "fima"
     assert store.slug_from_input(" fima ") == "fima"
     with pytest.raises(store.StoreError):
@@ -434,7 +451,7 @@ def test_api_ecoreps(api_client):
     assert api_client.get("/api/ecoreps").status_code == 403
     status = api_client.get("/api/ecoreps", headers=AUTH).json()
     assert status["kurse"] == [] and status["demo"] is True
-    assert status["einstellungen"] == {"loesungen": "inline", "abschrift": False}
+    assert status["einstellungen"] == {**store.SETTINGS, "loesungen": "inline", "abschrift": False}
 
     added = api_client.post("/api/ecoreps/kurse", headers=AUTH,
                             json={"kurs": "https://ecoreps.de/courses/course/fima", "ordner": "FIMA"})
@@ -444,7 +461,7 @@ def test_api_ecoreps(api_client):
     assert api_client.get("/api/ecoreps", headers=AUTH).json()["kurse"][0]["ordner"] == "FIMA"
 
     settings = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"loesungen": "ende"})
-    assert settings.json() == {"loesungen": "ende", "abschrift": False}
+    assert settings.json() == {**store.SETTINGS, "loesungen": "ende", "abschrift": False}
     assert api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"loesungen": "x"}).status_code == 422
 
     # Demo-Modus (Tests): kein Browser, kein Abruf
@@ -583,4 +600,126 @@ def test_sync_requires_claude_when_enabled(monkeypatch):
 
 def test_api_ecoreps_transcription_setting(api_client):
     answer = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"abschrift": True})
-    assert answer.json() == {"loesungen": "inline", "abschrift": True}
+    assert answer.json() == {**store.SETTINGS, "loesungen": "inline", "abschrift": True}
+
+
+# --- Schritt D: Videos ---------------------------------------------------------------
+
+from ecoreps import videos  # noqa: E402
+
+DUP = {"_id": "c2", "title": "Aufgabe 1", "sections": [  # verweist auf ein Video aus c11 und hat ein eigenes
+    section("t1", "AdminsOnly", image="t1", videos=[("1006954558", 341)]),
+    section("l1", "ExamSolution", image="l1", videos=[("2000000001", 90)]),
+]}
+
+
+def _fake_downloader(calls, fail=()):
+    def download(vimeo_id, referer, stem, stop):
+        calls.append((vimeo_id, referer))
+        if vimeo_id in fail:
+            raise RuntimeError("HTTP Error 403: Forbidden")
+        path = stem.with_suffix(".mp4")
+        path.write_bytes(b"mp4" * 100)
+        return path
+    return download
+
+
+@pytest.fixture
+def library(tmp_path):
+    target = tmp_path / "Bibliothek"
+    core.save_config({**core.load_config(), "target_dir": str(target)})
+    store.set_course_folder("demo", "FIMA")
+    return target / "FIMA" / "ecoreps"
+
+
+def test_videos_plan_numbers_and_deduplicates():
+    course = parse.parse_course(COURSE)
+    entries = {ch.id: (col, ch, parents) for col, ch, parents in course.walk_paths()}
+    for cid, raw in (("c11", CHAPTER), ("c2", DUP)):
+        parse.parse_chapter(raw, entries[cid][1])
+    jobs = videos.plan(course, [entries["c11"], entries["c2"]])
+    assert [j["relative"] for j in jobs] == [
+        "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4",
+        "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 2.mp4",
+        "Videos/02 Altklausuren nach Termin/01.01 Aufgabe 1 · Video 2.mp4",  # Video 1 kam schon in c11 vor
+    ]
+    assert jobs[0]["referer"] == entries["c11"][1].url
+    assert videos.plan(course, [entries["c11"], entries["c2"]], {"Zusammenfassung"})[0]["vimeo_id"] == "1006954558"
+
+
+def test_sync_downloads_videos_into_library_not_mirror(library):
+    store.save_settings({"videos": True})
+    calls = []
+    client = FakeClient(chapters={"c11": CHAPTER, "c111": {"_id": "c111", "sections": []}, "c2": DUP})
+    result = pipeline.sync_course("demo", client, downloader=_fake_downloader(calls))
+    assert len(result["neu"]) == 2 and len(result["videos"]) == 3 and result["fehler"] == []
+    video = library / "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4"
+    assert video.is_file()
+    html = next(h for h, footer in client.pdf_inputs if "Zahlungsströme" in footer)
+    assert f'href="{video.absolute().as_uri()}"' in html and "Video öffnen" in html  # Karte verlinkt lokal
+    assert not list(core.MIRROR_DIR.rglob("*.mp4"))  # nie im Spiegel, also nie an GoodNotes
+    assert not (store.tech_dir() / "demo" / "video-tmp").exists()
+    assert store.load_video_index("demo")["2000000001"]["bytes"] == 300
+    # zweiter Lauf: nichts neu laden, auch nicht, wenn eine Datei gelöscht wurde
+    (library / result["videos"][0]).unlink()
+    calls.clear()
+    again = pipeline.sync_course("demo", FakeClient(chapters=client.chapters), downloader=_fake_downloader(calls))
+    assert calls == [] and again["videos"] == [] and again["videos_vorhanden"] == 3
+
+
+def test_sync_videos_errors_settings_and_guards(library, monkeypatch):
+    client = FakeClient()
+    calls = []
+    assert pipeline.sync_course("demo", client, downloader=_fake_downloader(calls))["videos"] == []
+    assert calls == []  # Standard: Videos aus
+    store.save_settings({"videos": True})
+    store.set_video_column("demo", "Zusammenfassung", False)
+    assert pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader(calls))["videos"] == []
+    assert calls == []  # Bereich abgewählt
+    store.set_video_column("demo", "Zusammenfassung", True)
+    assert store.load_settings()["videos_aus"] == {}
+    result = pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader(calls, fail={"1006954558"}))
+    assert len(result["videos"]) == 1 and "403" in result["fehler"][0]
+    # ein vorhandenes Video gleichen Namens bleibt stehen
+    target = library / "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4"
+    target.write_bytes(b"eigenes")
+    result = pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader(calls))
+    assert result["videos"] == ["Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1 (2).mp4"]
+    assert target.read_bytes() == b"eigenes"
+    # zu wenig Platz: anhalten, PDFs bleiben unberührt
+    store.save_video_index("demo", {})
+    monkeypatch.setattr(videos, "MIN_FREE", 10**18)
+    result = pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader(calls))
+    assert result["videos"] == [] and "5 GB" in result["fehler"][0]
+
+
+def test_sync_videos_need_target_dir():
+    core.save_config({**core.load_config(), "target_dir": ""})
+    store.set_course_folder("demo", "FIMA")
+    store.save_settings({"videos": True})
+    result = pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader([]))
+    assert len(result["neu"]) == 2 and "Zielordner" in result["fehler"][0]
+
+
+def test_place_video_stays_in_folder(library, tmp_path):
+    source = tmp_path / "x.mp4"
+    source.write_bytes(b"1")
+    for bad in ("../x.mp4", "Videos/../../x.mp4", "PDFs/x.mp4", "Videos/.versteckt/x.mp4"):
+        with pytest.raises(store.StoreError):
+            store.place_video("FIMA", bad, source)
+    with pytest.raises(store.StoreError):
+        store.place_video("../FIMA", "Videos/x.mp4", source)
+
+
+def test_api_ecoreps_video_settings(api_client):
+    api_client.post("/api/ecoreps/kurse", headers=AUTH, json={"kurs": "demo", "ordner": "FIMA"})
+    store.save_raw(store.course_file("demo"), parse.course_skeleton(COURSE))
+    assert api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"videos": True}).json()["videos"]
+    answer = api_client.patch("/api/ecoreps/kurse/demo/videos", headers=AUTH,
+                              json={"bereich": "Altklausuren nach Termin", "videos": False})
+    assert answer.json()["videos_aus"] == {"demo": ["Altklausuren nach Termin"]}
+    course = api_client.get("/api/ecoreps", headers=AUTH).json()["kurse"][0]
+    assert course["bereiche"] == [{"titel": "Zusammenfassung", "videos": True},
+                                  {"titel": "Altklausuren nach Termin", "videos": False}]
+    assert course["videos"] == {"anzahl": 0, "bytes": 0}
+    assert api_client.patch("/api/ecoreps/kurse/demo/videos", json={"bereich": "x", "videos": True}).status_code == 403

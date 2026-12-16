@@ -227,6 +227,8 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
   });
 };
 
+const gb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB");
+
 // ecoreps als Quelle: Kapitel als saubere PDFs unter <Kurs>/ecoreps/ (server/ecoreps/)
 function ecorepsKarte() {
   const e = EINSTELLUNGEN.ecoreps;
@@ -242,14 +244,18 @@ function ecorepsKarte() {
     const r = a.ergebnis;
     stand = `Fertig: ${anzahl(r.neu.length, "PDF", "PDFs")} neu oder geändert, ${r.unveraendert} unverändert`
       + (r.abgeschrieben ? `, ${anzahl(r.abgeschrieben, "Bild", "Bilder")} abgeschrieben` : "")
+      + (r.videos?.length ? `, ${anzahl(r.videos.length, "Video", "Videos")} geladen` : "")
       + (r.fehler.length ? `, ${r.fehler.length} mit Fehler (siehe Protokoll)` : "");
   } else if (a.aufgabe === "anmeldung" && a.ergebnis) stand = "Angemeldet";
   const gesperrt = e.demo || laeuft ? "disabled" : "";
   const kurse = e.kurse.map((k) => {
     const letzter = k.letzter ? `zuletzt ${new Date(k.letzter.zeit * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}, ${k.letzter.kapitel} Kapitel` : "noch nicht abgeglichen";
-    return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}`, `
+    const videos = k.videos?.anzahl ? ` · ${anzahl(k.videos.anzahl, "Video", "Videos")} (${gb(k.videos.bytes)})` : "";
+    const bereiche = e.einstellungen.videos ? (k.bereiche || []).map((b) => zeile(`Videos: ${esc(b.titel)}`, "",
+      schalter(`eco-video:${encodeURIComponent(k.slug)}:${encodeURIComponent(b.titel)}`, b.videos, `Videos aus ${esc(b.titel)} laden`))).join("") : "";
+    return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}`, `
       <button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
-      <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`);
+      <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`) + bereiche;
   }).join("");
   const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
   return karte("ecoreps", "dokument", `
@@ -266,6 +272,8 @@ function ecorepsKarte() {
       <button class="segment-knopf" data-aktion="live-e-eco-loesungen" data-wert="${wert}" aria-pressed="${e.einstellungen.loesungen === wert}">${text}</button>`).join("")}</div>`)}
     ${zeile("Abschrift durch Claude", "schreibt jedes Bild einmal ab: Text im PDF durchsuchbar, Kapitel als Markdown für Chat, Suche und Projektpaket. Verbraucht Abo-Kontingent (FIMA: rund 1000 Bilder), Formeln können Abschreibfehler haben",
       schalter("eco-abschrift", e.einstellungen.abschrift, "Abschrift durch Claude"))}
+    ${zeile("Videos herunterladen", "direkt im Zielordner unter Kursordner/ecoreps/Videos, gegliedert wie die PDFs; die Videokarten im PDF öffnen dann das lokale Video. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
+      schalter("eco-videos", e.einstellungen.videos, "Videos herunterladen"))}
     ${stand ? `<p class="klein">${stand}${laeuft && a.aufgabe === "abgleich" ? ` <button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>` : ""}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
 }
@@ -407,7 +415,16 @@ document.addEventListener("change", async (e) => {
   if (!feld) return;
   const name = feld.dataset.einst;
   try {
-    if (name === "eco-abschrift") {
+    if (name === "eco-videos") {
+      EINSTELLUNGEN.ecoreps.einstellungen = await api("/api/ecoreps/einstellungen", { method: "PATCH", body: { videos: feld.checked } });
+      zeigeToast(feld.checked ? "Videos beim nächsten Abgleich" : "Videos aus");
+      neuZeichnen();
+    } else if (name.startsWith("eco-video:")) {
+      const [, kurs, bereich] = name.split(":");
+      EINSTELLUNGEN.ecoreps.einstellungen = await api(`/api/ecoreps/kurse/${kurs}/videos`, { method: "PATCH", body: { bereich: decodeURIComponent(bereich), videos: feld.checked } });
+      EINSTELLUNGEN.ecoreps = await api("/api/ecoreps");
+      neuZeichnen();
+    } else if (name === "eco-abschrift") {
       EINSTELLUNGEN.ecoreps.einstellungen = await api("/api/ecoreps/einstellungen", { method: "PATCH", body: { abschrift: feld.checked } });
       zeigeToast(feld.checked ? "Abschrift beim nächsten Abgleich" : "Abschrift aus");
     } else if (name.startsWith("kurs:")) {
