@@ -1,7 +1,7 @@
 // =====================================================
-// StudyHub – Seite „Bibliotheken“: Auslastung der UB Mannheim
+// Baustein „Bibliotheken“ (Seite #/bibliotheken): Auslastung der UB Mannheim
 //
-// Daten: GET /api/libraries (server/libraries.py). Die App misst selbst die öffentliche Seite
+// Daten: GET /api/libraries (server/features/libraries/). Die App misst selbst die öffentliche Seite
 // „Freie Sitzplätze“ der UB und sammelt daraus einen Verlauf je Wochentag und Stunde
 // (wie die Stoßzeiten bei Google Maps). Der Verlauf beginnt mit der ersten Messung.
 // Jetzt messen: POST /api/libraries/refresh; Hintergrund an/aus: PATCH /api/libraries/background.
@@ -313,4 +313,12 @@ document.addEventListener("change", async (e) => {
     e.target.checked = !e.target.checked;
     zeigeToast(fehler.message);
   }
+});
+
+FEATURES.register({
+  id: "libraries",
+  seiten: [{ id: "bibliotheken", name: "Bibliotheken", icon: "bibliothek", zeichnen: seiteBibliotheken }],
+  aktionen: Object.fromEntries(["bib-tag", "bib-messen", "bib-tg-senden", "bib-tg-bereich"]
+    .map((name) => [name, (ds) => bibliothekenKlick(ds)])),
+  tour: [{ ziel: 'a[href="#/bibliotheken"]', text: "Freie Plätze in der UB und wann es dort meist leer ist." }],
 });

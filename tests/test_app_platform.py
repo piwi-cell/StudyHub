@@ -94,8 +94,8 @@ def test_libraries_plist_bytes_unchanged():
     import plistlib
 
     import core
-    import libraries
     from app_platform import _launchd
+    from features.libraries import logic as libraries
 
     old = {
         "Label": libraries.LABEL,

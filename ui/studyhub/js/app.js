@@ -328,7 +328,6 @@ function renderSidebar(aktivesModulId, seite = "start") {
     ${semesterHtml}
     <div class="sidebar-unten">
       <button class="ilias-knopf" data-aktion="modul-hinzufuegen">${icon("plus", 18)} Modul aus ILIAS hinzufügen</button>
-      ${navLink("bibliotheken", "bibliothek", "Bibliotheken")}
       ${FEATURES.seiten().map((s) => navLink(s.id, s.icon, s.name)).join("")}
       ${navLink("kurse", "glossar", "Kurse")}
       ${navLink("einstellungen", "einstellungen", "Einstellungen")}
@@ -1352,7 +1351,7 @@ const TAB_INHALT = {
 function aktuelleRoute() {
   const teile = (location.hash || "#/").replace(/^#\/?/, "").split("/");
   if (teile[0] === "modul") return { modul: teile[1], tab: teile[2] || "uebersicht" };
-  if (["kurse", "einstellungen", "einrichtung", "bibliotheken"].includes(teile[0]) || FEATURES.seite(teile[0])) {
+  if (["kurse", "einstellungen", "einrichtung"].includes(teile[0]) || FEATURES.seite(teile[0])) {
     return { modul: null, seite: teile[0] };
   }
   return { modul: null, seite: "start" };
@@ -1370,7 +1369,6 @@ function route() {
     : r.seite === "kurse" ? EINSTELLUNGEN.seiteKurse()
       : r.seite === "einstellungen" ? EINSTELLUNGEN.seiteEinstellungen()
         : r.seite === "einrichtung" ? EINSTELLUNGEN.seiteEinrichtung()
-        : r.seite === "bibliotheken" ? seiteBibliotheken()
         : FEATURES.seite(r.seite) ? FEATURES.seite(r.seite).zeichnen()
         : seiteStart();
   $("#inhalt").innerHTML = `<div class="seite ${zustand.animieren ? "einblenden" : ""}">${html}</div>`;
@@ -1557,7 +1555,6 @@ document.addEventListener("click", (event) => {
     // Alles, was mit der echten App spricht, steht in live.js
     default:
       if (ds.aktion.startsWith("live-")) LIVE.klick(ds);
-      else if (ds.aktion.startsWith("bib-")) bibliothekenKlick(ds);
   }
 });
 

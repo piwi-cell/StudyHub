@@ -16,7 +16,7 @@ widgets, seiten, panels, aktionen, tasten, tour })` an; Skript unter `features/<
 `js/features.js` und vor `js/app.js`. `app.js` liest Tabs, Übersichts-Kacheln, Seiten im Register, Panel-Knöpfe,
 Klick-Aktionen und Tastenkürzel aus der Registry. Eingeschaltet ist, was `/api/studyhub` unter `features` meldet;
 ohne Server (Beispieldaten) sind alle registrierten Bausteine sichtbar. Eigener Zustand: `zustand.features.<id>`.
-Bausteine bisher: `features/chat.js` (Panel „Chat mit Claude“).
+Bausteine bisher: `features/chat.js` (Panel „Chat mit Claude“), `features/libraries.js` (Seite „Bibliotheken“).
 
 ## Echte Daten (`js/live.js`)
 
@@ -36,7 +36,7 @@ Mit Sitzungs-Token holt StudyHub alles aus der lokalen API (`server/app.py`, For
 | Skills mit KI über den ganzen Kurs | `POST /api/studyhub/skill-erstellen` |
 | Karteikarten mit Lernstand (SM-2), Anki, Textdateien | `/api/cards/*`, `/api/anki/*` |
 | Klausurtermin im Modulkopf | `PATCH /api/studyhub/klausur` |
-| Seite „Bibliotheken“ (`js/bibliotheken.js`): Auslastung der UB, Verlauf je Wochentag, Telegram-Bot (`/bib`, Meldungen voll/wieder Platz) | `/api/libraries*`, `/api/telegram/connect` |
+| Seite „Bibliotheken“ (Baustein `features/libraries.js`): Auslastung der UB, Verlauf je Wochentag, Telegram-Bot (`/bib`, Meldungen voll/wieder Platz) | `/api/libraries*`, `/api/telegram/connect` |
 | Eigene Zusammenfassungen (schreiben, hochladen) | `POST /api/summaries`, `POST /api/upload` mit `art=zusammenfassung` |
 | Mikrofon aus dem App-Fenster | `POST /api/studyhub/open-browser` öffnet StudyHub an derselben Stelle im Browser |
 | Seiten „Kurse“ und „Einstellungen“ (`js/einstellungen.js`) | `/api/courses`, `/api/settings`, `/api/account`, `/api/ai/providers`, `/api/telegram/*` |

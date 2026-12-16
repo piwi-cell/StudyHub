@@ -5,10 +5,12 @@ import time
 import pytest
 from fastapi.testclient import TestClient
 
-import libraries
+import core
 from app import app
+from features.libraries import logic as libraries
 
 AUTH = {"x-app-token": "test-token"}
+DATA = core.APP_DIR / "libraries"  # Datenordner des Bausteins
 
 
 def _row(percent, seats, ampel, slug, name, info="Öffnungs&shy;zeiten: Mo–Fr 8–18&nbsp;Uhr"):
@@ -42,12 +44,12 @@ def test_parse_real_structure():
 
 
 def test_store_skips_same_stand_and_builds_history():
-    assert libraries.store(libraries.parse(page()), ts("2026-10-26 14:07")) is True
-    assert libraries.store(libraries.parse(page()), ts("2026-10-26 14:08")) is False  # gleicher Stand
-    libraries.store(libraries.parse(page(a5=70, stand="26.10.26, 14:11")), ts("2026-10-26 14:12"))
-    libraries.store(libraries.parse(page(a5=90, stand="26.10.26, 15:01")), ts("2026-10-26 15:02"))
+    assert libraries.store(DATA, libraries.parse(page()), ts("2026-10-26 14:07")) is True
+    assert libraries.store(DATA, libraries.parse(page()), ts("2026-10-26 14:08")) is False  # gleicher Stand
+    libraries.store(DATA, libraries.parse(page(a5=70, stand="26.10.26, 14:11")), ts("2026-10-26 14:12"))
+    libraries.store(DATA, libraries.parse(page(a5=90, stand="26.10.26, 15:01")), ts("2026-10-26 15:02"))
 
-    data = libraries.overview(now=ts("2026-10-26 15:03"))  # ein Montag
+    data = libraries.overview(DATA, now=ts("2026-10-26 15:03"))  # ein Montag
     # Takt: 14:06→14:11 zählt, 14:11→15:01 gilt als Pause
     assert (data["messungen"], data["taktMinuten"], data["alterMinuten"]) == (3, 5, 2)
     assert data["jetzt"] == {"wochentag": 0, "stunde": 15}
@@ -106,22 +108,22 @@ def connect_telegram(monkeypatch):
 
 
 def test_status_text_lists_areas_and_filters():
-    libraries.store(libraries.parse(page(a5=60, stand="26.10.26, 14:06")), ts("2026-10-26 14:07"))
-    text = libraries.status_text(now=ts("2026-10-26 14:08"))
+    libraries.store(DATA, libraries.parse(page(a5=60, stand="26.10.26, 14:06")), ts("2026-10-26 14:07"))
+    text = libraries.status_text(DATA, now=ts("2026-10-26 14:08"))
     assert "Stand 14:06 Uhr" in text and "vor" not in text
     # sortiert nach Belegung, Ampel als Symbol, freie Plätze
     a5 = text.index("🟢 <b>A5</b>: 60 %, ca. 122 von 306 frei")
     assert a5 < text.index("🔴 <b>Ausleihzentrum")
     assert "Am leersten: A5" in text
-    only = libraries.status_text("a 5", now=ts("2026-10-26 14:08"))
+    only = libraries.status_text(DATA, "a 5", now=ts("2026-10-26 14:08"))
     assert "A5" in only and "Ausleihzentrum" not in only and "Am leersten" not in only
-    assert "Keinen Bereich „<x>“" not in libraries.status_text("<x>")  # Eingaben werden maskiert
-    assert "Keinen Bereich „&lt;x&gt;“ gefunden" in libraries.status_text("<x>")
-    assert libraries.status_text("").startswith("📚")
+    assert "Keinen Bereich „<x>“" not in libraries.status_text(DATA, "<x>")  # Eingaben werden maskiert
+    assert "Keinen Bereich „&lt;x&gt;“ gefunden" in libraries.status_text(DATA, "<x>")
+    assert libraries.status_text(DATA, "").startswith("📚")
 
 
 def test_status_text_without_measurement():
-    assert libraries.status_text().startswith("Noch keine Messung")
+    assert libraries.status_text(DATA).startswith("Noch keine Messung")
 
 
 def test_alerts_with_gap_and_reset(monkeypatch):
@@ -129,58 +131,58 @@ def test_alerts_with_gap_and_reset(monkeypatch):
     monkeypatch.setattr(libraries, "fetch", lambda: libraries.parse(page(a5=values.pop(0), stand=stands.pop(0))))
     values = [85, 91, 88, 84, 92]
     stands = [f"26.10.26, 14:{m:02d}" for m in (5, 10, 15, 20, 25)]
-    libraries.save_alert_settings(aktiv=True, schwelle=90, bereiche=["bb-a5"])
+    libraries.save_alert_settings(DATA, aktiv=True, schwelle=90, bereiche=["bb-a5"])
 
-    libraries.sample()  # 85 %: erste Messung erfasst nur den Zustand
-    libraries.sample()  # 91 %: voll
-    libraries.sample()  # 88 %: noch voll (Abstand 5 Punkte)
-    libraries.sample()  # 84 %: wieder Platz
+    libraries.sample(DATA)  # 85 %: erste Messung erfasst nur den Zustand
+    libraries.sample(DATA)  # 91 %: voll
+    libraries.sample(DATA)  # 88 %: noch voll (Abstand 5 Punkte)
+    libraries.sample(DATA)  # 84 %: wieder Platz
     footer = "\n\n/bib für alle Bereiche"
     assert sent == ["🔴 <b>A5</b> ist voll: 91 % belegt" + footer,
                     "🟢 <b>A5</b> hat wieder Platz: 84 % belegt, ca. 49 frei" + footer]
     # Ausleihzentrum (100 %) ist nicht ausgewählt: keine Meldung
-    libraries.save_alert_settings(schwelle=95)  # neue Schwelle: Zustand neu erfassen
-    libraries.sample()  # 92 %: erste Messung nach der Änderung, keine Meldung
+    libraries.save_alert_settings(DATA, schwelle=95)  # neue Schwelle: Zustand neu erfassen
+    libraries.sample(DATA)  # 92 %: erste Messung nach der Änderung, keine Meldung
     assert len(sent) == 2
     assert libraries.alert_settings() == {"aktiv": True, "schwelle": 95, "bereiche": ["bb-a5"]}
 
 
 def test_alerts_off_or_without_telegram(monkeypatch):
     sent = connect_telegram(monkeypatch)
-    libraries.store(libraries.parse(page(a5=10)), ts("2026-10-26 14:07"))
-    assert libraries.alerts(libraries.parse(page(a5=95))["bereiche"]) == []  # Meldungen aus
+    libraries.store(DATA, libraries.parse(page(a5=10)), ts("2026-10-26 14:07"))
+    assert libraries.alerts(DATA, libraries.parse(page(a5=95))["bereiche"]) == []  # Meldungen aus
     import core
     config = core.load_config()
     config["telegram"] = False
     core.save_config(config)
-    libraries.save_alert_settings(aktiv=True)
-    libraries.send_alerts(libraries.parse(page(a5=10))["bereiche"])
-    libraries.send_alerts(libraries.parse(page(a5=95))["bereiche"])
+    libraries.save_alert_settings(DATA, aktiv=True)
+    libraries.send_alerts(DATA, libraries.parse(page(a5=10))["bereiche"])
+    libraries.send_alerts(DATA, libraries.parse(page(a5=95))["bereiche"])
     assert sent == []
 
 
 def test_alert_failure_does_not_break_sampling(monkeypatch):
     import telegram_bot
     connect_telegram(monkeypatch)
-    libraries.save_alert_settings(aktiv=True)
+    libraries.save_alert_settings(DATA, aktiv=True)
 
     def broken(_text):
         raise telegram_bot.TelegramError("HTTP 401 Unauthorized")
 
     monkeypatch.setattr(telegram_bot, "send", broken)
-    monkeypatch.setattr(libraries, "alerts", lambda areas: ["voll"])
+    monkeypatch.setattr(libraries, "alerts", lambda *args: ["voll"])
     monkeypatch.setattr(libraries, "fetch", lambda: libraries.parse(page()))
-    assert libraries.sample()["neu"] is True
+    assert libraries.sample(DATA)["neu"] is True
 
 
 def test_answer_bib_measures_when_stale(monkeypatch):
     calls = []
     monkeypatch.setattr(libraries, "_last_fetch", 0.0)
-    monkeypatch.setattr(libraries, "sample", lambda: calls.append(1) or libraries.store(
+    monkeypatch.setattr(libraries, "sample", lambda data_dir: calls.append(1) or libraries.store(DATA,
         libraries.parse(page()), time.time()))
-    assert "<b>A5</b>" in libraries.answer_bib("a5")
+    assert "<b>A5</b>" in libraries.answer_bib(DATA, "a5")
     assert calls == [1]
-    libraries.answer_bib()  # direkt danach: nicht noch einmal abrufen
+    libraries.answer_bib(DATA)  # direkt danach: nicht noch einmal abrufen
     assert calls == [1]
 
 
@@ -336,24 +338,91 @@ def test_closed_hours_do_not_count_and_bib_says_closed():
     # Montag 22:30 (offen) und 23:30 (zu): nur 22:30 zählt; dienstags 7:30 (zu) gar nicht
     for stand, a5 in (("26.10.26, 22:30", 40), ("26.10.26, 22:35", 50), ("26.10.26, 23:30", 99),
                       ("26.10.26, 23:35", 99), ("27.10.26, 07:30", 99), ("27.10.26, 07:35", 99)):
-        libraries.store(libraries.parse(page(a5=a5, stand=stand)), ts("2026-10-27 08:00"))
-    data = libraries.overview(now=ts("2026-10-27 07:40"))
+        libraries.store(DATA, libraries.parse(page(a5=a5, stand=stand)), ts("2026-10-27 08:00"))
+    data = libraries.overview(DATA, now=ts("2026-10-27 07:40"))
     a5 = next(b for b in data["bereiche"] if b["slug"] == "bb-a5")
     assert a5["woche"][0][22]["mittel"] == 45 and a5["woche"][0][23]["messungen"] == 0
     assert a5["woche"][1][7]["messungen"] == 0
     assert a5["offen"] is False and a5["oeffnet"] == "heute 8 Uhr" and a5["typischJetzt"] is None
-    text = libraries.status_text(now=ts("2026-10-27 07:40"))
+    text = libraries.status_text(DATA, now=ts("2026-10-27 07:40"))
     assert "⚫ <b>A5</b>: geschlossen, öffnet heute 8 Uhr" in text and "Am leersten" not in text
 
 
 def test_no_alerts_while_closed(monkeypatch):
     sent = connect_telegram(monkeypatch)
-    libraries.save_alert_settings(aktiv=True, schwelle=90, bereiche=["bb-a5"])
+    libraries.save_alert_settings(DATA, aktiv=True, schwelle=90, bereiche=["bb-a5"])
     full = libraries.parse(page(a5=95))["bereiche"]
     low = libraries.parse(page(a5=40))["bereiche"]
-    libraries.send_alerts(full, ts("2026-10-27 22:50"))  # erfasst: voll
-    libraries.send_alerts(low, ts("2026-10-27 23:10"))  # zu: keine Meldung, Zustand vergessen
-    libraries.send_alerts(low, ts("2026-10-28 08:05"))  # offen: neu erfasst, keine Meldung
+    libraries.send_alerts(DATA, full, ts("2026-10-27 22:50"))  # erfasst: voll
+    libraries.send_alerts(DATA, low, ts("2026-10-27 23:10"))  # zu: keine Meldung, Zustand vergessen
+    libraries.send_alerts(DATA, low, ts("2026-10-28 08:05"))  # offen: neu erfasst, keine Meldung
     assert sent == []
-    libraries.send_alerts(full, ts("2026-10-28 09:00"))
+    libraries.send_alerts(DATA, full, ts("2026-10-28 09:00"))
     assert sent and "ist voll" in sent[0]
+
+
+# --- Baustein: Migration, Ausschalten -------------------------------------------------
+
+
+def test_migration_moves_database_and_alarm_settings():
+    import features
+
+    legacy = core.APP_DIR / "bibliothek.sqlite3"
+    libraries.store(core.APP_DIR, libraries.parse(page()), ts("2026-10-26 14:07"))  # alter Ort = APP_DIR
+    (core.APP_DIR / "bibliothek.sqlite3-wal").write_bytes(b"")
+    core.update_config(lambda c: c.update(bib_alarm={"aktiv": True, "schwelle": 85, "bereiche": []}))
+    features.migrate(features.get("libraries"))
+    assert not legacy.exists() and (DATA / "bibliothek.sqlite3").exists() and (DATA / "bibliothek.sqlite3-wal").exists()
+    assert libraries.overview(DATA)["messungen"] == 1
+    config = core.load_config()
+    assert "bib_alarm" not in config and config["features"]["libraries"]["alarm"]["schwelle"] == 85
+    assert libraries.alert_settings()["schwelle"] == 85
+
+
+def test_migration_reinstalls_running_job_with_new_script_path(monkeypatch, platform_calls):
+    import dataclasses
+
+    import app_platform
+    import deps
+    import features
+
+    monkeypatch.setattr(deps, "DEMO", False)
+    old = dataclasses.replace(libraries._job(), program=("/py", "/alt/server/libraries.py", "--sample"))
+    app_platform.install_job(old)
+    platform_calls.clear()
+    features.migrate(features.get("libraries"))
+    assert platform_calls[0] == ("remove_job", libraries.LABEL)  # erst anhalten, dann Datei verschieben
+    assert app_platform.job_current(libraries._job()) and libraries.background_active()
+    assert app_platform.job_definition(libraries.LABEL)["ProgramArguments"][1].endswith(
+        "server/features/libraries/logic.py")
+
+
+def test_demo_migration_leaves_the_real_job_alone(platform_calls):
+    import app_platform
+    import features
+
+    app_platform.install_job(libraries._job())
+    platform_calls.clear()
+    features.migrate(features.get("libraries"))
+    assert platform_calls == []
+
+
+def test_switching_off_pauses_job_and_bib_command(monkeypatch, platform_calls):
+    import app_platform
+    import deps
+    import features
+
+    feature = features.get("libraries")
+    monkeypatch.setattr(deps, "DEMO", False)
+    app_platform.install_job(libraries._job())
+    answer = features.telegram_commands(demo=False)["bib"]
+    try:
+        features.set_enabled(feature, False)
+        assert ("pause_job", libraries.LABEL) in platform_calls
+        assert app_platform.job_installed(libraries.LABEL) and not libraries.background_active()
+        assert answer("") == "Bibliotheken ist in StudyHub ausgeschaltet."
+        assert TestClient(app).get("/api/libraries", headers=AUTH).status_code == 404
+    finally:
+        monkeypatch.setattr(deps, "DEMO", True)  # sonst startet beim Einschalten die echte Messschleife
+        features.set_enabled(feature, True)
+    assert features.running() == []

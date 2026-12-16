@@ -31,7 +31,8 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Kurs-Skills `KI/kurs-skills.json` |
 | Chat (Baustein `chat`) | `chat/chat.json` im Datenordner (bis Phase 1 `KI/chat.json`, beim ersten Start verschoben); `chat/feature.json` = Datenstand |
 | Lernstand | `studyhub.json` (Status je Datei), `karten.json` (Lernkarten-Wiederholung), `klausuren.json` |
-| Suche, Bibliotheken | `suchindex.sqlite3`, `bibliothek.sqlite3` |
+| Suche | `suchindex.sqlite3` |
+| Bibliotheken (Baustein `libraries`) | `libraries/bibliothek.sqlite3` im Datenordner (bis Phase 1 `bibliothek.sqlite3`); Meldungen in `config.json` → `features.libraries.alarm` (früher `bib_alarm`); Hintergrund-Job `~/Library/LaunchAgents/local.ilias-lerner.bibliothek.plist` ruft `server/features/libraries/logic.py --sample` |
 | Lernprofil, Änderungsprotokoll, Patches, Anker | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/`, `projektpaket/anker.json` im Datenordner |
 | ecoreps (Quelle, `server/ecoreps/`) | Technik in `ecoreps/` im Datenordner: `kurse.json` (ecoreps-Kurs → Kursordner), `einstellungen.json`, `profile/` (Browserprofil mit der ecoreps-Sitzung, nie anfassen), `<kürzel>/course.json`, `chapters/<id>.json` (Rohantworten), `images/` (Abschnittsbilder), `text/<Bild>.md` (Claude-Abschrift je Bild, Cache), `index.json` (Abrufstand). Mit „Abschrift durch Claude“ zusätzlich Markdown je Kapitel unter `Markdown/<Kurs>/ecoreps/…` und eine unsichtbare, durchsuchbare Textebene im PDF. PDFs im Spiegel unter `<Kurs>/ecoreps/<NN Bereich>/…/<Nr Titel>.pdf`, der Abgleich kopiert sie in den Zielordner. Videos (Schalter „Videos herunterladen“) liegen NICHT im Spiegel, sondern direkt im Zielordner unter `<Kurs>/ecoreps/Videos/<NN Bereich>/…/<Nr Titel>[ · Video n].mp4` (n = Nummer der Videokarte im PDF). Sie werden je Kapitel vor dem PDF geladen; die Videokarte verlinkt dann das lokale Video (`file:`-Link), der QR-Code bleibt auf der ecoreps-Seite; `<kürzel>/videos.json` merkt sich geladene Videos, gelöschte werden nicht neu geladen |
 | Projektpaket je Kurs | `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/, Originale/) |
@@ -52,7 +53,7 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 - `core/`: Abgleich (`sync.py`, `pferd_runner.py`), Kurse, Telegram, GoodNotes, Notion, launchd (`schedule.py`).
   `core/app_platform/`: alles Betriebssystem-Abhängige (Sperren wie „Ein Abgleich läuft bereits“, Finder öffnen,
   Mitteilungen, Dialoge, Hintergrund-Jobs über launchd); auf dem Mac Backend `macos`. Jobs werden dort geschrieben,
-  geladen und angehalten (`install_job`, `pause_job`, `remove_job`), nicht in `schedule.py` oder `libraries.py`.
+  geladen und angehalten (`install_job`, `pause_job`, `remove_job`), nicht in `schedule.py` oder im Baustein Bibliotheken.
 - `server/app.py`: lokale API (FastAPI, nur `127.0.0.1`, Sitzungs-Token). `server/ai.py`: KI-Anbieter und Cache.
   `server/mcp_server.py`: MCP-Server (stdio) für Claude Desktop. `server/ki_kontext.py`: Einweisung, Status,
   Diagnose, Lernprofil, Änderungsprotokoll. `server/projektpaket.py`: Anker und Projektpaket je Kurs.
