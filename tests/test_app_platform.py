@@ -1,8 +1,12 @@
 """Plattformschicht (core/app_platform): Auswahl des Backends, Sperren, Null-Backend, macOS-Befehle."""
 
 import importlib
+import os
 import subprocess
 import sys
+from pathlib import Path
+
+import pytest
 
 import app_platform
 from app_platform import macos
@@ -60,4 +64,81 @@ def test_windows_backend_imports_without_fcntl(monkeypatch):
     """Importblocker für Windows: das Backend lädt ohne fcntl und getuid."""
     monkeypatch.setitem(sys.modules, "fcntl", None)
     windows = importlib.import_module("app_platform.windows")
-    assert windows.launchd_domain() == ""
+    assert windows.job_active("x") is False and not any(windows.capabilities().as_dict().values())
+
+
+@pytest.mark.parametrize("interval", [30, 60])
+def test_schedule_plist_bytes_unchanged(interval):
+    """Der Planer schreibt dieselbe Plist wie vor der Plattformschicht (sonst lädt launchd bei jedem Update neu)."""
+    import plistlib
+
+    import core
+    import schedule
+    from app_platform import _launchd
+
+    minutes = [0, 30] if interval == 30 else [0]
+    old = {
+        "Label": schedule.LABEL,
+        "ProgramArguments": [str(core.PYTHON), str(core.CODE_DIR / "sync.py"), "--scheduled"],
+        "StartCalendarInterval": [{"Hour": hour, "Minute": minute}
+                                  for hour in range(schedule.FIRST_HOUR, schedule.LAST_HOUR + 1) for minute in minutes],
+        "RunAtLoad": True,
+        "ProcessType": "Background",
+        "StandardOutPath": str(core.LOG_FILE),
+        "StandardErrorPath": str(core.LOG_FILE),
+    }
+    assert plistlib.dumps(_launchd.to_plist(schedule._job(interval))) == plistlib.dumps(old)
+
+
+def test_libraries_plist_bytes_unchanged():
+    import plistlib
+
+    import core
+    import libraries
+    from app_platform import _launchd
+
+    old = {
+        "Label": libraries.LABEL,
+        "ProgramArguments": [str(core.PYTHON), str(Path(libraries.__file__).resolve()), "--sample"],
+        "StartInterval": libraries.INTERVAL,
+        "RunAtLoad": True,
+        "ProcessType": "Background",
+        "StandardOutPath": str(core.LOG_FILE),
+        "StandardErrorPath": str(core.LOG_FILE),
+    }
+    assert plistlib.dumps(_launchd.to_plist(libraries._job())) == plistlib.dumps(old)
+
+
+def test_null_scheduler_installs_pauses_and_removes(platform_calls):
+    import app_platform
+
+    job = app_platform.Job("de.test.job", ("/bin/true",), Path(os.environ["STUDYHUB_JOBS_DIR"]) / "log.txt",
+                           every_seconds=60)
+    app_platform.install_job(job)
+    assert app_platform.job_installed(job.label) and app_platform.job_active(job.label)
+    assert app_platform.job_current(job)
+    app_platform.pause_job(job.label)
+    assert app_platform.job_installed(job.label) and not app_platform.job_active(job.label)
+    app_platform.remove_job(job.label)
+    assert not app_platform.job_installed(job.label) and app_platform.job_definition(job.label) is None
+
+
+def test_macos_job_commands_match_previous_launchctl_calls(monkeypatch, tmp_path):
+    """Gleiche launchctl-Reihenfolge wie vorher in schedule.py (Start, Anhalten, Entfernen)."""
+    calls = []
+    monkeypatch.setattr(macos, "AGENTS_DIR", tmp_path)
+    monkeypatch.setattr(macos, "_domain", lambda: "gui/501")
+    monkeypatch.setattr(macos.subprocess, "run",
+                        lambda args, **_: calls.append(args[1:]) or subprocess.CompletedProcess(args, 0))
+    job = app_platform.Job("de.test.job", ("/bin/true",), tmp_path / "log.txt", every_seconds=60)
+    macos.install_job(job)
+    assert (tmp_path / "de.test.job.plist").exists()
+    macos.pause_job(job.label)
+    macos.remove_job(job.label)
+    assert not (tmp_path / "de.test.job.plist").exists()
+    plist = str(tmp_path / "de.test.job.plist")
+    assert calls == [
+        ["enable", "gui/501/de.test.job"], ["bootout", "gui/501/de.test.job"], ["bootstrap", "gui/501", plist],
+        ["bootout", "gui/501/de.test.job"], ["disable", "gui/501/de.test.job"],
+        ["bootout", "gui/501/de.test.job"], ["enable", "gui/501/de.test.job"],
+    ]

@@ -4,10 +4,9 @@ import os
 import subprocess
 from pathlib import Path
 
-from ._posix import is_locked, try_lock
-
-__all__ = ["alert", "choose_folder", "is_locked", "launchd_domain", "notify", "open_path", "open_url", "reveal",
-           "run_in_terminal", "try_lock"]
+from . import _launchd
+from ._posix import is_locked, try_lock  # noqa: F401 (Teil der Backend-Schnittstelle)
+from .base import Capabilities, Job
 
 
 def _osascript(lines: list[str], *argv: str, capture: bool = False) -> subprocess.CompletedProcess:
@@ -49,5 +48,60 @@ def run_in_terminal(command: str) -> None:
                 'tell application "Terminal" to activate', "end run"], command)
 
 
-def launchd_domain() -> str:
+def downloads_dir() -> Path:
+    return Path.home() / "Downloads"
+
+
+def capabilities() -> Capabilities:
+    return Capabilities(background_jobs=True, goodnotes=True, page_images=True)
+
+
+# --- Hintergrund-Jobs (launchd) -----------------------------------------------
+
+AGENTS_DIR = Path.home() / "Library/LaunchAgents"
+
+
+def _domain() -> str:
     return f"gui/{os.getuid()}"
+
+
+def _launchctl(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["launchctl", *args], capture_output=True, text=True, check=False)
+
+
+def job_file(label: str) -> Path:
+    return AGENTS_DIR / f"{label}.plist"
+
+
+def job_definition(label: str) -> dict | None:
+    return _launchd.read(job_file(label))
+
+
+def write_job(job: Job) -> None:
+    _launchd.write(job_file(job.label), job)
+
+
+def job_active(label: str) -> bool:
+    return _launchctl("print", f"{_domain()}/{label}").returncode == 0
+
+
+def install_job(job: Job) -> None:
+    write_job(job)
+    _launchctl("enable", f"{_domain()}/{job.label}")  # ein früheres pause_job vergessen
+    reload_job(job.label)
+
+
+def reload_job(label: str) -> None:
+    _launchctl("bootout", f"{_domain()}/{label}")
+    _launchctl("bootstrap", _domain(), str(job_file(label)))
+
+
+def pause_job(label: str) -> None:
+    _launchctl("bootout", f"{_domain()}/{label}")
+    _launchctl("disable", f"{_domain()}/{label}")
+
+
+def remove_job(label: str) -> None:
+    _launchctl("bootout", f"{_domain()}/{label}")
+    _launchctl("enable", f"{_domain()}/{label}")
+    job_file(label).unlink(missing_ok=True)

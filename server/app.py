@@ -263,6 +263,7 @@ def status() -> dict:
         "target_dir": config["target_dir"],
         "interval": config["interval_minutes"],
         "schedule_active": schedule.is_active() if not DEMO else False,
+        "platform": {"name": app_platform.NAME, **app_platform.capabilities().as_dict()},
         "last_sync": cli.last_sync_line(),
         "running": running,
         "progress": sync.read_progress() if running else None,  # {"text": "3 von 8 Kursen fertig · 1:20", …}
@@ -768,7 +769,7 @@ def project_package_reveal(body: PackageRequest) -> dict:
         raise HTTPException(400, str(error)) from None
     if not folder.is_dir():
         raise HTTPException(404, "Noch kein Projektpaket: erst erstellen")
-    subprocess.run(["open", str(folder)], check=False)
+    app_platform.open_path(folder)
     return {"ok": True, "pfad": str(folder)}
 
 
@@ -950,7 +951,7 @@ def cards_export(kurs: str) -> Response:
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
 
 
-DOWNLOADS = Path.home() / "Downloads"
+DOWNLOADS = app_platform.downloads_dir()
 
 
 class CardsExport(BaseModel):

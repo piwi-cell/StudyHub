@@ -78,43 +78,37 @@ def test_last_sync_line_shows_message():
     assert cli.last_sync_line() == "2026-10-24 09:55 · abgeglichen, 2 neu, 0 geändert"
 
 
-def _schedule_env(monkeypatch, tmp_path, active=True):
+def _old_job(schedule, interval, program):
+    import dataclasses
+
+    return dataclasses.replace(schedule._job(interval), program=program)
+
+
+def test_schedule_refresh_moves_app_job_to_this_installation(platform_calls):
+    import app_platform
     import schedule
 
-    calls = []
-    monkeypatch.setattr(schedule, "PLIST", tmp_path / f"{schedule.LABEL}.plist")
-    monkeypatch.setattr(schedule, "_launchctl", lambda *args: calls.append(args) or
-                        type("R", (), {"returncode": 0 if active else 113})())
-    return schedule, calls
-
-
-def test_schedule_refresh_moves_app_job_to_this_installation(monkeypatch, tmp_path):
-    import plistlib
-
-    schedule, calls = _schedule_env(monkeypatch, tmp_path)
     assert schedule.refresh(30) is False  # kein Job: nichts tun
-    old = {**schedule._job(30), "ProgramArguments": ["/alt/.venv/bin/python", "/alt/core/sync.py", "--scheduled"]}
-    schedule.PLIST.write_bytes(plistlib.dumps(old))
+    app_platform.install_job(_old_job(schedule, 30, ("/alt/.venv/bin/python", "/alt/core/sync.py", "--scheduled")))
+    platform_calls.clear()
     assert schedule.refresh(30) is True
-    assert plistlib.loads(schedule.PLIST.read_bytes()) == schedule._job(30)
-    assert ("bootstrap", schedule.DOMAIN, str(schedule.PLIST)) in calls
-    assert not any(call[0] == "enable" for call in calls)
+    assert app_platform.job_current(schedule._job(30))
+    assert platform_calls == [("write_job", schedule.LABEL), ("reload_job", schedule.LABEL)]  # nicht neu einschalten
     assert schedule.refresh(30) is False  # schon aktuell
 
 
-def test_schedule_refresh_keeps_paused_and_terminal_jobs(monkeypatch, tmp_path):
-    import plistlib
+def test_schedule_refresh_keeps_paused_and_terminal_jobs(platform_calls):
+    import app_platform
+    import schedule
 
-    schedule, calls = _schedule_env(monkeypatch, tmp_path, active=False)
-    old = {**schedule._job(60), "ProgramArguments": ["/alt/.venv/bin/python", "/alt/core/sync.py", "--scheduled"]}
-    schedule.PLIST.write_bytes(plistlib.dumps(old))
+    app_platform.write_job(_old_job(schedule, 60, ("/alt/.venv/bin/python", "/alt/core/sync.py", "--scheduled")))
     assert schedule.refresh(60) is True
-    assert not any(call[0] == "bootstrap" for call in calls)  # angehalten bleibt angehalten
+    assert ("reload_job", schedule.LABEL) not in platform_calls  # angehalten bleibt angehalten
 
-    terminal = {**schedule._job(30), "ProgramArguments": ["/x/venv/bin/python", "/x/ILIAS-Sync/app/sync.py"]}
-    schedule.PLIST.write_bytes(plistlib.dumps(terminal))
+    terminal = _old_job(schedule, 30, ("/x/venv/bin/python", "/x/ILIAS-Sync/app/sync.py"))
+    app_platform.write_job(terminal)
     assert schedule.refresh(30) is False
-    assert plistlib.loads(schedule.PLIST.read_bytes()) == terminal
+    assert app_platform.job_current(terminal)
 
 
 def test_sync_messages_point_to_the_app_not_the_terminal(monkeypatch, capsys):
@@ -256,3 +250,28 @@ def test_sync_keeps_settings_changed_while_it_runs(monkeypatch):
     assert config["target_dir"] == "/tmp/neu" and config["courses"]["A"]["sync"] is False
     assert config["courses"]["X"] == {"name": "Statistik", "sync": True}  # neuer Kurs trotzdem gespeichert
     assert published["target"] == "/tmp/neu"  # Dateien gehen in den neuen Zielordner
+
+
+def _python_in_fresh_process(home):
+    """core.PYTHON wie im launchd-Job: frischer Prozess ohne ILIAS_SYNC_PYTHON."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    env = {k: v for k, v in os.environ.items() if k != "ILIAS_SYNC_PYTHON"} | {"ILIAS_SYNC_HOME": str(home)}
+    core_dir = Path(core.__file__).resolve().parent
+    result = subprocess.run([sys.executable, "-c", "import core; print(core.PYTHON)"], cwd=core_dir, env=env,
+                            capture_output=True, text=True, timeout=60, check=True)
+    return result.stdout.strip()
+
+
+def test_scheduled_job_falls_back_to_own_python_without_legacy_venv(tmp_path):
+    """Regression: launchd startet sync.py mit dem .venv der App; ohne altes venv zeigte PYTHON ins Leere."""
+    import sys
+    assert _python_in_fresh_process(tmp_path) == sys.executable
+
+
+def test_legacy_venv_still_used_when_present(tmp_path):
+    legacy = tmp_path / "venv/bin/python"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("", encoding="utf-8")
+    assert _python_in_fresh_process(tmp_path) == str(legacy)
