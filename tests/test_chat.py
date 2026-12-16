@@ -14,6 +14,12 @@ DOC = "Statistik/Vorlesung/07 Tests.txt"
 DATA = core.APP_DIR / "chat"  # Datenordner des Bausteins
 
 
+@pytest.fixture(autouse=True)
+def switched_on():
+    """Bausteine sind ab Werk aus; diese Tests prüfen den eingeschalteten chat."""
+    core.save_config({**core.load_config(), "features": {"chat": {"enabled": True}}})
+
+
 def _doc(relative: str = DOC, text: str = "Die Nullhypothese H0 wird getestet. " * 20):
     path = core.MIRROR_DIR / relative
     path.parent.mkdir(parents=True, exist_ok=True)

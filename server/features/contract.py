@@ -39,6 +39,7 @@ class Feature:
     router: APIRouter | None = None  # Pflicht: APIRouter(dependencies=[deps.api])
     ui: tuple[str, ...] = ()  # Skripte unter ui/studyhub/features/, z. B. ("cards.js",)
     default_enabled: bool = False  # Lean-Grundversion: Bausteine sind ab Werk aus
+    existed_before: bool = False  # war vor dem Bausteinvertrag fester Teil von StudyHub: Bestand behält ihn an
     migrate: Callable[[Context, int], None] | None = None  # (ctx, alte Version) -> Daten auf data_version
     start: Callable[[Context], None] | None = None  # Hintergrundarbeit im eigenen Thread, endet bei ctx.stopping
     on_disable: Callable[[Context], None] | None = None  # beim Ausschalten, z. B. Hintergrund-Job anhalten

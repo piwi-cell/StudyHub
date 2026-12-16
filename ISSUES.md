@@ -226,6 +226,15 @@ Schritt 3 · Oberfläche
 - [x] Bis zum Katalog (PR 8) ab Werk an
 - [ ] Am Mac: Verlauf nach dem Update vollständig, Hintergrund-Messung läuft weiter (`launchctl print gui/$UID/local.ilias-lerner.bibliothek` zeigt `logic.py`), `/bib` antwortet
 
+### H23 · Phase 1, PR 7: Katalog (Bausteine ein- und ausschalten)
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `GET /api/features`, `PATCH /api/features/<id>`, `POST /api/features/pack` (Startpakete „Nur Dateien“, „Lernen“ = alle Werkzeuge, „Alles“)
+- [x] Einstellungen: Karte „Bausteine“ mit Schalter je Baustein (Art, Beschreibung, fehlende Fähigkeit); Wirkung ohne Neustart
+- [x] Einrichtungsassistent: neuer Schritt „Umfang“ mit Startpaket
+- [x] Chat und Bibliotheken ab Werk aus; Bestandsübernahme beim ersten Start: eingerichtete Installationen (Uni-ID) behalten, was vorher fester Teil war (`existed_before`), danach entscheidet nur der Schalter
+- [ ] Am Mac: nach dem Update sind Chat und Bibliotheken weiter da; Ausschalten in den Einstellungen blendet Knopf bzw. Seite sofort aus, Einschalten holt sie zurück
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
