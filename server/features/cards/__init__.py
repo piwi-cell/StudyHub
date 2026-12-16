@@ -125,8 +125,14 @@ def migrate(ctx: Context, old: int) -> None:
 
 
 def overview(ctx: Context, course: CourseView) -> dict:
-    """Stapel des Kurses für /api/studyhub (Karten der sichtbaren Dateien und eigene Karten)."""
-    return logic.stack(ctx.data_dir, course.name, course.files, course.ai_entries)
+    """Stapel des Kurses für /api/studyhub (Karten der sichtbaren Dateien und eigene Karten), dazu Zeile der
+    Kurskachel und Chip für „Heute dran“, wenn Karten fällig sind."""
+    stack = logic.stack(ctx.data_dir, course.name, course.files, course.ai_entries)
+    if due := stack["faellig"]:
+        stack["info"] = f"{due} Karten fällig"
+        stack["heute"] = [{"text": f"{due} Karteikarten fällig", "tab": "karteikarten", "icon": "karten",
+                           "gewicht": due}]
+    return stack
 
 
 FEATURE = Feature(

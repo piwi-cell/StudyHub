@@ -352,21 +352,9 @@ def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state
         "heuteDran": _today(module_rows, ids),
         "semester": semester,
     }
+    for row in module_rows.values():
+        del row["heute"]  # nur für _today
     return {"daten": daten, "details": details}
-
-
-def _cards_view(stack: dict | None, themen: list[dict]) -> dict:
-    """Übergang bis die Oberfläche den Baustein „Karteikarten“ selbst liest (Phase 1, PR 9): Stapel aus
-    detail["features"]["cards"] im bisherigen Format von detail["karten"], mit Themennummer je Karte."""
-    stack = stack or {"liste": [], "faellig": 0, "gesamt": 0, "naechste": None}
-    nr = {t["pfad"]: t["nr"] for t in themen}
-    liste = [{**k, "thema": nr.get(k["pfad"], 0)} for k in stack["liste"]]
-    first = liste[0] if liste else None
-    return {"faellig": stack["faellig"], "gesamt": stack["gesamt"],
-            "beispielFrage": first["frage"] if first else "Noch keine Karten",
-            "beispielThema": (f"Thema {first['thema']} · {themen[first['thema'] - 1]['titel']}"
-                              if first and first["thema"] else first["quelle"] if first else ""),
-            "runde": {"gewusst": 0, "nochmal": 0}, "liste": liste, "naechste": stack["naechste"]}
 
 
 def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, state: dict,
@@ -453,22 +441,24 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
         })
         glossar += [{"begriff": esc(t["name"]), "text": esc(t["text"])} for t in fallback["terms"]]
 
-    beitraege = contribute(name, files, ai_entries) if contribute else {}  # Bausteine, z. B. Karteikarten
-    karten = _cards_view(beitraege.get("cards"), themen)
-    faellig = karten["faellig"]
+    # Bausteine, z. B. Karteikarten: Daten für ihre Tabs, dazu optional "info" (Zeile der Kurskachel)
+    # und "heute" (Chips für „Heute dran“: [{text, tab, icon, gewicht}])
+    beitraege = contribute(name, files, ai_entries) if contribute else {}
+    hinweise = [b["info"] for b in beitraege.values() if b.get("info")]
     fortschritt = round(100 * basis["erledigt"] / gesamt) if gesamt else None
     neu = sum(1 for g in dokumente for d in g["dateien"] if d["neu"])
-    info = (f"{faellig} Karten fällig" if faellig else "Zusammenfassung bereit" if themen
+    info = (hinweise[0] if hinweise else "Zusammenfassung bereit" if themen
             else "Noch nicht gestartet" if gesamt else "Noch keine Dateien")
     row = {"id": module_id, "name": esc(name), "fortschritt": fortschritt, "info": info,
            "zeile": f"{basis['erledigt']} von {gesamt} Einträgen", "neu": neu, "kurs": name,
-           "karten": faellig, "nochmal": basis["nochmal"], "klausur": klausur}
+           "nochmal": basis["nochmal"], "klausur": klausur,
+           "heute": [{**c, "text": f"{c['text']} in {esc(name)}"}
+                     for b in beitraege.values() for c in b.get("heute", [])]}
     detail = {
         "zusammenfassungFertig": bool(themen),
         "lernplan": {"basis": basis, "kapitel": kapitel, "bereiche": bereiche},
         "dokumente": dokumente,
         "themen": themen,
-        "karten": karten,
         "features": beitraege,
         "kurs": name,
         "glossar": sorted({g["begriff"]: g for g in glossar}.values(), key=lambda g: g["begriff"].casefold()),
@@ -478,25 +468,26 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
 
 
 def _today(rows: dict[str, dict], ids: dict[str, str]) -> list[dict]:
-    """Chips für „Heute dran“: neue Dateien, fällige Karten, Wiederholen; höchstens drei."""
+    """Chips für „Heute dran“: neue Dateien, Beiträge der Bausteine (z. B. fällige Karten), Wiederholen;
+    höchstens drei, aus jeder Art zuerst einer."""
     chips = []
     for name, row in rows.items():
         if row["neu"]:
             dateien = "neue Datei" if row["neu"] == 1 else "neue Dateien"
             chips.append({"text": f"{row['neu']} {dateien} in {row['name']}", "modulId": ids[name],
-                          "tab": "dokumente", "icon": "dokument"})
-    for name, row in sorted(rows.items(), key=lambda kv: -kv[1]["karten"]):
-        if row["karten"]:
-            chips.append({"text": f"{row['karten']} Karteikarten fällig in {row['name']}", "modulId": ids[name],
-                          "tab": "karteikarten", "icon": "karten"})
+                          "tab": "dokumente", "icon": "dokument", "art": "dokument"})
+    beitraege = [(name, c) for name, row in rows.items() for c in row["heute"]]  # von Bausteinen, z. B. Karten
+    for name, chip in sorted(beitraege, key=lambda nc: -nc[1].get("gewicht", 0)):
+        chips.append({"text": chip["text"], "modulId": ids[name], "tab": chip["tab"], "icon": chip["icon"],
+                      "art": "baustein"})
     for name, row in rows.items():
         if row["nochmal"]:
             chips.append({"text": f"{row['nochmal']}× nochmal üben in {row['name']}", "modulId": ids[name],
-                          "tab": "lernplan", "icon": "wiederholen"})
+                          "tab": "lernplan", "icon": "wiederholen", "art": "wiederholen"})
     # Abwechslung: aus jeder Art zuerst eine
-    ordered = sorted(chips, key=lambda c: ["dokument", "karten", "wiederholen"].index(c["icon"]))
+    ordered = sorted(chips, key=lambda c: ["dokument", "baustein", "wiederholen"].index(c["art"]))
     picked = []
-    for icon in ("karten", "wiederholen", "dokument"):
-        picked += [c for c in ordered if c["icon"] == icon][:1]
+    for art in ("baustein", "wiederholen", "dokument"):
+        picked += [c for c in ordered if c["art"] == art][:1]
     picked += [c for c in ordered if c not in picked]
-    return picked[:3]
+    return [{k: v for k, v in c.items() if k != "art"} for c in picked[:3]]

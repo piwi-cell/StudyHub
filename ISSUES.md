@@ -245,6 +245,15 @@ Schritt 3 · Oberfläche
 - [x] Bestandsinstallationen behalten Karteikarten eingeschaltet (`existed_before`)
 - [ ] Am Mac: nach dem Update Lernstand vollständig (fällige Karten wie vorher), Anki-Import/-Export geht
 
+### H25 · Phase 1, PR 9: Karteikarten als Baustein (Oberfläche)
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `ui/studyhub/features/cards.js`: Tab und Kachel „Karteikarten“, Lernrunde mit Tasten, Anki und Textdateien; aus `app.js` und `live.js` entfernt
+- [x] Neue Andockstelle `themaKnoepfe` (Tab „Zusammenfassung“: „Karten lernen/erstellen“, „Karten an Telegram“)
+- [x] Server: Übergangsformat `detail["karten"]` entfällt; Bausteine liefern optional `info` (Kurskachel) und `heute` (Chips „Heute dran“), `studyhub.py` kennt keine Karten mehr
+- [x] Ausgeschaltet: kein Tab, keine Kachel, keine Knöpfe, keine Chips; `#/modul/<id>/karteikarten` fällt auf „Übersicht“ zurück
+- [ ] Am Mac: Lernrunde mit Tasten, Anki-Austausch, Aus- und Einschalten unter Einstellungen › Bausteine
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

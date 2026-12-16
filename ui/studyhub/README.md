@@ -12,11 +12,12 @@ mit Beispieldaten, ohne Build-Schritt.
 ## Bausteine (`js/features.js`)
 
 Abschaltbare Funktionen (Gegenstück zu `server/features/`) melden sich mit `FEATURES.register({ id, kursTabs,
-widgets, seiten, panels, aktionen, tasten, tour })` an; Skript unter `features/<id>.js`, in `index.html` nach
+widgets, seiten, panels, themaKnoepfe, aktionen, tasten, tour })` an; Skript unter `features/<id>.js`, in `index.html` nach
 `js/features.js` und vor `js/app.js`. `app.js` liest Tabs, Übersichts-Kacheln, Seiten im Register, Panel-Knöpfe,
 Klick-Aktionen und Tastenkürzel aus der Registry. Eingeschaltet ist, was `/api/studyhub` unter `features` meldet;
 ohne Server (Beispieldaten) sind alle registrierten Bausteine sichtbar. Eigener Zustand: `zustand.features.<id>`.
-Bausteine bisher: `features/chat.js` (Panel „Chat mit Claude“), `features/libraries.js` (Seite „Bibliotheken“).
+Bausteine bisher: `features/cards.js` (Tab und Kachel „Karteikarten“, Knöpfe im Tab „Zusammenfassung“, Anki),
+`features/chat.js` (Panel „Chat mit Claude“), `features/libraries.js` (Seite „Bibliotheken“).
 
 ## Echte Daten (`js/live.js`)
 

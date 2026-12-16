@@ -19,8 +19,6 @@ const LIVE = {
   abgleich: false, // true, solange LIVE.synchronisieren() einen Abgleich verfolgt
   sync: null, // { configured, demo, running, letzter, fehler } aus /api/studyhub
   laedt: null, // laufende KI-Aktion, z. B. "thema-<dateiId>"
-  anki: null, // { ready, decks, hinweis } von /api/anki/status, erst nach Klick geladen
-  ankiLaeuft: false,
   klausurEdit: null, // Modul-ID, solange dort der Klausurtermin bearbeitet wird
   pfade: {}, // Kurz-ID → Dateipfad (Pfade nie direkt ins HTML schreiben)
 };
@@ -123,10 +121,6 @@ function aufbereiten(modulId, d) {
   }
   for (const f of d.ausgeblendet || []) f.id = kurzId(f.pfad);
   for (const t of d.themen) t.dateiId = kurzId(t.pfad);
-  for (const k of d.karten.liste) {
-    k.lernplan = k.pfad ? kurzId(k.pfad) : null; // eigene und Anki-Karten gehören zu keiner Datei
-    if (!k.formel?.text) k.formel = null; // KI-Karten haben keine eigene Formel
-  }
   // Stand beim Laden merken (für Fortschritt nach Klicks, siehe lernstand() in app.js)
   LERNPLAN_START[modulId] = zaehleStatus(alleEintraege(d.lernplan));
 }
@@ -172,9 +166,6 @@ LIVE.laden = async function () {
   for (const s of DATEN.semester) if (s.status === "aktuell") zustand.offeneSemester.add(s.id);
 
   $("#avatar").textContent = DATEN.nutzer.initialen;
-  if (zustand.karten && MODUL_DETAILS[zustand.karten.modul]?.live) {
-    neueRunde(zustand.karten.modul, zustand.karten.filter, true);
-  }
   LIVE.statusZeigen();
 };
 
@@ -229,20 +220,6 @@ LIVE.eintragGeaendert = function (eintrag, nurNotiz = false) {
       const thema = d.live && d.themen.find((t) => t.pfad === eintrag.pfad);
       if (thema) thema.stand = { erledigt: "sitzt", nochmal: "unsicher", inArbeit: "unsicher" }[eintrag.status] || "offen";
     }
-  }
-};
-
-// Karten-Bewertungen speichert der Server (noch) nicht; „Nochmal“ landet über den Lernplan beim Server.
-// Bewertung speichern (SM-2 auf dem Server) und den Lernstand der Karte sofort nachziehen
-LIVE.karteBewertet = async function (modulId, karte, wert) {
-  if (!LIVE.aktiv || !karte.id) return; // Beispielkarten haben keinen Lernstand
-  try {
-    const r = await api("/api/cards/review", { method: "POST", body: { id: karte.id, bewertung: wert } });
-    Object.assign(karte, { neu: false, faellig: false, inTagen: r.inTagen });
-    const d = MODUL_DETAILS[modulId];
-    d.karten.faellig = d.karten.liste.filter((k) => k.faellig !== false).length;
-  } catch (fehler) {
-    zeigeToast(`Bewertung nicht gespeichert: ${fehler.message}`);
   }
 };
 
@@ -375,15 +352,6 @@ LIVE.klick = async function (ds) {
       if (await kiAusfuehren(ds.modul, ds.id, "thema")) zeigeToast("Lernthema fertig");
       break;
 
-    case "live-karten": {
-      const hatKarten = d.karten.liste.some((k) => k.lernplan === thema.dateiId);
-      const nr = hatKarten ? thema.nr : await kiAusfuehren(ds.modul, thema.dateiId, "flashcards");
-      if (!nr) return;
-      neueRunde(ds.modul, String(nr), true);
-      location.hash = `#/modul/${ds.modul}/karteikarten`;
-      break;
-    }
-
     case "live-einfacher": {
       const schluessel = `${ds.modul}-${thema.nr}`;
       if (zustand.einfach.has(schluessel)) {
@@ -441,44 +409,6 @@ LIVE.klick = async function (ds) {
       api("/api/projektpaket/zeigen", { method: "POST", body: { kurs: d.kurs } }).catch((f) => zeigeToast(f.message));
       break;
 
-    // --- Karten: Anki und Textdateien ---
-    case "live-anki-verbinden":
-      LIVE.anki = await api("/api/anki/status").catch((f) => ({ ready: false, decks: [], hinweis: f.message }));
-      neuZeichnen();
-      break;
-    case "live-anki-import":
-    case "live-anki-export": {
-      const importieren = ds.aktion === "live-anki-import";
-      const deck = $("#anki-deck")?.value;
-      LIVE.ankiLaeuft = true;
-      neuZeichnen();
-      try {
-        const r = importieren
-          ? await api("/api/anki/import", { method: "POST", body: { kurs: d.kurs, deck } })
-          : await api("/api/anki/export", { method: "POST", body: { kurs: d.kurs } });
-        if (importieren) {
-          await LIVE.laden();
-          neueRunde(ds.modul);
-        }
-        zeigeToast(importieren ? `${r.neu} Karten aus „${deck}“ übernommen${r.doppelt ? `, ${r.doppelt} schon vorhanden` : ""}`
-          : `${r.neu} Karten nach Anki (${r.deck})${r.vorhanden ? `, ${r.vorhanden} waren schon da` : ""}`);
-      } catch (fehler) {
-        zeigeToast(fehler.message);
-      } finally {
-        LIVE.ankiLaeuft = false;
-        neuZeichnen();
-      }
-      break;
-    }
-    case "live-karten-textimport":
-      kartenTextWaehlen(ds.modul);
-      break;
-    case "live-karten-textexport":
-      api("/api/cards/export", { method: "POST", body: { kurs: d.kurs } })
-        .then((r) => zeigeToast(`${r.karten} Karten in „Downloads/${r.datei}“ gespeichert`))
-        .catch((f) => zeigeToast(f.message));
-      break;
-
     // --- Klausurtermin ---
     case "live-klausur":
       LIVE.klausurEdit = ds.modul;
@@ -527,59 +457,6 @@ LIVE.klick = async function (ds) {
       EINSTELLUNGEN.klick?.(ds);
   }
 };
-
-// ---------- Karteikarten: Anki und Textdateien ----------
-
-LIVE.kartenWerkzeuge = function (m, d) {
-  const a = LIVE.anki;
-  const anki = !a
-    ? `<button class="knopf-hell" data-aktion="live-anki-verbinden" data-modul="${m.id}">${icon("sync", 16)} Mit Anki verbinden</button>`
-    : !a.ready
-      ? `<p class="klein">${esc(a.hinweis)}. Danach Anki geöffnet lassen.</p>
-         <button class="knopf-hell" data-aktion="live-anki-verbinden" data-modul="${m.id}">${icon("sync", 16)} Erneut versuchen</button>`
-      : `<select id="anki-deck" class="eingabe auswahl" aria-label="Anki-Deck">${a.decks.map((x) => `<option>${esc(x)}</option>`).join("")}</select>
-         <button class="knopf-hell" data-aktion="live-anki-import" data-modul="${m.id}" ${LIVE.ankiLaeuft ? "disabled" : ""}>${icon("plus", 16)} Deck übernehmen</button>
-         <button class="knopf-hell" data-aktion="live-anki-export" data-modul="${m.id}" ${LIVE.ankiLaeuft || !d.karten.gesamt ? "disabled" : ""}>${icon("pfeil", 16)} Alle Karten nach Anki</button>`;
-  return `
-    <section class="karten-werkzeuge glas" aria-label="Anki und Textdateien">
-      <div class="werkzeug-reihe">
-        <span class="mini-titel">Anki</span>
-        ${anki}
-      </div>
-      <div class="werkzeug-reihe">
-        <span class="mini-titel">Textdatei</span>
-        <button class="knopf-hell" data-aktion="live-karten-textimport" data-modul="${m.id}">${icon("plus", 16)} Importieren</button>
-        <button class="knopf-hell" data-aktion="live-karten-textexport" data-modul="${m.id}" ${d.karten.gesamt ? "" : "disabled"}>${icon("dokument", 16)} Für Anki exportieren</button>
-        <span class="klein">Eine Karte pro Zeile, Vorder- und Rückseite durch Tabulator getrennt (Anki: „Notizen als Text“)</span>
-      </div>
-    </section>`;
-};
-
-function kartenTextWaehlen(modulId) {
-  const d = MODUL_DETAILS[modulId];
-  const eingabe = document.createElement("input");
-  eingabe.type = "file";
-  eingabe.accept = ".txt,.tsv,.csv";
-  eingabe.addEventListener("change", async () => {
-    const datei = eingabe.files[0];
-    if (!datei) return;
-    const form = new FormData();
-    form.append("kurs", d.kurs);
-    form.append("file", datei, datei.name);
-    try {
-      const antwort = await fetch("/api/cards/import", { method: "POST", headers: { "x-app-token": LIVE.token }, body: form });
-      const r = await antwort.json().catch(() => ({}));
-      if (!antwort.ok) throw new Error(r.detail || `Fehler ${antwort.status}`);
-      await LIVE.laden();
-      neueRunde(modulId);
-      neuZeichnen();
-      zeigeToast(`${r.neu} Karten übernommen${r.doppelt ? `, ${r.doppelt} schon vorhanden` : ""}`);
-    } catch (fehler) {
-      zeigeToast(`Import fehlgeschlagen: ${fehler.message}`);
-    }
-  });
-  eingabe.click();
-}
 
 // ---------- Klausurtermin (ILIAS kennt keinen) ----------
 
@@ -682,8 +559,6 @@ LIVE.tabZusammenfassung = function (m, d) {
   const schluessel = `${m.id}-${t.nr}`;
   const einfach = zustand.einfach.has(schluessel) && t.einfacher;
   const themaLaedt = laedt("thema", t.dateiId);
-  const kartenLaedt = laedt("flashcards", t.dateiId);
-  const hatKarten = d.karten.liste.some((k) => k.lernplan === t.dateiId);
   const frageLaedt = laedt("frage", t.dateiId);
   const zfAufgabe = t.strukturiert ? "thema" : "summary"; // was als „Zusammenfassung“ weitergegeben wird
 
@@ -713,9 +588,7 @@ LIVE.tabZusammenfassung = function (m, d) {
         </header>
 
         <div class="zf-aktionen">
-          <button class="pille" data-aktion="live-karten" data-modul="${m.id}" data-nr="${t.nr}" ${kartenLaedt || themaLaedt ? "disabled" : ""}>
-            ${icon(kartenLaedt ? "sync" : "karten", 18)} ${kartenLaedt ? "Karten werden erstellt …" : hatKarten ? "Karten lernen" : "Karten erstellen"}
-          </button>
+          ${FEATURES.themaKnoepfe("aktionen", m, d, t)}
           ${t.eigene ? "" : `<button class="knopf-hell" data-aktion="live-einfacher" data-modul="${m.id}" data-nr="${t.nr}" data-fokus="einfacher"
             aria-pressed="${Boolean(einfach)}" ${themaLaedt ? "disabled" : ""}>${icon("einfach", 18)} ${einfach ? "Original anzeigen" : "Einfacher erklären"}</button>`}
           <button class="knopf-hell" data-aktion="live-vorlesen" data-modul="${m.id}" data-nr="${t.nr}">${icon("lautsprecher", 18)} Vorlesen</button>
@@ -751,7 +624,7 @@ LIVE.tabZusammenfassung = function (m, d) {
         ${t.eigene ? "" : `
           <p class="quelle">${icon("pfeil", 14)} Weitergeben:
             <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="telegram">Zusammenfassung an Telegram</button>
-            ${hatKarten ? `· <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="flashcards" data-ziel="telegram">Karten an Telegram</button>` : ""}
+            ${FEATURES.themaKnoepfe("weitergabe", m, d, t)}
             · <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="remarkable">Zusammenfassung ans reMarkable</button>
             ${/\.pdf$/i.test(t.pfad) ? `· <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="original" data-ziel="remarkable">PDF ans reMarkable</button>` : ""}
           </p>`}
@@ -967,7 +840,7 @@ let zuletztGeladen = Date.now();
 
 const datenStand = () => JSON.stringify([
   DATEN.semester.flatMap((s) => s.module.map((m) => [m.id, m.fortschritt, m.info, m.zeile, m.neu])),
-  Object.entries(MODUL_DETAILS).map(([id, d]) => [id, d.themen, d.karten?.liste?.length,
+  Object.entries(MODUL_DETAILS).map(([id, d]) => [id, d.themen, d.features?.cards?.gesamt,
     d.dokumente?.reduce((n, g) => n + g.dateien.length, 0)]),
 ]);
 

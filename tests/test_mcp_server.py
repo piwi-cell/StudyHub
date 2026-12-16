@@ -190,7 +190,7 @@ def test_save_flashcards_appear_in_studyhub():
     assert ai.load_entry(core.MIRROR_DIR / PATH)["flashcards"]["output"] == {"cards": cards}
     core.save_config({**core.load_config(), "features": {"cards": {"enabled": True}}})  # Baustein Karteikarten
     data = TestClient(app).get("/api/studyhub", headers=AUTH).json()
-    assert [k["frage"] for k in data["details"]["statistik-i"]["karten"]["liste"]] == ["Was ist H0?", "α?"]
+    assert [k["frage"] for k in data["details"]["statistik-i"]["features"]["cards"]["liste"]] == ["Was ist H0?", "α?"]
     assert mcp_server.list_courses()["kurse"][0]["lernkarten"] == 1
 
 
