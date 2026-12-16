@@ -2,6 +2,7 @@
 
 import json
 import re
+import urllib.parse
 
 import pytest
 
@@ -149,28 +150,28 @@ def test_render_chapter_layout():
     assert f"ecoreps-{render.TEMPLATE_VERSION}" in html
 
 
-def test_render_qr_and_custom_link():
-    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"https://example.org/{v.vimeo_id}",
-                     qr=lambda url: f"<svg data-url='{url}'></svg>")
-    assert 'href="https://example.org/1006954558"' in html and "Video ansehen" in html
-    assert "<svg data-url='https://example.org/1006954759'>" in html
+def test_render_qr_and_ecoreps_link():
+    html = _rendered(CHAPTER, "c11", qr=lambda url: f"<svg data-url='{url}'></svg>")
+    assert 'href="https://ecoreps.de/courses/course/' in html and "Video ansehen" in html
+    assert "<svg data-url='https://ecoreps.de/courses/course/" in html
 
 
 def test_render_local_video_keeps_qr_on_ecoreps():
-    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"studyhub://video/demo/{v.vimeo_id}",
+    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"http://127.0.0.1:47123/video/demo/{v.vimeo_id}?k=x",
                      qr=lambda url: f"<svg data-url='{url}'></svg>")
-    assert 'href="studyhub://video/demo/1006954558"' in html and "Video öffnen" in html
-    assert "<svg data-url='https://ecoreps.de/courses/course/" in html and "data-url='studyhub:" not in html
+    assert 'href="http://127.0.0.1:47123/video/demo/1006954558?k=x"' in html and "Video öffnen" in html
+    assert "<svg data-url='https://ecoreps.de/courses/course/" in html and "data-url='http://127" not in html
 
 
 def test_sync_rerenders_when_video_arrives(library):
     client = FakeClient()
     pipeline.sync_course("demo", client)  # Videos aus: Karte auf ecoreps
-    assert "studyhub://" not in client.pdf_inputs[0][0]
+    assert "127.0.0.1" not in client.pdf_inputs[0][0]
     store.save_settings({"videos": True})
     again = FakeClient()
     result = pipeline.sync_course("demo", again, downloader=_fake_downloader([]))
-    assert len(result["videos"]) == 2 and again.calls["pdf"] == 1 and "studyhub://video/demo/" in again.pdf_inputs[0][0]
+    assert len(result["videos"]) == 2 and again.calls["pdf"] == 1
+    assert "http://127.0.0.1:47123/video/demo/" in again.pdf_inputs[0][0]
 
 
 def test_render_solutions_at_end():
@@ -656,7 +657,7 @@ def test_sync_downloads_videos_into_library_not_mirror(library):
     video = library / "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4"
     assert video.is_file()
     html = next(h for h, footer in client.pdf_inputs if "Zahlungsströme" in footer)
-    assert 'href="studyhub://video/demo/1006954558"' in html and "Video öffnen" in html  # Karte verlinkt lokal
+    assert f'href="{links.video_link("demo", "1006954558")}"' in html and "Video öffnen" in html  # Karte lokal
     assert videos.video_path("studyhub://video/demo/1006954558") == video.resolve()
     assert not list(core.MIRROR_DIR.rglob("*.mp4"))  # nie im Spiegel, also nie an GoodNotes
     assert not (store.tech_dir() / "demo" / "video-tmp").exists()
@@ -741,3 +742,97 @@ def test_video_url_opens_only_known_videos(library, platform_calls):
     videos.video_path(url).unlink()  # gelöscht: Hinweis statt Absturz
     videos.open_video_url(url)
     assert platform_calls[-1][0] == "alert" and "nicht gefunden" in platform_calls[-1][2]
+
+
+# --- Kursseite (HTML mit aufklappbaren Videos) ---------------------------------------------------------
+
+from ecoreps import links, site  # noqa: E402
+
+
+def test_site_file_with_videos_solutions_and_text(library):
+    store.save_settings({"videos": True})
+    pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader([]))
+    image = next((store.tech_dir() / "demo" / "images").glob("*"))
+    transcribe.text_file(image).parent.mkdir(parents=True, exist_ok=True)
+    transcribe.text_file(image).write_text("Barwert <K0>", encoding="utf-8")
+    assert site.write_site("demo", "FIMA") == "ecoreps/Kursseite.html"
+    html = (library / "Kursseite.html").read_text(encoding="utf-8")
+    assert '<a href="#k-c11"' in html and 'id="k-c11"' in html and 'id="k-c2"' in html
+    assert '<details class="video" id="v-1006954558">' in html  # aufklappbar, auf der Seite
+    src = re.search(r'id="v-1006954558".*?<video [^>]*src="([^"]+)"', html).group(1)
+    assert src.startswith("Videos/") and (library / urllib.parse.unquote(src)).is_file()  # relativ, offline
+    for img in re.findall(r'<img [^>]*src="([^"]+)"', html):
+        assert img.startswith("Kursseite-Bilder/") and (library / img).is_file()
+    assert '<details class="loesung"><summary>Aufgabe 1, Lösung</summary>' in html
+    assert "Barwert &lt;K0&gt;" in html  # Abschrift aufklappbar, maskiert
+    assert "ecoreps.de" not in html.split("<main>")[1].split("Video")[0]  # kein Seitenrest vor dem ersten Video
+    assert not list(core.MIRROR_DIR.rglob("Kursseite*"))  # nie im Spiegel, also nie aufs Tablet
+
+
+def test_site_without_videos_links_ecoreps_and_marks_missing(library):
+    pipeline.sync_course("demo", FakeClient(chapters={"c11": CHAPTER, "c111": {"_id": "c111", "sections": []},
+                                                      "c2": EXAM}))
+    (store.chapter_file("demo", "c2")).unlink()
+    html = site.page_html("demo", lambda p: f"bild/{p.name}", lambda v: None)
+    assert '<div id="v-1006954558"><a class="extern" href="https://ecoreps.de/courses/course/' in html
+    assert '<a class="leer" href="#k-c2"' in html and "Noch nicht abgeglichen" in html
+
+
+def test_sync_writes_site_and_tolerates_missing_target():
+    store.set_course_folder("demo", "FIMA")
+    result = pipeline.sync_course("demo", FakeClient())  # ohne Zielordner: PDFs ja, Kursseite nein
+    assert result["kursseite"] is None and result["fehler"] == [] and len(result["neu"]) == 2
+    with pytest.raises(store.StoreError):
+        site.page_html("leer", str, lambda v: None)
+
+
+def test_link_service_modes_key_and_media(library, platform_calls):
+    store.save_settings({"videos": True})
+    pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader([]))
+    shown = []
+    client = TestClient(links.create_app(lambda folder, vimeo: shown.append((folder, vimeo)) or True))
+    link = links.video_link("demo", "1006954558").removeprefix("http://127.0.0.1:47123")
+    key = link.split("?k=")[1]
+    assert client.get("/video/demo/1006954558?k=falsch").status_code == 403
+    assert client.get("/kurs/demo").status_code == 403
+    assert client.get("/video/demo/999?k=" + key).status_code == 404  # nicht geladen
+    # Standard: Kursseite im Browser, Video aufgeklappt
+    answer = client.get(link, follow_redirects=False)
+    assert answer.status_code == 302 and answer.headers["location"] == f"/kurs/demo?k={key}#v-1006954558"
+    page = client.get(f"/kurs/demo?k={key}").text
+    video_src = re.search(r'id="v-1006954558".*?<video [^>]*src="([^"]+)"', page).group(1).replace("&amp;", "&")
+    assert client.get(video_src, headers={"range": "bytes=0-9"}).status_code == 206  # Spulen geht
+    image_src = re.search(r'<img [^>]*src="([^"]+)"', page).group(1).replace("&amp;", "&")
+    assert client.get(image_src).content.startswith(b"\x89PNG")
+    assert client.get(f"/medien/demo/bild/..%2Fcourse.json?k={key}").status_code == 404
+    # StudyHub-Tab
+    store.save_settings({"videolink": "studyhub"})
+    assert "In StudyHub geöffnet" in client.get(link).text and shown == [("FIMA", "1006954558")]
+    # nur das Video
+    store.save_settings({"videolink": "video"})
+    assert "Video geöffnet" in client.get(link).text and platform_calls[-1][0] == "open_path"
+    assert links.link_key() == key  # fester Schlüssel: alte PDFs bleiben gültig
+
+
+def test_feature_tab_page_media_and_overview(library, api_client):
+    import features
+    from features import ecoreps as feature
+
+    core.save_config({**core.load_config(), "target_dir": str(library.parents[1])})
+    store.save_settings({"videos": True})
+    pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader([]))
+    assert api_client.get("/api/ecoreps/seite/demo", headers=AUTH).status_code == 404  # Baustein ab Werk aus
+    core.save_config({**core.load_config(), "features": {"ecoreps": {"enabled": True}}})
+    assert api_client.get("/api/ecoreps/seite/demo").status_code == 403  # ohne Sitzungs-Token
+    assert api_client.get("/api/ecoreps/seite/fremd", headers=AUTH).status_code == 404
+    page = api_client.get("/api/ecoreps/seite/demo", headers=AUTH).text
+    assert '<details class="video" id="v-1006954558">' in page
+    video_src = re.search(r'id="v-1006954558".*?<video [^>]*src="([^"]+)"', page).group(1).replace("&amp;", "&")
+    assert video_src.startswith("/api/ecoreps/medien/demo/video/1006954558?t=")
+    assert api_client.get(video_src, headers={"range": "bytes=0-9"}).status_code == 206
+    image_src = re.search(r'<img [^>]*src="([^"]+)"', page).group(1).replace("&amp;", "&")
+    assert api_client.get(image_src).status_code == 200
+    assert api_client.get("/api/ecoreps/medien/demo/bild/course.json", headers=AUTH).status_code == 404
+    view = features.CourseView(name="FIMA", files=[], ai_entries={})
+    assert feature.overview(None, view) == {"kurs": "demo"}
+    assert feature.overview(None, features.CourseView(name="Andere", files=[], ai_entries={})) == {}

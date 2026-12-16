@@ -11,7 +11,7 @@ from html import escape
 
 from ecoreps.model import SOLUTION, TASK, Chapter, Part, Video
 
-TEMPLATE_VERSION = 3  # erhöhen, wenn sich die Vorlage ändert: Kapitel werden dann neu gesetzt
+TEMPLATE_VERSION = 4  # erhöhen, wenn sich die Vorlage ändert: Kapitel werden dann neu gesetzt
 SOLUTIONS_INLINE, SOLUTIONS_END = "inline", "ende"
 LABELS = {TASK: "Aufgabe", SOLUTION: "Lösung"}
 
@@ -64,7 +64,7 @@ def duration_text(seconds: int) -> str:
 
 def _video_card(video: Video, number: int, link: str, qr: Callable[[str], str] | None, qr_url: str) -> str:
     title = video.title or f"Video {number}"
-    local = not link.startswith(("http:", "https:"))
+    local = link != qr_url  # lokales Video (Linkdienst); der QR-Code zeigt immer auf ecoreps
     sub = " · ".join(x for x in (duration_text(video.duration), "Video öffnen" if local else "Video ansehen") if x)
     code = f'<span class="qr">{qr(qr_url)}</span>' if qr else ""
     return (f'<a class="video" href="{escape(link, quote=True)}"><span class="play">{PLAY}</span>'
@@ -103,8 +103,7 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
         for video in part.videos:
             number += 1
             target = link(video)
-            cards.append(_video_card(video, number, target, qr,
-                                     target if target.startswith(("http:", "https:")) else chapter.url))
+            cards.append(_video_card(video, number, target, qr, chapter.url))
         html = _part(part, image_src, cards, (texts or {}).get(part.id, ""))
         (tail if solutions == SOLUTIONS_END and part.kind == SOLUTION else body).append(html)
     if tail:

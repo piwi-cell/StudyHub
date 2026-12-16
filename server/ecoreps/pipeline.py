@@ -17,20 +17,14 @@ import segno
 import ai
 import core
 import markdown_docs
-from ecoreps import parse, render, store, transcribe, videos
+from ecoreps import links, parse, render, site, store, transcribe, videos
 from ecoreps.fetch import LoginRequired
-
-IMAGE_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".svg"}
+from ecoreps.store import image_suffix
 
 
 def qr_svg(url: str) -> str:
     """QR-Code als SVG zum Einbetten in die Videokarte."""
     return segno.make(url, error="m").svg_inline(scale=1, border=0, dark="#1d1f23", omitsize=True)
-
-
-def image_suffix(url: str) -> str:
-    suffix = Path(url.split("?")[0]).suffix.lower()
-    return suffix if suffix in IMAGE_SUFFIXES else ".png"
 
 
 def _render_key(raw: dict, solutions: str, texts: dict[str, str], links: dict[str, str]) -> str:
@@ -98,10 +92,10 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                                           tuple(_folder_name(p) for p in parents))
             images = _download_images(slug, chapter, client)
             texts, note = _texts(images, transcriber, model, result)
-            links = _video_links(slug, folder, chapter)
+            video_links = _video_links(slug, chapter)
             # Die Einstellung „Lösungen“ ändert nur Kapitel mit Lösungen; andere nicht neu setzen
             has_solutions = any(p.kind == render.SOLUTION for p in chapter.parts)
-            key = _render_key(raw, solutions if has_solutions else render.SOLUTIONS_INLINE, texts, links)
+            key = _render_key(raw, solutions if has_solutions else render.SOLUTIONS_INLINE, texts, video_links)
             pdf_file = core.MIRROR_DIR / folder / relative
             if known.get("satz") == key and known.get("pdf") == relative and pdf_file.is_file():
                 result["unveraendert"] += 1
@@ -112,7 +106,8 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             sources = {pid: path.relative_to(base).as_posix() for pid, path in images.items()}
             html = render.chapter_html(course.title, column.title, chapter, qr=qr_svg, solutions=solutions,
                                        image_src=lambda p, sources=sources: sources.get(p.id, ""), texts=texts,
-                                       video_link=lambda v, links=links, url=chapter.url: links.get(v.vimeo_id, url))
+                                       video_link=lambda v, found=video_links, url=chapter.url:
+                                       found.get(v.vimeo_id, url))
             html_file = base / f".satz-{chapter.id}.html"  # neben images/, damit relative Bildpfade passen
             html_file.write_text(html, encoding="utf-8")
             try:
@@ -135,12 +130,26 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             core.log(f"ecoreps: {_folder_name(chapter)}: {message}")
             result["fehler"].append(f"{_folder_name(chapter)}: {message}")
     store.save_index(slug, index)
+    _write_site(slug, folder, result)
     if video_state["an"] or result["videos"]:
         core.log(f"ecoreps: {len(result['videos'])} Videos geladen, {result['videos_vorhanden']} schon vorhanden")
     core.log(f"ecoreps: {course.title}: {len(result['neu'])} PDF neu oder geändert, {result['abgeschrieben']} Bilder "
              f"abgeschrieben, "
              f"{result['unveraendert']} unverändert, {len(result['fehler'])} Fehler")
     return result
+
+
+def _write_site(slug: str, folder: str, result: dict) -> None:
+    """Kursseite (HTML mit aufklappbaren Videos) neben die Videos legen; ohne Zielordner entfällt die Datei,
+    der Tab „ecoreps“ in StudyHub zeigt die Seite trotzdem."""
+    try:
+        result["kursseite"] = site.write_site(slug, folder)
+    except store.StoreError:
+        result["kursseite"] = None
+    except Exception as error:  # die PDFs sind fertig; eine kaputte Seite hält den Lauf nicht auf
+        message = re.sub(r"\s+", " ", str(error))[:200]
+        core.log(f"ecoreps: Kursseite: {message}")
+        result["fehler"].append(f"Kursseite: {message}")
 
 
 def _chapter_videos(slug, folder, course, entry, state, stop, result, progress=None) -> None:
@@ -163,22 +172,10 @@ def _chapter_videos(slug, folder, course, entry, state, stop, result, progress=N
         state["an"] = False
 
 
-def _video_links(slug: str, folder: str, chapter) -> dict[str, str]:
-    """Vimeo-ID -> studyhub://-Link der geladenen Videos dieses Kapitels (nur vorhandene Dateien)."""
+def _video_links(slug: str, chapter) -> dict[str, str]:
+    """Vimeo-ID -> Link auf den Linkdienst (links.py) für die geladenen Videos dieses Kapitels."""
     ids = {v.vimeo_id for part in chapter.parts for v in part.videos}
-    if not ids:
-        return {}
-    index = store.load_video_index(slug)
-    try:
-        root = store.video_root(folder)
-    except store.StoreError:
-        return {}
-    links = {}
-    for vimeo_id in ids & index.keys():
-        path = root / index[vimeo_id]["datei"]
-        if path.is_file():
-            links[vimeo_id] = videos.video_url(slug, vimeo_id)
-    return links
+    return {vimeo_id: links.video_link(slug, vimeo_id) for vimeo_id in sorted(ids) if site.local_video(slug, vimeo_id)}
 
 
 def _note(result: dict, chapter, note: str) -> None:

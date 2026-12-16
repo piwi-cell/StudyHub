@@ -6,6 +6,7 @@
 """
 
 import argparse
+import json
 import os
 import secrets
 import socket
@@ -184,6 +185,11 @@ def main() -> None:
     threading.Thread(target=server.run, daemon=True).start()
     while not server.started:
         time.sleep(0.05)
+    # Videokarten in den ecoreps-PDFs verlinken http://127.0.0.1:47123/… (Vorschau öffnet nur http-Links)
+    from ecoreps import links as ecoreps_links
+
+    show_ecoreps: list = []  # Fensterfunktion, sobald es das Fenster gibt (nicht im Browser-Modus)
+    ecoreps_links.start(lambda folder, vimeo_id: bool(show_ecoreps) and show_ecoreps[0](folder, vimeo_id))
 
     # Ohne Einrichtung führt StudyHub selbst zum Uni-Login (#/einrichtung)
     start = "/ui/studyhub/index.html"
@@ -227,7 +233,14 @@ def main() -> None:
         window.show()
         activate_self()
 
+    def show_in_window(folder: str, vimeo_id: str) -> bool:
+        """Videokarte im PDF mit Einstellung „StudyHub“: Fenster nach vorn, Tab „ecoreps“ an der Stelle."""
+        show_window()
+        window.evaluate_js(f"window.ecorepsOeffnen && ecorepsOeffnen({json.dumps(folder)}, {json.dumps(vimeo_id)})")
+        return True
+
     listener.on_show = show_window
+    show_ecoreps.append(show_in_window)
     webview.start()
     server.should_exit = True
 

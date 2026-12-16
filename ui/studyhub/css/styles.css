@@ -1940,3 +1940,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 @media (prefers-reduced-motion: reduce) {
   .chat-wartet .icon { animation: none; }
 }
+
+/* Baustein ecoreps: Kursseite im Tab (features/ecoreps.js) */
+.ecoreps-tab { margin-top: 4px; }
+.ecoreps-rahmen { display: block; width: 100%; height: calc(100vh - 230px); min-height: 480px; border: 0;
+  border-radius: 12px; background: transparent; } /* die Seite bringt Hell und Dunkel selbst mit */

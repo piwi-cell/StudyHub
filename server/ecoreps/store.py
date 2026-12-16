@@ -78,6 +78,15 @@ def image_file(slug: str, url: str, suffix: str = ".png") -> Path:
     return tech_dir() / _slug(slug) / "images" / f"{hashlib.sha256(url.encode('utf-8')).hexdigest()}{suffix}"
 
 
+IMAGE_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".svg"}
+
+
+def image_suffix(url: str) -> str:
+    """Dateiendung eines Abschnittsbilds nach seiner Adresse (ohne erkennbare Endung: .png)."""
+    suffix = Path(url.split("?")[0]).suffix.lower()
+    return suffix if suffix in IMAGE_SUFFIXES else ".png"
+
+
 def save_raw(path: Path, data: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
@@ -133,7 +142,7 @@ def save_index(slug: str, index: dict) -> None:
     save_raw(tech_dir() / _slug(slug) / "index.json", index)
 
 
-SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}}
+SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}, "videolink": "kursseite"}
 # videos_aus: {kurs: [Bereichstitel]} – Bereiche, deren Videos nicht geladen werden (Speicher begrenzen)
 
 

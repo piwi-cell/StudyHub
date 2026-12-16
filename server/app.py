@@ -1002,13 +1002,15 @@ class EcorepsSettings(BaseModel):
     loesungen: Literal["inline", "ende"] | None = None
     abschrift: bool | None = None
     videos: bool | None = None
+    videolink: Literal["kursseite", "studyhub", "video"] | None = None
 
 
 @app.patch("/api/ecoreps/einstellungen", dependencies=[api])
 def ecoreps_settings(body: EcorepsSettings) -> dict:
     """Lösungen unter der Aufgabe („inline“) oder am Kapitelende („ende“); Abschrift der Bilder durch Claude
     beim Abgleich (Textebene im PDF und Markdown-Fassung, verbraucht Claude-Kontingent); Videos laden
-    (direkt in den Zielordner, nie an Tablets)."""
+    (direkt in den Zielordner, nie an Tablets); was ein Klick auf eine Videokarte im PDF öffnet („videolink“:
+    Kursseite im Browser, Tab in StudyHub oder nur das Video)."""
     return ecoreps.store.save_settings(body.model_dump(exclude_none=True))
 
 
