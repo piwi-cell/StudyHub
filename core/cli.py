@@ -26,6 +26,7 @@ import app_platform
 import core
 import courses
 import goodnotes
+import library
 import notion_todo
 import schedule
 import sync
@@ -207,7 +208,8 @@ def edit_courses(config: dict, state: dict) -> None:
 
 
 def choose_target(config: dict, state: dict) -> None:
-    options, paths = [], []
+    options = ["StudyHub im Benutzerordner " + dim("(Standard)")]
+    paths: list = [library.DEFAULT_DIR]
     if ICLOUD.exists():
         options.append("iCloud Drive › ILIAS " + dim("(auch auf iPad und iPhone, gut für GoodNotes)"))
         paths.append(ICLOUD / "ILIAS")

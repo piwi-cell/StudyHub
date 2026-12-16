@@ -1,6 +1,8 @@
 """Lokale API: Token-Schutz, Pfadschutz, Grundfunktionen im Demo-Datenordner."""
 
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -62,10 +64,11 @@ def test_settings_offer_folder_suggestions(client, monkeypatch, tmp_path):
     import cli
     monkeypatch.setattr(cli, "ICLOUD", tmp_path / "fehlt")
     labels = [s["label"] for s in client.get("/api/settings", headers=AUTH).json()["folder_suggestions"]]
-    assert labels == ["Dokumente › ILIAS"]
+    assert labels == ["StudyHub im Benutzerordner", "Dokumente › ILIAS"]
     (tmp_path / "fehlt").mkdir()
-    labels = [s["label"] for s in client.get("/api/settings", headers=AUTH).json()["folder_suggestions"]]
-    assert labels[0] == "iCloud Drive › ILIAS"
+    suggestions = client.get("/api/settings", headers=AUTH).json()["folder_suggestions"]
+    assert [s["label"] for s in suggestions][:2] == ["StudyHub im Benutzerordner", "iCloud Drive › ILIAS"]
+    assert suggestions[0]["path"] == str(Path.home() / "StudyHub")  # Standard für Neuinstallationen
 
 
 def test_settings_show_version_and_program_folder(client, monkeypatch):

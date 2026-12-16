@@ -22,6 +22,7 @@ from pathlib import Path
 
 import core
 import courses
+import library
 
 FOLDER = "ecoreps"
 MAX_NAME = 120
@@ -170,13 +171,13 @@ def save_video_index(slug: str, index: dict) -> None:
 
 def video_root(course_folder: str) -> Path:
     """<Zielordner>/<Kurs>/ecoreps – Wurzel der Videos; ohne Zielordner gibt es keinen sichtbaren Ort."""
-    target = core.load_config().get("target_dir")
-    if not target:
+    target = library.library_dir()
+    if target is None:
         raise StoreError("Für Videos zuerst einen Zielordner wählen (Einstellungen › Abgleich)")
     course_folder = core.nfc(course_folder)
     if not course_folder or course_folder.startswith(".") or "/" in course_folder:
         raise StoreError("Ungültiger Kursordner")
-    return Path(target) / course_folder / FOLDER
+    return target / course_folder / FOLDER
 
 
 def place_video(course_folder: str, relative: str, source: Path) -> str:

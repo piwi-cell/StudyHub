@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 import app_platform
 import core
 import goodnotes
+import library
 import notion_todo
 from core import APP_DIR, MIRROR_DIR, PFERD_LOG, log, nfc
 from notify import clear_once_a_day, notify, notify_once_a_day
@@ -157,9 +158,9 @@ def publish(config: dict, state: dict) -> list[tuple[str, bool]]:
     gleichnamige Datei, die schon dort liegt (z. B. selbst heruntergeladen), bleibt stehen.
     Liefert (relativer Pfad, aktualisiert?) je kopierter Datei.
     """
-    if not config["target_dir"]:  # Path("") wäre das Arbeitsverzeichnis (in der App der Projektordner)
+    target_root = library.library_dir(config)  # None statt Path(""), das wäre das Arbeitsverzeichnis
+    if target_root is None:
         return []
-    target_root = Path(config["target_dir"])
     copied = []
     for source in sorted(MIRROR_DIR.rglob("*")):
         relative = source.relative_to(MIRROR_DIR)
@@ -269,6 +270,10 @@ def _run(config: dict, state: dict) -> None:
     _progress(phase="abschluss")
     if copied:
         log(f"Zielordner: {len(copied)} Dateien kopiert")
+    try:
+        library.scan()  # Verzeichnis der Kursbibliothek (Metadaten) nachziehen
+    except Exception as error:  # darf den Abgleich nie abbrechen
+        log(f"Kursbibliothek: Verzeichnis nicht aktualisiert ({error})")
 
     imported: list[str] = []
     if config["goodnotes"] and copied and not first_run:

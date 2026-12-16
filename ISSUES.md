@@ -254,6 +254,15 @@ Schritt 3 · Oberfläche
 - [x] Ausgeschaltet: kein Tab, keine Kachel, keine Knöpfe, keine Chips; `#/modul/<id>/karteikarten` fällt auf „Übersicht“ zurück
 - [ ] Am Mac: Lernrunde mit Tasten, Anki-Austausch, Aus- und Einschalten unter Einstellungen › Bausteine
 
+### H26 · Phase 1, PR 10: Metadaten (Kursbibliothek)
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `core/library.py`: `library_dir()` als einzige Stelle für den Bibliotheksordner (heute `target_dir`); Abgleich, Finder-Anzeige, Projektpaket und ecoreps-Videos nutzen sie
+- [x] `~/StudyHub` als erster Vorschlag im Assistenten (App und Terminal); bestehende Zielordner bleiben
+- [x] `kursbibliothek.sqlite3`, Tabelle `files` (Pfad, Kurs, Quelle, Herkunft, Art, Größe, Hash, Zeiten, entfernt, einsortiert von), WAL für App und Hintergrund-Abgleich
+- [x] Erstbefüllung beim ersten Start der App, danach nach jedem Abgleich und Upload; Kurs umbenennen zieht mit
+- [ ] Am Mac: nach einem Abgleich `sqlite3 ~/Library/Application\ Support/ILIAS-Sync/kursbibliothek.sqlite3 "select source, count(*) from files group by source"` zeigt plausible Zahlen
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
