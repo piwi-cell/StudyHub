@@ -70,12 +70,12 @@ function tabGruppen(modulId) {
 
   return [
     { label: "Start", tabs: [{ id: "uebersicht", name: "Übersicht", icon: "uebersicht" }] },
-    { label: "Grundlage", tabs: [...grundlage, ...FEATURES.kursTabs("Grundlage", live)] },
+    { label: "Grundlage", tabs: [...grundlage, ...FEATURES.kursTabs("Grundlage", live, MODUL_DETAILS[modulId])] },
     {
       label: "Skills",
       tabs: [
         { id: "zusammenfassung", name: "Zusammenfassung", icon: "zusammenfassung" },
-        ...FEATURES.kursTabs("Skills", live), // Tabs der Bausteine (features.js)
+        ...FEATURES.kursTabs("Skills", live, MODUL_DETAILS[modulId]), // Tabs der Bausteine (features.js)
         ...eigeneSkills,
         { id: "skill-hinzufuegen", name: "Skill hinzufügen", icon: "plus", nurIcon: true },
       ],

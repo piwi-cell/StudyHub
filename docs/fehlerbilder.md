@@ -214,8 +214,15 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Lösung:** Baustein unter Einstellungen › Bausteine einschalten. Neuinstallationen starten ohne Bausteine (außer gewähltem Startpaket); Bestandsinstallationen behalten beim ersten Start Chat, Bibliotheken und Karteikarten. Wer im Assistenten „Nur Dateien“ gewählt hat, hat sie bewusst aus. Ausgeschaltete Bibliotheken halten ihren launchd-Job an; beim Einschalten läuft er wieder. Verlauf aus `chat.json.alt` nur nach Rückfrage mit `chat.json` zusammenführen.
 
 ### F29 · ecoreps: Klick auf die Videokarte öffnet kein Video
-- **Symptom:** In Vorschau passiert beim Klick auf „Video öffnen“ nichts, oder macOS meldet, dass kein Programm die Adresse `studyhub://…` öffnen kann; oder StudyHub zeigt „Dieses Video ist (noch) nicht geladen“ bzw. „Video nicht gefunden“.
-- **Erkennung:** `ecoreps: Videolink `
-- **Ursache:** Das Schema `studyhub://` kennt macOS erst, wenn die App mit aktuellem `scripts/make_app.sh` gebaut wurde (Installer). Hinweise von StudyHub: Video noch nicht geladen (Bereich abgewählt, Schalter aus) oder die Datei unter `<Kurs>/ecoreps/Videos/` wurde gelöscht oder verschoben. Vorschau fragt vor dem Öffnen nach („In anderer App öffnen“); das ist gewollt.
-- **Prüfung:** Öffnet `open "studyhub://video/<kürzel>/<vimeo-id>"` im Terminal StudyHub? Steht die Vimeo-ID in `ecoreps/<kürzel>/videos.json`, und liegt die Datei dort?
-- **Lösung:** StudyHub mit dem Installer aktualisieren (registriert das Schema neu). Fehlt das Video: Eintrag aus `videos.json` entfernen und abgleichen.
+- **Symptom:** Klick auf „Video öffnen“ im PDF: Chrome/Safari meldet „Verbindung abgelehnt“ für `127.0.0.1:47123`, zeigt „Ungültiger Link“ (403) oder „Dieses Video ist (noch) nicht geladen“ (404).
+- **Erkennung:** `ecoreps: Videolink ` (Video fehlt) bzw. `ecoreps: Linkdienst nicht gestartet` (Port belegt)
+- **Ursache:** Die Karte verlinkt `http://127.0.0.1:47123/video/<kürzel>/<vimeo-id>?k=<schlüssel>`, weil Vorschau nur http(s)-Links öffnet (`file:`, relative Links und `studyhub://` lehnt sie ab, Mac-Test 17.12.). Den Port bedient der Linkdienst (`server/ecoreps/links.py`) nur, solange StudyHub läuft. 403: Schlüssel im Link passt nicht zum Eintrag „ecoreps-Linkschluessel“ im Schlüsselbund (gelöscht oder anderer Rechner). 404: Video nicht geladen (Bereich abgewählt, Schalter aus) oder Datei unter `<Kurs>/ecoreps/Videos/` gelöscht oder verschoben. Vorschau fragt vor dem Öffnen nach („In Google Chrome öffnen“); das ist gewollt.
+- **Prüfung:** Läuft StudyHub? Belegt ein anderes Programm den Port (`lsof -iTCP:47123`)? Steht die Vimeo-ID in `ecoreps/<kürzel>/videos.json`, und liegt die Datei dort?
+- **Lösung:** StudyHub starten bzw. das andere Programm beenden und StudyHub neu starten. Bei 403: PDFs neu setzen lassen (Einstellung „Lösungen im PDF“ einmal hin und zurück stellen, dann abgleichen). Fehlt das Video: Eintrag aus `videos.json` entfernen und abgleichen. Ersatzweg ohne Linkdienst: `Kursseite.html` im Kursordner unter `ecoreps/` per Doppelklick öffnen.
+
+### F30 · ecoreps: Kursseite fehlt, ist leer oder Tab „ecoreps“ fehlt
+- **Symptom:** Im Zielordner gibt es kein `<Kurs>/ecoreps/Kursseite.html`, Kapitel zeigen „Noch nicht abgeglichen“, Bilder fehlen, oder der Kurs hat in StudyHub keinen Tab „ecoreps“.
+- **Erkennung:** `ecoreps: Kursseite`
+- **Ursache:** Die Seite entsteht am Ende jedes ecoreps-Abgleichs nur aus gespeicherten Daten (`ecoreps/<kürzel>/`); ohne Zielordner wird keine Datei geschrieben. Kapitel ohne gespeicherte Rohantwort (Abgleich abgebrochen) erscheinen als „Noch nicht abgeglichen“. Der Tab braucht den eingeschalteten Baustein „ecoreps“ (Einstellungen › Bausteine) und einen Kursordner mit zugeordnetem und mindestens einmal abgeglichenem ecoreps-Kurs.
+- **Prüfung:** Zielordner gesetzt? `ecoreps/kurse.json` ordnet den Kurs dem richtigen Kursordner zu? `ecoreps/<kürzel>/course.json` vorhanden? Baustein an?
+- **Lösung:** Zielordner wählen und abgleichen; Baustein einschalten. Videos in der Seite spielen nur, wenn „Videos herunterladen“ an ist; sonst steht dort ein Link zu ecoreps.

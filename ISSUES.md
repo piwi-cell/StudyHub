@@ -278,7 +278,11 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [ ] C: am Mac 20 Bilder stichprobenartig gegen die Abschrift geprüft (auch WebP-Bilder der Altklausuren)
 - [x] D: Video-Download (yt-dlp, imageio-ffmpeg: freigegeben 16.12.) direkt in den Zielordner unter `<Kurs>/ecoreps/Videos/`, nie an Tablets; Videokarte verlinkt das lokale Video über `studyhub://video/…` (offline; Vorschau öffnet keine `file:`-Links), QR-Code auf ecoreps; Bereiche einzeln abwählbar, Platzschutz 5 GB
 - [ ] D: am Mac ein Kurs vollständig geladen (Bild und Ton zusammengeführt), zweiter Lauf überspringt alles
-- [ ] E: Baustein-Hülle (Katalog-Schalter, Standard aus), sobald das Fundament steht
+- [x] Kursseite: `<Kurs>/ecoreps/Kursseite.html` mit Gliederung, Suche, Lösungen und Abschrift aufklappbar, Videos aufklappbar auf der Seite (offline, nie im Spiegel)
+- [x] Videokarte im PDF über den Linkdienst `http://127.0.0.1:47123/…` (Vorschau öffnet weder `file:` noch `studyhub://`); Einstellung „Videokarte im PDF öffnet“: Kursseite, StudyHub oder nur Video
+- [x] E (Teil 1): Baustein „ecoreps“ mit Kurs-Tab, der die Kursseite zeigt (Katalog-Schalter, Bestand behält ihn an)
+- [ ] Kursseite und Linkdienst am Mac geprüft (Klick in Vorschau öffnet Kursseite bzw. StudyHub-Tab, Video spielt und spult)
+- [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 
 ### H9 · Tests und Qualität (laufend)
 **Verantwortlich:** alle

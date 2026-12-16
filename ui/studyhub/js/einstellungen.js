@@ -305,8 +305,11 @@ function ecorepsKarte() {
       <button class="segment-knopf" data-aktion="live-e-eco-loesungen" data-wert="${wert}" aria-pressed="${e.einstellungen.loesungen === wert}">${text}</button>`).join("")}</div>`)}
     ${zeile("Abschrift durch Claude", "schreibt jedes Bild einmal ab: Text im PDF durchsuchbar, Kapitel als Markdown für Chat, Suche und Projektpaket. Verbraucht Abo-Kontingent (FIMA: rund 1000 Bilder), Formeln können Abschreibfehler haben",
       schalter("eco-abschrift", e.einstellungen.abschrift, "Abschrift durch Claude"))}
-    ${zeile("Videos herunterladen", "direkt im Zielordner unter Kursordner/ecoreps/Videos, gegliedert wie die PDFs; die Videokarten im PDF öffnen dann das lokale Video. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
+    ${zeile("Videos herunterladen", "direkt im Zielordner unter Kursordner/ecoreps/Videos, gegliedert wie die PDFs; Videokarten im PDF und die Kursseite spielen dann das lokale Video. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
       schalter("eco-videos", e.einstellungen.videos, "Videos herunterladen"))}
+    ${zeile("Videokarte im PDF öffnet", "Klick in Vorschau oder Browser, solange StudyHub läuft. Kursseite: Kursordner/ecoreps/Kursseite.html mit allen Kapiteln, Video aufgeklappt",
+      `<div class="segment" role="group">${Object.entries({ kursseite: "Kursseite", studyhub: "StudyHub", video: "nur Video" }).map(([wert, text]) => `
+      <button class="segment-knopf" data-aktion="live-e-eco-videolink" data-wert="${wert}" aria-pressed="${(e.einstellungen.videolink || "kursseite") === wert}">${text}</button>`).join("")}</div>`)}
     ${stand ? `<p class="klein">${stand}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
 }
@@ -325,7 +328,8 @@ function ecorepsBeobachten() {
       clearInterval(ecorepsTimer);
       ecorepsTimer = null;
     }
-    neuZeichnen();
+    // Nur die Einstellungen neu zeichnen: anderswo (Tab „ecoreps“) liefe sonst ein Video alle 2 s neu an
+    if (aktuelleRoute().seite === "einstellungen") neuZeichnen();
   }, 2000);
 }
 
@@ -432,6 +436,9 @@ EINSTELLUNGEN.klick = async function (ds) {
       break;
     case "live-e-eco-entfernen":
       await ecorepsAktion(`/api/ecoreps/kurse/${encodeURIComponent(ds.kurs)}`, { method: "DELETE" }, "Zuordnung entfernt, PDFs bleiben erhalten");
+      break;
+    case "live-e-eco-videolink":
+      await ecorepsAktion("/api/ecoreps/einstellungen", { method: "PATCH", body: { videolink: ds.wert } }, "Gilt sofort, auch für vorhandene PDFs");
       break;
     case "live-e-eco-loesungen":
       await ecorepsAktion("/api/ecoreps/einstellungen", { method: "PATCH", body: { loesungen: ds.wert } }, "Gilt ab dem nächsten Abgleich");
