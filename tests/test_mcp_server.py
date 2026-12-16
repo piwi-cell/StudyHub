@@ -43,9 +43,11 @@ def _call(name: str, arguments: dict) -> dict:
 def test_tools_are_listed_without_delete_or_send():
     tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     assert set(tools) == {"list_courses", "list_files", "read_file", "view_pages", "read_ai_results",
-                          "studyhub_overview", "save_thema", "save_summary", "save_flashcards"}
+                          "studyhub_overview", "save_thema", "save_summary", "save_flashcards",
+                          "studyhub_guide", "studyhub_status", "studyhub_diagnose", "read_learning_profile",
+                          "update_learning_profile", "log_change"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
-    assert writers == {"save_thema", "save_summary", "save_flashcards"}
+    assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change"}
     assert all(not t.annotations.destructive_hint for t in tools.values())
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
 
@@ -268,3 +270,28 @@ def test_stdio_roundtrip_like_claude_desktop():
     names, saved, files = asyncio.run(session())
     assert "save_thema" in names and not saved.is_error
     assert json.loads(files.content[0].text)["dateien"][0]["ai"]["thema"] is True
+
+
+def test_guide_status_diagnose_profile_and_changes_over_mcp():
+    """Einweisung, Zustand und Lernprofil über die MCP-Schicht; nichts davon liest den Schlüsselbund."""
+    _mirror()
+    core.save_config({"uni_id": "demo", "target_dir": str(HOME / "Ziel"), "courses": {}})
+    guide = asyncio.run(mcp_server.mcp.call_tool("studyhub_guide", {})).content[0].text
+    assert guide.startswith("# KI-Einweisung") and "## Diese Installation" in guide and str(core.MIRROR_DIR) in guide
+
+    status = _call("studyhub_status", {})
+    assert status["dateien_im_spiegel"] == 1 and status["markdown"]["lesbar"] == 1
+    assert status["abgleich"]["hintergrund_job"] is None  # Testdatenordner gilt wie --demo
+    diagnose = _call("studyhub_diagnose", {})
+    zielordner = next(c for c in diagnose["pruefungen"] if c["name"] == "Zielordner")
+    assert zielordner["status"] == "fehler" and diagnose["ergebnis"] == "fehler"
+
+    assert _call("read_learning_profile", {})["angelegt"] is False
+    assert _call("update_learning_profile", {"section": "Statistik I", "markdown": "- rechnet lieber Beispiele"})
+    assert _call("read_learning_profile", {"section": "statistik i"})["inhalt"] == "- rechnet lieber Beispiele"
+    with pytest.raises(ToolError, match="###"):
+        _call("update_learning_profile", {"section": "Allgemein", "markdown": "## Neu"})
+
+    _call("log_change", {"title": "Karten größer", "description": "Schrift", "undo": "git apply -R x.patch"})
+    assert "Karten größer" in asyncio.run(mcp_server.mcp.call_tool("studyhub_guide", {})).content[0].text
+    assert "studyhub_guide" in mcp_server.mcp.instructions and "read_learning_profile" in mcp_server.coach_prompt()

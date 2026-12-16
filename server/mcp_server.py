@@ -4,6 +4,8 @@ Claude Desktop startet dieses Skript selbst und spricht über stdin/stdout mit i
 damit Kurse, Dateien und den StudyHub-Stand und speichert Lernthemen und Lernkarten in den
 KI-Cache der jeweiligen Datei.
 Die App zeigt sie danach wie selbst erzeugte Ergebnisse an.
+Dazu eine Einweisung für neue KI-Instanzen (studyhub_guide, studyhub_status, studyhub_diagnose), das
+Lernprofil der Person und ein Änderungsprotokoll (server/ki_kontext.py).
 Es gibt bewusst keine Werkzeuge zum Löschen, Senden oder für Einstellungen.
 
 Start (Pfade siehe docs/mcp.md):
@@ -36,7 +38,10 @@ from pydantic import BaseModel, ConfigDict, Field  # noqa: E402
 sys.path[:0] = [str(ROOT / "core"), str(ROOT / "server")]
 import ai  # noqa: E402
 import app  # noqa: E402  (Hilfen wie in der API: mirror_path, file_info, StudyHub-Daten)
+import claude_cli  # noqa: E402
 import core  # noqa: E402
+import ki_kontext  # noqa: E402
+import schedule  # noqa: E402
 
 PROVIDER = "claude-desktop"
 MAX_FILES = 500
@@ -55,6 +60,8 @@ mcp = MCPServer(
     "StudyHub",
     instructions=(
         "Zugriff auf die ILIAS-Kursunterlagen der Uni Mannheim aus der App StudyHub. "
+        "Neu in dieser Installation oder unklar, wo etwas liegt: zuerst studyhub_guide (Einweisung, Orte, Regeln "
+        "für Änderungen); bei Problemen studyhub_diagnose. Vor dem Coachen read_learning_profile lesen. "
         "Ablauf: list_courses → list_files (Pfad suchen) → read_file (Text lesen) → save_thema, "
         "save_summary bzw. save_flashcards. Steht der Inhalt einer PDF nicht im Text (gescannte Folien, "
         "Grafiken, Kästen als Bild), die Seiten mit view_pages als Bilder ansehen. Arbeite nur mit dem Inhalt "
@@ -146,7 +153,9 @@ def coach_prompt(course: str | None = None) -> str:
         "studyhub_overview, save_thema, save_flashcards).",
         "",
         "So arbeitest du:",
-        f"- Verschaffe dir zuerst mit {overview} einen Überblick, wo ich stehe (Lernplan, „nochmal üben“, "
+        "- Lies zuerst mein Lernprofil (read_learning_profile) und richte dich danach. Lernst du etwas Neues "
+        "über meine Lerngewohnheiten, schlag vor, es mit update_learning_profile festzuhalten.",
+        f"- Verschaffe dir dann mit {overview} einen Überblick, wo ich stehe (Lernplan, „nochmal üben“, "
         "Dateien ohne Lernthema), und schlag mir einen konkreten nächsten Schritt für heute vor.",
         "- Inhalte nur aus meinen Unterlagen (read_file), immer mit Datei und Seitenzahl. Steht etwas nicht "
         "drin, sag das.",
@@ -155,7 +164,8 @@ def coach_prompt(course: str | None = None) -> str:
         "- Was wir erarbeiten, darfst du nach kurzer Rückfrage speichern: Lernthemen mit save_thema, "
         "Lernkarten mit save_flashcards. "
         "Es erscheint dann sofort in StudyHub.",
-        f"- Findest du den MCP-Server „{MCP_NAME}“ nicht, sag es mir sofort, statt zu raten.",
+        f"- Findest du den MCP-Server „{MCP_NAME}“ nicht, sag es mir sofort, statt zu raten. Klemmt etwas in "
+        "StudyHub, prüfe es mit studyhub_diagnose; wie StudyHub aufgebaut ist, erklärt studyhub_guide.",
         "",
     ]
     if course:
@@ -334,6 +344,92 @@ def studyhub_overview(
             "ohne_lernthema": [e["id"] for e in entries if e["id"] not in with_thema][:MAX_ENTRIES],
         })
     return {"kurse": modules, "letzter_abgleich": data["sync"]["letzter"]}
+
+
+# --- Einweisung, Zustand, Lernprofil ------------------------------------------
+
+
+def _mirror_pairs() -> list[tuple[Path, str]]:
+    root = core.MIRROR_DIR
+    return [(p, core.nfc(p.relative_to(root).as_posix())) for p in app.mirror_files()]
+
+
+def _schedule_active() -> bool | None:
+    """launchd-Job aktiv? None, wenn nicht prüfbar (Demo-Daten, kein launchctl)."""
+    if app.DEMO:
+        return None
+    try:
+        return schedule.is_active()
+    except OSError:
+        return None
+
+
+@mcp.tool(annotations=READ_ONLY)
+def studyhub_guide() -> str:
+    """Einweisung für neue KI-Instanzen: was StudyHub ist, wo was liegt (mit den echten Pfaden dieser
+    Installation), wie die Teile zusammenhängen, was du ändern darfst und wie, häufige Fehler, letzte Änderungen.
+    Zuerst aufrufen, wenn du StudyHub noch nicht kennst."""
+    return ki_kontext.guide(core.load_config(), demo=app.DEMO)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def studyhub_status() -> dict:
+    """Zustand der Installation: Version, letzter Abgleich, Kurse, Dateien, Markdown-Abdeckung, eingerichtete
+    Funktionen (nur ja/nein), Lernprofil und Zahl protokollierter Änderungen. Keine Zugangsdaten."""
+    return ki_kontext.status(core.load_config(), core.load_state(), _mirror_pairs(), _schedule_active(),
+                             claude_code=claude_cli.binary() is not None, demo=app.DEMO)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def studyhub_diagnose() -> dict:
+    """Sucht Ursachen für Probleme: prüft Einrichtung, Zielordner, Spiegel, Abgleich, Hintergrund-Job,
+    Markdown-Fassungen und gleicht die Protokolle mit dem Fehlerkatalog (docs/fehlerbilder.md) ab. Liefert je
+    gefundenem Fehlerbild Ursache, Prüfung und Lösung."""
+    return ki_kontext.diagnose(core.load_config(), core.load_state(), _mirror_pairs(), _schedule_active(),
+                               demo=app.DEMO)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def read_learning_profile(
+    section: Annotated[str | None, Field(description="Nur diesen Abschnitt, z. B. 'Allgemein' oder einen "
+                                         "Kursnamen (optional)")] = None,
+) -> dict:
+    """Lernprofil der Person (Markdown): Lernzeiten, bevorzugte Formate, Erklärstil, Schwächen, je Kurs eigene
+    Abschnitte. Vor dem Coachen lesen und danach handeln."""
+    try:
+        return ki_kontext.read_profile(section)
+    except ki_kontext.ProfileError as error:
+        raise ToolError(str(error)) from None
+
+
+@mcp.tool(annotations=ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=False,
+                                      open_world_hint=False))
+def update_learning_profile(
+    section: Annotated[str, Field(min_length=1, max_length=120, description="Abschnitt (## Überschrift), z. B. "
+                                  "'Allgemein' oder ein Kursname; fehlt er, wird er angelegt")],
+    markdown: Annotated[str, Field(min_length=1, max_length=ki_kontext.MAX_PROFILE, description="Inhalt in "
+                                   "Markdown, Stichpunkte; Überschriften nur ab ###")],
+    append: Annotated[bool, Field(description="An den Abschnitt anhängen statt ihn zu ersetzen")] = False,
+) -> dict:
+    """Pflegt das Lernprofil: einen Abschnitt ersetzen oder ergänzen. Nur nach Rückfrage bei der Person.
+    Die vorige Fassung wird gesichert (projektpaket/versionen/)."""
+    try:
+        return ki_kontext.update_profile(section, markdown, append)
+    except ki_kontext.ProfileError as error:
+        raise ToolError(str(error)) from None
+
+
+@mcp.tool(annotations=ADD)
+def log_change(
+    title: Annotated[str, Field(min_length=1, max_length=120, description="Kurzer Titel der Änderung")],
+    description: Annotated[str, Field(min_length=1, max_length=3000, description="Was geändert wurde und warum")],
+    undo: Annotated[str, Field(min_length=1, max_length=1000, description="Wie man es rückgängig macht, z. B. "
+                               "'git apply -R patches/2026-12-16-karten.patch'")],
+    files: Annotated[list[str] | None, Field(max_length=50, description="Betroffene Dateien (optional)")] = None,
+) -> dict:
+    """Hält eine Anpassung dieser Installation im Änderungsprotokoll fest (Code, Einstellungen, Kurs-Apps).
+    Nach jeder Änderung aufrufen, die über das Speichern von Lernergebnissen hinausgeht."""
+    return ki_kontext.log_change(title, description, undo, files)
 
 
 # --- Schreiben (nur KI-Cache der jeweiligen Datei) ----------------------------
