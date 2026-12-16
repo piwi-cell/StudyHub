@@ -42,6 +42,7 @@ import goodnotes  # noqa: E402
 import integrations  # noqa: E402
 import libraries  # noqa: E402
 import markdown_docs  # noqa: E402
+import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 import search_index  # noqa: E402
 import studyhub  # noqa: E402
@@ -73,8 +74,11 @@ def search_index_worker() -> None:
                 files = [(p, core.nfc(p.relative_to(MIRROR_DIR).as_posix())) for p in mirror_files()]
                 if added := search_index.index_all(files, stop=_stopping.is_set):
                     core.log(f"Suche: {added} Dateien durchsuchbar gemacht")
-                if made := markdown_docs.ensure_all(files, stop=_stopping.is_set):  # Textfassung für die KI
+                made = markdown_docs.ensure_all(files, stop=_stopping.is_set)  # Textfassung für die KI
+                if made:
                     core.log(f"Markdown: {made} Dokumente als Markdown abgelegt")
+                if added or made:  # neue oder geänderte Dateien: vorhandene Projektpakete auffrischen
+                    projektpaket.refresh_existing(core.load_config())
         except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
             core.log(f"Suche: Aufnahme fehlgeschlagen ({error})")
         _index_wake.wait(INDEX_INTERVAL)
@@ -355,6 +359,7 @@ def rename_app_data(old: str, new: str) -> None:
     cards.rename_folder(old, new, cached_by_path())
     search_index.rename_folder(old, new)
     markdown_docs.rename_folder(old, new)
+    projektpaket.rename_folder(old, new)
     course_skills.rename_folder(old, new)
     chat.rename_folder(old, new)
     core.log(f"Kurs umbenannt: {old} → {new} (Lernstand und KI-Ergebnisse übernommen)")

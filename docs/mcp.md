@@ -27,6 +27,10 @@ Ergebnisse an.
 | `read_learning_profile` | Lernprofil der Person (`projektpaket/lernprofil.md` im Datenordner), ganz oder ein Abschnitt |
 | `update_learning_profile` | Abschnitt des Lernprofils ersetzen oder ergänzen; vorige Fassung wird gesichert (`projektpaket/versionen/`) |
 | `log_change` | Anpassung der Installation im Änderungsprotokoll festhalten (`projektpaket/aenderungen.md`) |
+| `get_course_index` | Inhaltsverzeichnis eines Kurses mit festen Ankern je Datei (`VL03`, `Ü04`, `D01`, `E01`), Seitenzahl und erkannten Aufgaben |
+| `get_slide` | vollständiger Text einer Folie/Seite per Anker, z. B. `[VL03 · F12]`, optional mit Nachbarseiten |
+| `get_task` | vollständiger Text einer Aufgabe oder Teilaufgabe per Anker, z. B. `[Ü04 · A2b]`, auch über Seitengrenzen |
+| `build_project_package` | Projektpaket des Kurses anlegen/auffrischen: `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/) |
 
 **Zusammenfassung zum Lernthema:** `save_thema` legt aus dem Lernthema zusätzlich eine Markdown-
 Zusammenfassung an (Abschnitte „Worum es geht“, „Kernaussagen“, „Wichtige Begriffe“, „Prüfungsrelevant“).
@@ -35,7 +39,8 @@ Eine vorhandene Zusammenfassung von Claude, ChatGPT oder Gemma bleibt dabei unan
 Grenzen, die der Server selbst durchsetzt:
 
 - Lesen nur aus dem Spiegel-Ordner, Pfade laufen über `mirror_path()` (kein `../`, keine Dateien außerhalb).
-- Schreiben nur in den KI-Cache der jeweiligen Datei, ins Lernprofil und ins Änderungsprotokoll. Ein vorhandenes Ergebnis wird nur mit
+- Schreiben nur in den KI-Cache der jeweiligen Datei, ins Lernprofil, ins Änderungsprotokoll und in den
+  Ordner `Projektpaket` eines Kurses. Ein vorhandenes Ergebnis wird nur mit
   `overwrite=true` ersetzt.
 - Keine Werkzeuge zum Löschen, Senden (Telegram, reMarkable), für Einstellungen oder Zugangsdaten.
   Rückgaben enthalten keine Secrets.
@@ -110,6 +115,17 @@ und wie Änderungen ein Update überstehen (Patch unter `projektpaket/patches/`)
 > StudyHub lädt seit gestern nichts mehr. Woran liegt das?
 
 Claude ruft `studyhub_diagnose` auf und nennt Ursache und Lösung aus dem Fehlerkatalog.
+
+### Projektpaket für Claude-Projekte
+
+> Erstelle das Projektpaket für Statistik I.
+
+`build_project_package` legt `<Zielordner>/Statistik I/Projektpaket/` an. Den ganzen Kursordner (Originale plus
+Paket) in ein Claude-Projekt hochladen; Claude findet über `INHALT.md` jedes Dokument und zitiert mit den Ankern.
+Nichts ist gekürzt: Jede Seite steht unter ihrem Anker, Seiten ohne Text mit Hinweis auf das Original. Vorhandene
+Pakete frischt StudyHub nach jedem Abgleich mit neuen oder geänderten Dateien selbst auf. Die Anker bleiben fest
+(`projektpaket/anker.json` im Datenordner); Aufgaben (`A2b`) werden im Text erkannt und können bei ungewöhnlichem
+Layout fehlen, dann gilt der Seitenanker.
 
 ## Testen ohne Claude Desktop
 

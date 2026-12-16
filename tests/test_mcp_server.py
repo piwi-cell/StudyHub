@@ -45,9 +45,11 @@ def test_tools_are_listed_without_delete_or_send():
     assert set(tools) == {"list_courses", "list_files", "read_file", "view_pages", "read_ai_results",
                           "studyhub_overview", "save_thema", "save_summary", "save_flashcards",
                           "studyhub_guide", "studyhub_status", "studyhub_diagnose", "read_learning_profile",
-                          "update_learning_profile", "log_change"}
+                          "update_learning_profile", "log_change", "get_course_index", "get_slide", "get_task",
+                          "build_project_package"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
-    assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change"}
+    assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
+                       "build_project_package"}
     assert all(not t.annotations.destructive_hint for t in tools.values())
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
 

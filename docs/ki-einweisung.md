@@ -31,7 +31,8 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Chat `KI/chat.json`; Kurs-Skills `KI/kurs-skills.json` |
 | Lernstand | `studyhub.json` (Status je Datei), `karten.json` (Lernkarten-Wiederholung), `klausuren.json` |
 | Suche, Bibliotheken | `suchindex.sqlite3`, `bibliothek.sqlite3` |
-| Lernprofil, Änderungsprotokoll, Patches | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/` |
+| Lernprofil, Änderungsprotokoll, Patches, Anker | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/`, `projektpaket/anker.json` im Datenordner |
+| Projektpaket je Kurs | `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/, Originale/) |
 | Zugangsdaten | macOS-Schlüsselbund, Dienst „ILIAS-Sync“ (Uni-ID, API-Keys, Telegram, Notion). Nie auslesen oder ausgeben |
 | Hintergrund-Jobs | `~/Library/LaunchAgents/local.ilias-sync.plist` (Abgleich), `local.ilias-lerner.bibliothek.plist` |
 | Protokolle | `~/Library/Logs/ILIAS-Sync.log` (Abgleich), `ILIAS-Sync-pferd.log` (letzter PFERD-Lauf), `StudyHub.log` (App) |
@@ -49,7 +50,7 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 - `core/`: Abgleich (`sync.py`, `pferd_runner.py`), Kurse, Telegram, GoodNotes, Notion, launchd (`schedule.py`).
 - `server/app.py`: lokale API (FastAPI, nur `127.0.0.1`, Sitzungs-Token). `server/ai.py`: KI-Anbieter und Cache.
   `server/mcp_server.py`: MCP-Server (stdio) für Claude Desktop. `server/ki_kontext.py`: Einweisung, Status,
-  Diagnose, Lernprofil, Änderungsprotokoll.
+  Diagnose, Lernprofil, Änderungsprotokoll. `server/projektpaket.py`: Anker und Projektpaket je Kurs.
 - `ui/studyhub/`: Oberfläche ohne Framework. `main.py`: startet Server und Fenster. `legacy/`: Originalskript, nie ändern.
 - In der Oberfläche heißt ein Kurs „Modul“ (`#/modul/<id>`). Erweiterungen heißen künftig „Bausteine“.
 
@@ -65,6 +66,8 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 | `save_thema`, `save_summary`, `save_flashcards` | Ergebnisse in StudyHub speichern |
 | `read_learning_profile`, `update_learning_profile` | Lernprofil der Person lesen und (nach Rückfrage) pflegen |
 | `log_change` | jede Anpassung an der Installation protokollieren |
+| `get_course_index`, `get_slide`, `get_task` | Inhaltsverzeichnis mit festen Ankern; Folie/Seite bzw. Aufgabe per Anker |
+| `build_project_package` | Projektpaket eines Kurses für Claude-Projekte anlegen oder auffrischen |
 
 Grenzen: kein Löschen, kein Senden, keine Einstellungen, keine Zugangsdaten. Pfade nur innerhalb des Spiegels.
 
@@ -73,7 +76,9 @@ Grenzen: kein Löschen, kein Senden, keine Einstellungen, keine Zugangsdaten. Pf
 1. **Erst orientieren:** `studyhub_guide`, bei Problemen `studyhub_diagnose`. Nicht raten, wo etwas liegt.
 2. **Lernprofil beachten:** `read_learning_profile` lesen und danach handeln (Format, Tempo, Lernzeiten,
    Schwächen). Neue Beobachtungen nach kurzer Rückfrage mit `update_learning_profile` festhalten.
-3. **Inhalte belegen:** nur aus den Unterlagen, mit Datei und Seite. Steht etwas nicht drin, sag das.
+3. **Inhalte belegen:** nur aus den Unterlagen. Zitiere mit Ankern aus `get_course_index` bzw. `INHALT.md`:
+   `[VL03 · F12]` (Vorlesung 3, Folie 12), `[Ü04 · A2b]` (Übung 4, Aufgabe 2b), `[D01 · S3]` (Dokument, Seite).
+   Steht etwas nicht drin, sag das.
 4. **Proaktiv sein:** Fällt dir auf, dass ein Ablauf nicht zu den Lerngewohnheiten passt, etwas fehlt oder
    wiederholt klemmt, schlag eine konkrete Änderung vor (was, warum, Aufwand, wie rückgängig) und setze sie
    nach Zustimmung um.

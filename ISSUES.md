@@ -142,7 +142,13 @@ Schritt 1 · KI-Einweisung
 - [x] Tests `tests/test_ki_kontext.py`, `tests/test_mcp_server.py`
 - [ ] Live-Test in Claude Desktop auf dem Mac (neue Instanz: Einweisung, Diagnose, Lernprofil)
 
-Schritt 2 · Projektpaket je Kurs (vollständig, feste Anker wie `[VL03 · F12]`, `get_slide`, `get_task`)
+Schritt 2 · Projektpaket je Kurs
+- [x] `server/projektpaket.py`: feste Anker je Datei (`anker.json`, Nummer aus dem Dateinamen), Seiten `F`/`S`, Aufgaben `A2b` (heuristisch)
+- [x] Paket in `<Zielordner>/<Kurs>/Projektpaket/`: INHALT.md, STUDYHUB.md, KURS.md, Markdown/ vollständig (leere Seiten mit Hinweis), Originale/ nur für fehlende oder veraltete Dateien
+- [x] MCP `get_course_index`, `get_slide`, `get_task`, `build_project_package`; Auffrischen vorhandener Pakete im Hintergrund, Anker ziehen beim Umbenennen mit
+- [x] Tests `tests/test_projektpaket.py`
+- [ ] Am Mac: Paket für einen echten Kurs erzeugen, Kursordner in ein Claude-Projekt laden, Zitate mit Ankern prüfen
+
 Schritt 3 · Oberfläche (Knopf im Kurs, Anker im Lernplan)
 
 ### H12 · Gemini als vierter KI-Anbieter
