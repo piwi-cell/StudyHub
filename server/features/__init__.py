@@ -105,6 +105,53 @@ def active_ids(registry: list[Feature] | None = None) -> list[str]:
     return [f.id for f in (REGISTRY if registry is None else registry) if active(f, config)]
 
 
+def adopt_installation(registry: list[Feature] | None = None) -> None:
+    """Bestandsübernahme beim Start: Jeder Baustein ohne Schalter bekommt einen festen. War er früher fester
+    Teil von StudyHub (existed_before) und ist die Installation schon eingerichtet (Uni-ID), bleibt er an;
+    sonst gilt default_enabled. Danach entscheidet nur noch der Katalog."""
+    config = core.load_config()
+    entries = config.get("features", {})
+    pending = [f for f in (REGISTRY if registry is None else registry) if "enabled" not in entries.get(f.id, {})]
+    if not pending:
+        return
+    existing = bool(config.get("uni_id"))
+    decided = {f.id: (f.existed_before and existing) or f.default_enabled for f in pending}
+
+    def write(c: dict) -> None:
+        for feature_id, on in decided.items():
+            c.setdefault("features", {}).setdefault(feature_id, {}).setdefault("enabled", on)
+
+    core.update_config(write)
+    kept = [f.name for f in pending if decided[f.id]]
+    if kept:
+        core.log(f"Bausteine: aus der bisherigen Installation übernommen: {', '.join(kept)}")
+
+
+# Startpakete im Einrichtungsassistenten: Name -> welche Bausteine an sind
+PACKS = {
+    "dateien": lambda feature: False,  # nur der Kern: Abgleich, Dateien, Weitergabe
+    "lernen": lambda feature: feature.kind == "werkzeug",
+    "alles": lambda feature: True,
+}
+
+
+def apply_pack(name: str, registry: list[Feature] | None = None) -> None:
+    """Schaltet die Bausteine nach einem Startpaket; nur tatsächliche Änderungen lösen Start/Stopp aus."""
+    choose = PACKS[name]
+    config = core.load_config()
+    for feature in REGISTRY if registry is None else registry:
+        if enabled(feature, config) != choose(feature):
+            set_enabled(feature, choose(feature))
+
+
+def catalog(registry: list[Feature] | None = None) -> list[dict]:
+    """Einträge für den Katalog in den Einstellungen (GET /api/features)."""
+    config = core.load_config()
+    return [{"id": f.id, "name": f.name, "kind": f.kind, "description": f.description,
+             "enabled": enabled(f, config), "active": active(f, config), "missing": missing(f)}
+            for f in (REGISTRY if registry is None else registry)]
+
+
 def set_enabled(feature: Feature, on: bool) -> None:
     """Schaltet ohne Neustart: speichert den Schalter, startet bzw. stoppt den Hintergrund-Thread."""
     core.update_config(lambda c: c.setdefault("features", {}).setdefault(feature.id, {}).update(enabled=on))
@@ -191,6 +238,7 @@ def running() -> list[str]:
 def start_all() -> None:
     """Beim Start der App: jeden aktiven Baustein migrieren und starten."""
     _app_stopping.clear()
+    adopt_installation()
     config = core.load_config()
     for feature in REGISTRY:
         if active(feature, config):

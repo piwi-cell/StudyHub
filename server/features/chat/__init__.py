@@ -88,7 +88,7 @@ FEATURE = Feature(
     data_version=1,
     router=router,
     ui=("chat.js",),
-    default_enabled=True,  # bis zum Katalog (Phase 1, PR 8) an, damit nichts verschwindet; danach ab Werk aus
+    existed_before=True,  # Bestandsinstallationen behalten ihn eingeschaltet (features.adopt_installation)
     migrate=migrate,
     on_course_renamed=lambda ctx, old, new: logic.rename_folder(ctx.data_dir, old, new),
 )

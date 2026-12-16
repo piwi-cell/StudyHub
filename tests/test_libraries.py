@@ -13,6 +13,12 @@ AUTH = {"x-app-token": "test-token"}
 DATA = core.APP_DIR / "libraries"  # Datenordner des Bausteins
 
 
+@pytest.fixture(autouse=True)
+def switched_on():
+    """Bausteine sind ab Werk aus; diese Tests prüfen den eingeschalteten libraries."""
+    core.save_config({**core.load_config(), "features": {"libraries": {"enabled": True}}})
+
+
 def _row(percent, seats, ampel, slug, name, info="Öffnungs&shy;zeiten: Mo–Fr 8–18&nbsp;Uhr"):
     return (f'<tr><td class="" title="{percent} % von {seats} Arbeitsplätzen sind belegt"><div class="available-seats-'
             f'table-status"><span class="sr-only">Auslastung</span><span aria-hidden="true">{percent}&nbsp;%</span>'

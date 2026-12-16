@@ -4,8 +4,9 @@
 // Einrichtungs-Assistent beim ersten Start:
 //   1. Mit Uni-ID und Passwort bei ILIAS anmelden   (POST /api/account)
 //   2. Kurse auswählen                              (PATCH /api/courses, wie auf der Seite „Kurse“)
-//   3. KI wählen (optional), mit Hinweis, was dabei den Mac verlässt (PATCH /api/settings)
-//   4. Zielordner wählen und ersten Abgleich starten (PATCH /api/settings, POST /api/sync)
+//   3. Umfang: Startpaket „Nur Dateien“, „Lernen“ oder „Alles“ (POST /api/features/pack)
+//   4. KI wählen (optional), mit Hinweis, was dabei den Mac verlässt (PATCH /api/settings)
+//   5. Zielordner wählen und ersten Abgleich starten (PATCH /api/settings, POST /api/sync)
 // Während des Abgleichs füllt sich die Liste mit den neuen Dateien (GET /api/status).
 // Das Passwort geht nur an den lokalen Server; der legt es im Schlüsselbund ab.
 // =====================================================
@@ -16,7 +17,7 @@ const EINRICHTUNG = {
   abgleich: null, // { start, dateien, neue: [...], fertig }
 };
 
-const SCHRITTE = ["Anmelden", "Kurse", "KI", "Erster Abgleich"];
+const SCHRITTE = ["Anmelden", "Kurse", "Umfang", "KI", "Erster Abgleich"];
 
 function schrittLeiste() {
   return `
@@ -31,7 +32,7 @@ function schrittLeiste() {
 }
 
 EINSTELLUNGEN.seiteEinrichtung = function () {
-  return rahmen("Mit Uni-Login verbinden", "In vier Schritten holt StudyHub deine Kurse aus ILIAS.", () => {
+  return rahmen("Mit Uni-Login verbinden", "In fünf Schritten holt StudyHub deine Kurse aus ILIAS.", () => {
     const s = EINSTELLUNGEN.settings;
     if (s.demo) {
       return `
@@ -41,7 +42,7 @@ EINSTELLUNGEN.seiteEinrichtung = function () {
           <p>Die Demo arbeitet mit Beispielkursen und fragt ILIAS nie ab. Starte StudyHub.app ohne „--demo“, um dich mit deiner Uni-ID anzumelden.</p>
         </div>`;
     }
-    const inhalt = { 1: schrittAnmelden, 2: schrittKurse, 3: schrittKi, 4: schrittAbgleich }[EINRICHTUNG.schritt](s);
+    const inhalt = { 1: schrittAnmelden, 2: schrittKurse, 3: schrittUmfang, 4: schrittKi, 5: schrittAbgleich }[EINRICHTUNG.schritt](s);
     return `<div class="einrichtung mit-aura"><div class="aura" aria-hidden="true"></div>${schrittLeiste()}${inhalt}</div>`;
   });
 };
@@ -88,6 +89,41 @@ function schrittKurse() {
     </section>`;
 }
 
+// Startpakete: welche Bausteine an sind (wie features.PACKS im Server)
+const PAKETE = {
+  dateien: { name: "Nur Dateien", text: "Der Kern: Abgleich, Dokumente, Lernplan und Weitergabe, ohne zusätzliche Bausteine.", an: () => false },
+  lernen: { name: "Lernen", text: "Dazu die Lernwerkzeuge", an: (b) => b.kind === "werkzeug" },
+  alles: { name: "Alles", text: "Alle Bausteine", an: () => true },
+};
+
+function paketAktuell(liste) {
+  return Object.keys(PAKETE).find((p) => liste.every((b) => b.enabled === PAKETE[p].an(b))) || "";
+}
+
+function schrittUmfang() {
+  const liste = EINSTELLUNGEN.bausteine || [];
+  const aktuell = paketAktuell(liste);
+  const karten = Object.entries(PAKETE).map(([id, p]) => {
+    const namen = liste.filter(p.an).map((b) => esc(b.name));
+    return `
+      <button class="paket glas-stark" data-aktion="live-e-paket" data-wert="${id}" data-fokus="e-paket-${id}" aria-pressed="${aktuell === id}">
+        <span class="einst-titel">${aktuell === id ? icon("haken", 16) : ""} ${p.name}</span>
+        <span class="klein">${p.text}${id !== "dateien" && namen.length ? `: ${namen.join(", ")}` : id !== "dateien" ? " (noch keine vorhanden)" : ""}</span>
+      </button>`;
+  }).join("");
+  return `
+    <section class="einrichtung-karte glas">
+      <h2>${icon("plus", 22)} Wie viel StudyHub darf es sein?</h2>
+      <p>StudyHub startet schlank: Dateien aus ILIAS holen und sortieren. Alles Weitere sind Bausteine, die du hier oder später unter Einstellungen › Bausteine dazuschaltest.</p>
+      <div class="pakete" role="group" aria-label="Startpaket">${karten}</div>
+      ${aktuell ? "" : '<p class="klein">Eigene Auswahl aus den Einstellungen.</p>'}
+      <div class="einrichtung-knoepfe">
+        <button class="knopf-hell" data-aktion="live-e-schritt" data-wert="2">Zurück</button>
+        <button class="pille" data-aktion="live-e-schritt" data-wert="4">Weiter ${icon("pfeil", 18)}</button>
+      </div>
+    </section>`;
+}
+
 // Hinweis je Anbieter und das Feld für seinen API-Key (Name in PATCH /api/settings, gespeichert?, Platzhalter)
 function kiAnbieter(s, p) {
   return {
@@ -126,8 +162,8 @@ function schrittKi(s) {
         er über deinen API-Key ab.</p>
       </div>
       <div class="einrichtung-knoepfe">
-        <button class="knopf-hell" data-aktion="live-e-schritt" data-wert="2">Zurück</button>
-        <button class="pille" data-aktion="live-e-schritt" data-wert="4">${a.bereit ? "Weiter" : "Ohne KI weiter"} ${icon("pfeil", 18)}</button>
+        <button class="knopf-hell" data-aktion="live-e-schritt" data-wert="3">Zurück</button>
+        <button class="pille" data-aktion="live-e-schritt" data-wert="5">${a.bereit ? "Weiter" : "Ohne KI weiter"} ${icon("pfeil", 18)}</button>
       </div>
     </section>`;
 }
@@ -154,7 +190,7 @@ function schrittAbgleich(s) {
         <div class="einst-chips">${s.folder_suggestions.map((f) => `
           <button type="button" class="chip chip-klein" data-aktion="live-e-vorschlag" data-pfad="${esc(f.path)}" title="${esc(f.hint)}">${esc(f.label)}</button>`).join("")}</div>
         <div class="einrichtung-knoepfe">
-          <button type="button" class="knopf-hell" data-aktion="live-e-schritt" data-wert="3">Zurück</button>
+          <button type="button" class="knopf-hell" data-aktion="live-e-schritt" data-wert="4">Zurück</button>
           <button class="pille">${icon("sync", 18)} Ersten Abgleich starten</button>
         </div>
       </form>
@@ -200,6 +236,12 @@ EINSTELLUNGEN.klick = async function (ds) {
     EINRICHTUNG.schritt = Number(ds.wert);
     neuZeichnen();
     window.scrollTo({ top: 0 });
+  } else if (ds.aktion === "live-e-paket") {
+    try {
+      await bausteineUebernehmen(await api("/api/features/pack", { method: "POST", body: { pack: ds.wert } }));
+    } catch (fehler) {
+      zeigeToast(fehler.message);
+    }
   } else if (ds.aktion === "live-e-vorschlag") {
     const feld = document.querySelector('[data-form="einrichtung-start"] input[name="wert"]');
     if (feld) feld.value = ds.pfad.replace(/&amp;/g, "&");

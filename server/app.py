@@ -322,6 +322,38 @@ def include_new(body: IncludeNew) -> dict:
     return {"ok": True}
 
 
+# --- Bausteine (Katalog) --------------------------------------------------------
+
+
+class FeatureSwitch(BaseModel):
+    enabled: bool
+
+
+class FeaturePack(BaseModel):
+    pack: Literal["dateien", "lernen", "alles"]
+
+
+@app.get("/api/features", dependencies=[api])
+def feature_catalog() -> dict:
+    return {"features": features.catalog()}
+
+
+@app.patch("/api/features/{feature_id}", dependencies=[api])
+def switch_feature(feature_id: str, body: FeatureSwitch) -> dict:
+    try:
+        feature = features.get(feature_id)
+    except KeyError:
+        raise HTTPException(404, "Baustein nicht gefunden") from None
+    features.set_enabled(feature, body.enabled)
+    return {"features": features.catalog()}
+
+
+@app.post("/api/features/pack", dependencies=[api])
+def feature_pack(body: FeaturePack) -> dict:
+    features.apply_pack(body.pack)
+    return {"features": features.catalog()}
+
+
 # --- Dateien ------------------------------------------------------------------
 
 
