@@ -191,3 +191,9 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Der Schalter „Abschrift durch Claude“ ist an, aber Claude Code (Abo) ist nicht installiert oder nicht angemeldet; oder Claude hat für ein Bild keine Abschrift geliefert (Zeitlimit, Kontingent).
 - **Prüfung:** Einstellungen › KI › Claude Abo: Status „angemeldet“? Liegen unter `ecoreps/<kürzel>/text/` Dateien?
 - **Lösung:** Bei Claude anmelden und den Abgleich neu starten; fertige Abschriften bleiben im Cache, nur fehlende werden nachgeholt. Das PDF entsteht auch ohne Abschrift; sie wird beim nächsten Abgleich ergänzt.
+
+### F26 · ecoreps: Videos werden nicht geladen
+- **Symptom:** Der ecoreps-Abgleich meldet „Video …: HTTP Error 403“, „weniger als 5 GB frei“ oder „zuerst einen Zielordner wählen“; unter `<Kurs>/ecoreps/Videos/` fehlt etwas.
+- **Ursache:** 403: Vimeo liefert ecoreps-Videos nur mit der ecoreps-Seite als Referer aus; ändert ecoreps oder Vimeo das Verfahren, braucht yt-dlp ein Update. Platz: StudyHub lädt nicht, wenn danach weniger als 5 GB frei wären. Zielordner: Videos liegen nur dort, nie im Spiegel.
+- **Prüfung:** Ist der Bereich in den ecoreps-Einstellungen angehakt? Steht das Video in `ecoreps/<kürzel>/videos.json` (dann gilt es als geladen, auch wenn die Datei gelöscht wurde)?
+- **Lösung:** Platz schaffen oder Bereiche abwählen; bei 403 StudyHub aktualisieren (neues yt-dlp). Ein Video erneut laden: seinen Eintrag aus `videos.json` entfernen und abgleichen.

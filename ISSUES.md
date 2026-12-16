@@ -204,7 +204,8 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [ ] B: drei echte Kapitel (Zusammenfassung, Aufgabe, Altklausur) neben dem alten PDF verglichen
 - [x] C: Abschrift je Bild mit Claude (Abo, Schalter „Abschrift durch Claude“, Standard aus) → Markdown mit LaTeX und unsichtbare Textebene im PDF
 - [ ] C: am Mac 20 Bilder stichprobenartig gegen die Abschrift geprüft (auch WebP-Bilder der Altklausuren)
-- [ ] D: Video-Download (yt-dlp, imageio-ffmpeg: Freigabe offen), Karten verlinken auf dem Mac das lokale Video
+- [x] D: Video-Download (yt-dlp, imageio-ffmpeg: freigegeben 16.12.) direkt in den Zielordner unter `<Kurs>/ecoreps/Videos/`, nie an Tablets; Bereiche einzeln abwählbar, Platzschutz 5 GB
+- [ ] D: am Mac ein Kurs vollständig geladen (Bild und Ton zusammengeführt), zweiter Lauf überspringt alles
 - [ ] E: Baustein-Hülle (Katalog-Schalter, Standard aus), sobald das Fundament steht
 
 ### H9 · Tests und Qualität (laufend)

@@ -17,7 +17,7 @@ import segno
 import ai
 import core
 import markdown_docs
-from ecoreps import parse, render, store, transcribe
+from ecoreps import parse, render, store, transcribe, videos
 from ecoreps.fetch import LoginRequired
 
 IMAGE_SUFFIXES = {".png", ".webp", ".jpg", ".jpeg", ".gif", ".svg"}
@@ -44,11 +44,13 @@ def _folder_name(chapter) -> str:
 
 def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 progress: Callable[[int, int, str], None] | None = None,
-                transcriber: Callable[[list[Path], str], dict[Path, str]] | None = None) -> dict:
+                transcriber: Callable[[list[Path], str], dict[Path, str]] | None = None,
+                downloader: Callable | None = None) -> dict:
     """Gleicht einen Kurs ab. Liefert Zähler und die Liste neuer bzw. geänderter PDFs (relativ zum Spiegel).
 
     Mit der Einstellung „abschrift“ schreibt Claude dabei jedes noch nicht abgeschriebene Bild ab
-    (transcriber, Standard transcribe.transcribe; Tests ersetzen ihn)."""
+    (transcriber, Standard transcribe.transcribe; Tests ersetzen ihn). Mit der Einstellung „videos“ lädt er
+    danach die Videos der nicht ausgelassenen Bereiche (downloader, Standard videos.download_with_ytdlp)."""
     folder = store.course_folders().get(slug)
     if not folder:
         raise store.StoreError("Kurs ist noch keinem Kursordner zugeordnet")
@@ -64,7 +66,9 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
     course = parse.parse_course(skeleton)
     index = store.load_index(slug)
     entries = [(col, ch, parents) for col, ch, parents in course.walk_paths() if ch.has_content]
-    result = {"kapitel": len(entries), "neu": [], "unveraendert": 0, "fehler": [], "abgeschrieben": 0}
+    result = {"kapitel": len(entries), "neu": [], "unveraendert": 0, "fehler": [], "abgeschrieben": 0,
+              "videos": [], "videos_vorhanden": 0}
+    parsed = []  # Kapitel mit Abschnitten, für die Videos
     base = store.tech_dir() / slug
     for number, (column, chapter, parents) in enumerate(entries, 1):
         if stop():
@@ -80,6 +84,7 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 raw = client.chapter(chapter.id)
                 store.save_raw(raw_file, raw)
             parse.parse_chapter(raw, chapter)
+            parsed.append((column, chapter, parents))
             if not any(p.image_url for p in chapter.parts):
                 index[chapter.id] = {"stand": listed}
                 continue
@@ -120,10 +125,26 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             core.log(f"ecoreps: {_folder_name(chapter)}: {message}")
             result["fehler"].append(f"{_folder_name(chapter)}: {message}")
     store.save_index(slug, index)
+    if settings["videos"] and not stop():
+        _sync_videos(slug, folder, course, parsed, settings, stop, progress, downloader, result)
     core.log(f"ecoreps: {course.title}: {len(result['neu'])} PDF neu oder geändert, {result['abgeschrieben']} Bilder "
              f"abgeschrieben, "
              f"{result['unveraendert']} unverändert, {len(result['fehler'])} Fehler")
     return result
+
+
+def _sync_videos(slug, folder, course, parsed, settings, stop, progress, downloader, result) -> None:
+    """Videos nach den PDFs laden: dauert lange und darf die PDFs nie aufhalten."""
+    jobs = videos.plan(course, parsed, set(settings["videos_aus"].get(slug, [])))
+    video_progress = (lambda done, total, title: progress(done, total, f"Video: {title}")) if progress else None
+    try:
+        loaded = videos.sync_videos(slug, folder, jobs, stop, video_progress, downloader)
+    except store.StoreError as error:
+        result["fehler"].append(f"Videos: {error}")
+        return
+    result["videos"] = loaded["geladen"]
+    result["videos_vorhanden"] = loaded["vorhanden"]
+    result["fehler"].extend(loaded["fehler"])
 
 
 def _note(result: dict, chapter, note: str) -> None:

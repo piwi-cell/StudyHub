@@ -1243,11 +1243,24 @@ def ecoreps_stop() -> dict:
 class EcorepsSettings(BaseModel):
     loesungen: Literal["inline", "ende"] | None = None
     abschrift: bool | None = None
+    videos: bool | None = None
 
 
 @app.patch("/api/ecoreps/einstellungen", dependencies=[api])
 def ecoreps_settings(body: EcorepsSettings) -> dict:
     """Lösungen unter der Aufgabe („inline“) oder am Kapitelende („ende“); Abschrift der Bilder durch Claude
-    beim Abgleich (Textebene im PDF und Markdown-Fassung, verbraucht Claude-Kontingent)."""
+    beim Abgleich (Textebene im PDF und Markdown-Fassung, verbraucht Claude-Kontingent); Videos laden
+    (direkt in den Zielordner, nie an Tablets)."""
     return ecoreps.store.save_settings(body.model_dump(exclude_none=True))
+
+
+class EcorepsVideoColumn(BaseModel):
+    bereich: str
+    videos: bool
+
+
+@app.patch("/api/ecoreps/kurse/{kurs}/videos", dependencies=[api])
+def ecoreps_video_column(kurs: str, body: EcorepsVideoColumn) -> dict:
+    """Videos eines Bereichs laden oder auslassen (Speicher begrenzen)."""
+    return ecoreps.store.set_video_column(_ecoreps_slug(kurs), body.bereich, body.videos)
 
