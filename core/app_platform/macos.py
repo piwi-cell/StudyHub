@@ -27,6 +27,36 @@ def open_url(url: str) -> None:
     subprocess.run(["open", url], check=False)
 
 
+_url_handlers: list = []  # hält das Objective-C-Objekt am Leben
+_url_callbacks: list = []
+
+
+def on_open_url(handler) -> None:
+    """Adressen eigener Schemata (Info.plist: CFBundleURLTypes) kommen als Apple Event „GURL“ an die App."""
+    try:
+        import objc
+        from Foundation import NSAppleEventManager, NSObject
+    except ImportError:  # ohne PyObjC (Terminal-Installation): Links öffnen dann nichts
+        return
+
+    def code(text: str) -> int:
+        return int.from_bytes(text.encode("ascii"), "big")
+
+    if not _url_handlers:
+        class StudyHubURLHandler(NSObject):
+            @objc.typedSelector(b"v@:@@")
+            def handleURL_withReply_(self, event, _reply):
+                url = event.paramDescriptorForKeyword_(code("----")).stringValue()
+                for callback in _url_callbacks:
+                    callback(str(url))
+
+        target = StudyHubURLHandler.alloc().init()
+        _url_handlers.append(target)
+        NSAppleEventManager.sharedAppleEventManager().setEventHandler_andSelector_forEventClass_andEventID_(
+            target, "handleURL:withReply:", code("GURL"), code("GURL"))
+    _url_callbacks.append(handler)
+
+
 def notify(title: str, message: str) -> None:
     _osascript(["on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run"],
                title, message, capture=True)

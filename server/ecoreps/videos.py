@@ -8,12 +8,20 @@ Videos gehen nie an Tablets: Sie liegen nicht im Spiegel (von dort kopiert der A
 und GoodNotes), sondern direkt im Zielordner unter <Kurs>/ecoreps/Videos/<Bereich>/…/<Nr Titel>[ · Video n].mp4,
 gegliedert wie die PDFs; „Video n“ ist dieselbe Nummer wie auf der Videokarte im PDF. Jedes Video wird
 einmal geladen (Index je Kurs nach Vimeo-ID); was du dort löschst, wird nicht erneut geladen.
+
+Die Videokarte im PDF verlinkt auf studyhub://video/<kurs>/<vimeo-id>. Vorschau öffnet weder file:-Links
+noch Launch-Aktionen oder relative Links (Mac-Test 16.12.2026), wohl aber Links eines eigenen Schemas nach
+einer Rückfrage. macOS gibt den Klick an StudyHub (Info.plist: CFBundleURLTypes, main.py), open_video_url()
+sucht das Video im Index und öffnet es. Der Link nennt nur Kurs und Video, nicht den Pfad: verschobene
+Ordner brechen keine PDFs.
 """
 
+import re
 import shutil
 from collections.abc import Callable
 from pathlib import Path
 
+import app_platform
 import core
 from ecoreps import store
 
@@ -31,6 +39,43 @@ class VideoError(Exception):
 
 def _folder_name(chapter) -> str:
     return " ".join(x for x in (chapter.nr, chapter.title) if x)
+
+
+SCHEME = "studyhub"
+
+
+def video_url(slug: str, vimeo_id: str) -> str:
+    return f"{SCHEME}://video/{store._slug(slug)}/{vimeo_id}"
+
+
+def video_path(url: str) -> Path:
+    """Datei zu einem Link studyhub://video/<kurs>/<vimeo-id>; StoreError, wenn es sie nicht gibt."""
+    match = re.fullmatch(rf"{SCHEME}://video/([A-Za-z0-9][A-Za-z0-9_-]{{0,80}})/(\d{{1,20}})/?", url.strip())
+    if not match:
+        raise store.StoreError("Unbekannter StudyHub-Link")
+    slug, vimeo_id = match.groups()
+    folder = store.course_folders().get(slug)
+    entry = store.load_video_index(slug).get(vimeo_id)
+    if not folder or not entry:
+        raise store.StoreError("Dieses Video ist (noch) nicht geladen")
+    root = store.video_root(folder)
+    path = (root / entry["datei"]).resolve()
+    if root.resolve() not in path.parents:
+        raise store.StoreError("Ungültiger Videopfad")
+    if not path.is_file():
+        raise store.StoreError(f"Video nicht gefunden, wohl gelöscht oder verschoben: {entry['datei']}")
+    return path
+
+
+def open_video_url(url: str) -> None:
+    """Klick auf eine Videokarte: Video mit der Standard-App (QuickTime) öffnen, sonst Hinweis zeigen."""
+    try:
+        path = video_path(url)
+    except store.StoreError as error:
+        core.log(f"ecoreps: Videolink {url}: {error}")
+        app_platform.alert("StudyHub", str(error))
+        return
+    app_platform.open_path(path)
 
 
 def _existing(path: Path) -> Path:

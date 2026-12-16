@@ -212,3 +212,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Bausteine (`server/features/`) lassen sich einzeln abschalten (`config.json` → `features.<id>.enabled`); fehlt eine Fähigkeit der Plattform (`requires`), bleibt er aus. Beim ersten Start nach dem Update ziehen alte Daten in den Datenordner des Bausteins um (Chat: `KI/chat.json` → `chat/chat.json`); lag dort schon eine Datei, liegt der alte Stand als `chat.json.alt` daneben.
 - **Prüfung:** `features` in `/api/status`; `config.json` → `features`; `<id>/feature.json` (Datenstand); gibt es `<id>/*.alt`?
 - **Lösung:** Baustein in `config.json` einschalten (später im Katalog unter Einstellungen). Verlauf aus `chat.json.alt` nur nach Rückfrage mit `chat.json` zusammenführen.
+
+### F28 · ecoreps: Klick auf die Videokarte öffnet kein Video
+- **Symptom:** In Vorschau passiert beim Klick auf „Video öffnen“ nichts, oder macOS meldet, dass kein Programm die Adresse `studyhub://…` öffnen kann; oder StudyHub zeigt „Dieses Video ist (noch) nicht geladen“ bzw. „Video nicht gefunden“.
+- **Erkennung:** `ecoreps: Videolink `
+- **Ursache:** Das Schema `studyhub://` kennt macOS erst, wenn die App mit aktuellem `scripts/make_app.sh` gebaut wurde (Installer). Hinweise von StudyHub: Video noch nicht geladen (Bereich abgewählt, Schalter aus) oder die Datei unter `<Kurs>/ecoreps/Videos/` wurde gelöscht oder verschoben. Vorschau fragt vor dem Öffnen nach („In anderer App öffnen“); das ist gewollt.
+- **Prüfung:** Öffnet `open "studyhub://video/<kürzel>/<vimeo-id>"` im Terminal StudyHub? Steht die Vimeo-ID in `ecoreps/<kürzel>/videos.json`, und liegt die Datei dort?
+- **Lösung:** StudyHub mit dem Installer aktualisieren (registriert das Schema neu). Fehlt das Video: Eintrag aus `videos.json` entfernen und abgleichen.

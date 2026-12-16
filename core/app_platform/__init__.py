@@ -57,6 +57,12 @@ def open_url(url: str) -> None:
     backend.open_url(url)
 
 
+def on_open_url(handler) -> None:
+    """handler(url) aufrufen, wenn das System eine Adresse eines eigenen Schemas (studyhub://…) an die App gibt,
+    z. B. beim Klick auf eine Videokarte im PDF. Muss vor dem Start der Ereignisschleife (webview.start) stehen."""
+    backend.on_open_url(handler)
+
+
 # --- Dialoge und Mitteilungen -------------------------------------------------
 
 

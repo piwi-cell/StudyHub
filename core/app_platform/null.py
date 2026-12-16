@@ -29,6 +29,10 @@ def open_url(url: str) -> None:
     CALLS.append(("open_url", url))
 
 
+def on_open_url(handler) -> None:
+    CALLS.append(("on_open_url", handler))
+
+
 def notify(title: str, message: str) -> None:
     CALLS.append(("notify", title, message))
 

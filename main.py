@@ -199,6 +199,11 @@ def main() -> None:
             return
 
     mac_app_identity()
+    # Klick auf eine Videokarte im ecoreps-PDF: macOS gibt studyhub://video/… an die App (auch, wenn es
+    # StudyHub dafür erst startet); das Video öffnet dann in der Standard-App (QuickTime)
+    from ecoreps import videos as ecoreps_videos
+
+    platform().on_open_url(ecoreps_videos.open_video_url)
     import webview
 
     class Bridge:

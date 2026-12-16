@@ -164,7 +164,7 @@ def _chapter_videos(slug, folder, course, entry, state, stop, result, progress=N
 
 
 def _video_links(slug: str, folder: str, chapter) -> dict[str, str]:
-    """Vimeo-ID -> file:-URL der geladenen Videos dieses Kapitels (nur vorhandene Dateien)."""
+    """Vimeo-ID -> studyhub://-Link der geladenen Videos dieses Kapitels (nur vorhandene Dateien)."""
     ids = {v.vimeo_id for part in chapter.parts for v in part.videos}
     if not ids:
         return {}
@@ -177,7 +177,7 @@ def _video_links(slug: str, folder: str, chapter) -> dict[str, str]:
     for vimeo_id in ids & index.keys():
         path = root / index[vimeo_id]["datei"]
         if path.is_file():
-            links[vimeo_id] = path.absolute().as_uri()
+            links[vimeo_id] = videos.video_url(slug, vimeo_id)
     return links
 
 
