@@ -458,8 +458,9 @@ def _package_call(function, *args):
 
 @mcp.tool(annotations=READ_ONLY)
 def get_course_index(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> str:
-    """Inhaltsverzeichnis eines Kurses (INHALT.md des Projektpakets): jede Datei mit festem Anker (VL03, Ü04,
-    D01, E01), Seitenzahl, erkannten Aufgaben. Mit den Ankern liefern get_slide und get_task genau die Stelle.
+    """Inhaltsverzeichnis eines Kurses (INHALT.md des Projektpakets): jede Datei mit festem Anker (VL03
+    Vorlesung, Ü04 Übungsblatt, L04 Lösung, T03 Tutorium, K02 Klausur, D01 Sonstiges, E01 eigene Datei),
+    Seitenzahl, erkannten Aufgaben. Mit den Ankern liefern get_slide und get_task genau die Stelle.
     Zitiere Inhalte mit diesen Ankern, z. B. [VL03 · F12] oder [Ü04 · A2b]."""
     return _package_call(projektpaket.course_index, _course_name(course), core.load_config())
 

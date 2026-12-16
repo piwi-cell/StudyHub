@@ -174,7 +174,7 @@ def status(config: dict, state: dict, files: list[tuple[Path, str]], schedule_ac
 # --- Diagnose -----------------------------------------------------------------
 
 ENTRY = re.compile(r"^### (F\d+) · (.+)$", re.M)
-FIELD = re.compile(r"^- \*\*(Symptom|Erkennung|Ursache|Prüfung|Lösung):\*\* (.+(?:\n  .+)*)", re.M)
+FIELD = re.compile(r"^- \*\*(Symptom|Erkennung|Bereich|Ursache|Prüfung|Lösung):\*\* (.+(?:\n  .+)*)", re.M)
 
 
 def error_patterns(text: str | None = None) -> list[dict]:
@@ -190,14 +190,17 @@ def error_patterns(text: str | None = None) -> list[dict]:
         entries.append({
             "id": head.group(1), "titel": head.group(2).strip(), "symptom": fields.get("Symptom"),
             "erkennung": pattern.strip("`") if pattern.startswith("`") else None,
-            "ursache": fields.get("Ursache"), "pruefung": fields.get("Prüfung"), "loesung": fields.get("Lösung"),
+            "bereich": fields.get("Bereich"), "ursache": fields.get("Ursache"), "pruefung": fields.get("Prüfung"),
+            "loesung": fields.get("Lösung"),
         })
     return entries
 
 
-def _matches(entries: list[dict], lines: list[str], now: float, failed_run: bool, pferd: list[str]) -> list[dict]:
+def _matches(entries: list[dict], lines: list[str], now: float, failed_run: bool, pferd: list[str],
+             last_success: float | None = None) -> list[dict]:
     """Fehlerbilder in den Protokollen: ILIAS-Sync.log der letzten LOG_DAYS Tage, das PFERD-Protokoll nur,
-    wenn der letzte Abgleich gescheitert ist (es enthält immer nur den letzten Lauf)."""
+    wenn der letzte Abgleich gescheitert ist (es enthält immer nur den letzten Lauf). Fehler des Abgleichs,
+    nach denen ein Abgleich gelungen ist, gelten als nicht mehr aktuell."""
     recent, current = [], None
     for line in lines:
         current = _stamp(line) or current  # Folgezeilen (Traceback) gehören zur letzten Zeitangabe
@@ -215,7 +218,8 @@ def _matches(entries: list[dict], lines: list[str], now: float, failed_run: bool
         hits = [(stamp, line) for stamp, line in sources if pattern.search(line)]
         if hits:
             stamp, line = hits[-1]
-            found.append({"id": entry["id"], "titel": entry["titel"], "treffer": len(hits),
+            current = not (entry.get("bereich") == "Abgleich" and stamp and last_success and stamp < last_success)
+            found.append({"id": entry["id"], "titel": entry["titel"], "treffer": len(hits), "aktuell": current,
                           "letzte_zeile": line.strip()[:400],
                           "zeit": time.strftime("%Y-%m-%d %H:%M", time.localtime(stamp)) if stamp else "letzter Lauf",
                           "ursache": entry["ursache"], "pruefung": entry["pruefung"], "loesung": entry["loesung"]})
@@ -263,8 +267,13 @@ def diagnose(config: dict, state: dict, files: list[tuple[Path, str]], schedule_
     check("Markdown-Fassungen", None, f"{coverage['text'] + coverage['claude']} von {coverage['lesbar']} lesbaren "
           f"Dateien, {coverage['gescannt']} gescannt, {coverage['fehlt']} fehlen (entstehen im Hintergrund)")
 
-    found = _matches(error_patterns(), lines, now, sync["erfolgreich"] is False, _log_lines(core.PFERD_LOG, 400))
-    worst = {c["status"] for c in checks} | ({"warnung"} if found else set())
+    successes = [_stamp(line) for line in lines if "  ILIAS: abgeglichen" in line]
+    found = _matches(error_patterns(), lines, now, sync["erfolgreich"] is False, _log_lines(core.PFERD_LOG, 400),
+                     max(filter(None, successes), default=None))
+    for f in found:
+        if not f["aktuell"]:
+            f["hinweis"] = "vor dem letzten erfolgreichen Abgleich, vermutlich erledigt"
+    worst = {c["status"] for c in checks} | ({"warnung"} if any(f["aktuell"] for f in found) else set())
     result = "fehler" if "fehler" in worst else "warnung" if "warnung" in worst else "ok"
     return {"ergebnis": result, "pruefungen": checks, "fehlerbilder": found,
             "hinweis": "Fehlerbilder stammen aus docs/fehlerbilder.md; die vollständigen Protokolle stehen unter "

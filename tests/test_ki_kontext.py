@@ -170,3 +170,17 @@ def test_profile_backups_are_capped(monkeypatch):
     for n in range(5):
         ki_kontext.update_profile("Allgemein", f"- {n}")
     assert len(list((ki_kontext.data_dir() / "versionen").glob("lernprofil-*.md"))) == 2
+
+
+def test_diagnose_old_sync_errors_before_a_success_are_not_warnings():
+    """Praxistest: „keine Verbindung“ um 10:00, danach erfolgreich abgeglichen → kein Grund zur Warnung."""
+    target = core.APP_DIR / "Ziel"
+    target.mkdir()
+    _log(_line(5, "ILIAS: keine Verbindung zu ILIAS"), _line(4, "Unerwarteter Fehler:"),
+         _line(1, "ILIAS: abgeglichen, 0 neu, 0 geändert"))
+    config = {"uni_id": "max", "target_dir": str(target), "courses": {}}
+    files = [_mirror("Mathe/Skript.txt")]
+    result = ki_kontext.diagnose(config, {"crawl_failures": 0}, files, schedule_active=True, now=NOW)
+    found = {f["id"]: f for f in result["fehlerbilder"]}
+    assert set(found) == {"F04", "F09"} and not any(f["aktuell"] for f in found.values())
+    assert "vermutlich erledigt" in found["F04"]["hinweis"] and result["ergebnis"] == "ok"

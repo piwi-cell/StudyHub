@@ -27,7 +27,7 @@ Ergebnisse an.
 | `read_learning_profile` | Lernprofil der Person (`projektpaket/lernprofil.md` im Datenordner), ganz oder ein Abschnitt |
 | `update_learning_profile` | Abschnitt des Lernprofils ersetzen oder ergänzen; vorige Fassung wird gesichert (`projektpaket/versionen/`) |
 | `log_change` | Anpassung der Installation im Änderungsprotokoll festhalten (`projektpaket/aenderungen.md`) |
-| `get_course_index` | Inhaltsverzeichnis eines Kurses mit festen Ankern je Datei (`VL03`, `Ü04`, `D01`, `E01`), Seitenzahl und erkannten Aufgaben |
+| `get_course_index` | Inhaltsverzeichnis eines Kurses mit festen Ankern je Datei (`VL` Vorlesung, `Ü` Übungsblatt, `L` Lösung, `T` Tutorium, `K` Klausur, `D` Sonstiges, `E` eigene Datei), Seitenzahl und erkannten Aufgaben |
 | `get_slide` | vollständiger Text einer Folie/Seite per Anker, z. B. `[VL03 · F12]`, optional mit Nachbarseiten |
 | `get_task` | vollständiger Text einer Aufgabe oder Teilaufgabe per Anker, z. B. `[Ü04 · A2b]`, auch über Seitengrenzen |
 | `build_project_package` | Projektpaket des Kurses anlegen/auffrischen: `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/) |
@@ -124,8 +124,10 @@ Claude ruft `studyhub_diagnose` auf und nennt Ursache und Lösung aus dem Fehler
 Paket) in ein Claude-Projekt hochladen; Claude findet über `INHALT.md` jedes Dokument und zitiert mit den Ankern.
 Nichts ist gekürzt: Jede Seite steht unter ihrem Anker, Seiten ohne Text mit Hinweis auf das Original. Vorhandene
 Pakete frischt StudyHub nach jedem Abgleich mit neuen oder geänderten Dateien selbst auf. Die Anker bleiben fest
-(`projektpaket/anker.json` im Datenordner); Aufgaben (`A2b`) werden im Text erkannt und können bei ungewöhnlichem
-Layout fehlen, dann gilt der Seitenanker.
+(`projektpaket/anker.json` im Datenordner). Aufgaben (`A2b`) werden im Text erkannt: „Aufgabe 2“, „2. Aufgabe“,
+„A2:“, römisch „II:“, Teilaufgaben „a)“ bzw. „(a)“ in Folge. Wiederholt sich eine Aufgabe (Lösungsfolien), heißt
+der weitere Anker „(Fortsetzung)“, und `get_task` liefert alle Teile zusammen. Bei ungewöhnlichem Layout gilt
+der Seitenanker.
 
 ## Testen ohne Claude Desktop
 
