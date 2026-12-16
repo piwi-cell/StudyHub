@@ -119,6 +119,7 @@ def sync_videos(slug: str, course_folder: str, jobs: list[dict], stop: Callable[
                 break
             if shutil.disk_usage(_existing(root)).free < MIN_FREE:
                 result["fehler"].append("Videos: weniger als 5 GB frei, Laden angehalten")
+                result["voll"] = True
                 break
             if progress:
                 progress(number, len(todo), job["title"])
@@ -138,6 +139,4 @@ def sync_videos(slug: str, course_folder: str, jobs: list[dict], stop: Callable[
             result["geladen"].append(written)
     finally:
         shutil.rmtree(temp, ignore_errors=True)  # halbe Downloads nie liegen lassen
-    core.log(f"ecoreps: {len(result['geladen'])} Videos geladen, {result['vorhanden']} schon vorhanden, "
-             f"{len(result['fehler'])} Fehler")
     return result

@@ -182,7 +182,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 
 ### F24 · ecoreps: PDF als „aktualisiert“-Kopie im Zielordner
 - **Symptom:** Im Zielordner liegt neben einem ecoreps-PDF eine Kopie „… (aktualisiert TT.MM.)“.
-- **Ursache:** Gewollt: ecoreps hat das Kapitel geändert (oder die Einstellung „Lösungen im PDF“ wurde umgestellt). Der Abgleich überschreibt im Zielordner nie, damit Notizen in der alten Fassung bleiben.
+- **Ursache:** Gewollt: ecoreps hat das Kapitel geändert, die Einstellung „Lösungen im PDF“ wurde umgestellt, oder ein Video wurde nachgeladen (die Videokarte verlinkt dann das lokale Video). Der Abgleich überschreibt im Zielordner nie, damit Notizen in der alten Fassung bleiben.
 - **Prüfung:** Wurde die Einstellung „Lösungen im PDF“ geändert?
 - **Lösung:** Alte Fassung bei Bedarf selbst löschen; sie wird nicht erneut kopiert.
 

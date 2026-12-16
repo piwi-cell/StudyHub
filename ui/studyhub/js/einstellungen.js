@@ -272,7 +272,7 @@ function ecorepsKarte() {
       <button class="segment-knopf" data-aktion="live-e-eco-loesungen" data-wert="${wert}" aria-pressed="${e.einstellungen.loesungen === wert}">${text}</button>`).join("")}</div>`)}
     ${zeile("Abschrift durch Claude", "schreibt jedes Bild einmal ab: Text im PDF durchsuchbar, Kapitel als Markdown für Chat, Suche und Projektpaket. Verbraucht Abo-Kontingent (FIMA: rund 1000 Bilder), Formeln können Abschreibfehler haben",
       schalter("eco-abschrift", e.einstellungen.abschrift, "Abschrift durch Claude"))}
-    ${zeile("Videos herunterladen", "nach den PDFs, direkt im Zielordner in den Kursordner unter ecoreps/Videos, gegliedert wie die PDFs. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
+    ${zeile("Videos herunterladen", "direkt im Zielordner unter Kursordner/ecoreps/Videos, gegliedert wie die PDFs; die Videokarten im PDF öffnen dann das lokale Video. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
       schalter("eco-videos", e.einstellungen.videos, "Videos herunterladen"))}
     ${stand ? `<p class="klein">${stand}${laeuft && a.aufgabe === "abgleich" ? ` <button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>` : ""}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");

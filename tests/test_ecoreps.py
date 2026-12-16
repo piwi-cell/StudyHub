@@ -156,6 +156,23 @@ def test_render_qr_and_custom_link():
     assert "<svg data-url='studyhub://video/1006954759'>" in html
 
 
+def test_render_local_video_keeps_qr_on_ecoreps():
+    html = _rendered(CHAPTER, "c11", video_link=lambda v: f"file:///Bibliothek/{v.vimeo_id}.mp4",
+                     qr=lambda url: f"<svg data-url='{url}'></svg>")
+    assert 'href="file:///Bibliothek/1006954558.mp4"' in html and "Video öffnen" in html
+    assert "<svg data-url='https://ecoreps.de/courses/course/" in html and "data-url='file:" not in html
+
+
+def test_sync_rerenders_when_video_arrives(library):
+    client = FakeClient()
+    pipeline.sync_course("demo", client)  # Videos aus: Karte auf ecoreps
+    assert "file://" not in client.pdf_inputs[0][0]
+    store.save_settings({"videos": True})
+    again = FakeClient()
+    result = pipeline.sync_course("demo", again, downloader=_fake_downloader([]))
+    assert len(result["videos"]) == 2 and again.calls["pdf"] == 1 and "file://" in again.pdf_inputs[0][0]
+
+
 def test_render_solutions_at_end():
     inline = _rendered(EXAM, "c2")
     assert inline.index("t1.png") < inline.index("l1.png") < inline.index("t2.png")
@@ -636,7 +653,10 @@ def test_sync_downloads_videos_into_library_not_mirror(library):
     client = FakeClient(chapters={"c11": CHAPTER, "c111": {"_id": "c111", "sections": []}, "c2": DUP})
     result = pipeline.sync_course("demo", client, downloader=_fake_downloader(calls))
     assert len(result["neu"]) == 2 and len(result["videos"]) == 3 and result["fehler"] == []
-    assert (library / "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4").is_file()
+    video = library / "Videos/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme · Video 1.mp4"
+    assert video.is_file()
+    html = next(h for h, footer in client.pdf_inputs if "Zahlungsströme" in footer)
+    assert f'href="{video.absolute().as_uri()}"' in html and "Video öffnen" in html  # Karte verlinkt lokal
     assert not list(core.MIRROR_DIR.rglob("*.mp4"))  # nie im Spiegel, also nie an GoodNotes
     assert not (store.tech_dir() / "demo" / "video-tmp").exists()
     assert store.load_video_index("demo")["2000000001"]["bytes"] == 300
