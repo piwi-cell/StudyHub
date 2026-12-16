@@ -213,7 +213,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Prüfung:** `features` in `/api/status`; `config.json` → `features`; `<id>/feature.json` (Datenstand); gibt es `<id>/*.alt`?
 - **Lösung:** Baustein in `config.json` einschalten (später im Katalog unter Einstellungen). Verlauf aus `chat.json.alt` nur nach Rückfrage mit `chat.json` zusammenführen.
 
-### F28 · ecoreps: Klick auf die Videokarte öffnet kein Video
+### F29 · ecoreps: Klick auf die Videokarte öffnet kein Video
 - **Symptom:** In Vorschau passiert beim Klick auf „Video öffnen“ nichts, oder macOS meldet, dass kein Programm die Adresse `studyhub://…` öffnen kann; oder StudyHub zeigt „Dieses Video ist (noch) nicht geladen“ bzw. „Video nicht gefunden“.
 - **Erkennung:** `ecoreps: Videolink `
 - **Ursache:** Das Schema `studyhub://` kennt macOS erst, wenn die App mit aktuellem `scripts/make_app.sh` gebaut wurde (Installer). Hinweise von StudyHub: Video noch nicht geladen (Bereich abgewählt, Schalter aus) oder die Datei unter `<Kurs>/ecoreps/Videos/` wurde gelöscht oder verschoben. Vorschau fragt vor dem Öffnen nach („In anderer App öffnen“); das ist gewollt.
