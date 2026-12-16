@@ -19,6 +19,10 @@ from ecoreps import store
 
 MIN_FREE = 5 * 1024**3  # nicht laden, wenn danach weniger als 5 GB frei wären
 PLAYER = "https://player.vimeo.com/video/{}"
+# Warnungen von yt-dlp, die beim Laden der ecoreps-Videos immer kommen und folgenlos sind (Mac-Test 16.12.2026:
+# alle Videos vollständig mit Bild und Ton): fehlendes curl_cffi für „impersonation“ und eine nicht lesbare
+# XML-Antwort von Vimeo, auf die yt-dlp verzichtet.
+HARMLESS = ("no impersonate target is available", "Failed to parse XML")
 
 
 class VideoError(Exception):
@@ -74,7 +78,8 @@ def download_with_ytdlp(vimeo_id: str, referer: str, target_stem: Path, stop: Ca
             pass
 
         def warning(self, msg):
-            core.log(f"ecoreps-Video {vimeo_id}: {msg}")
+            if not any(known in msg for known in HARMLESS):
+                core.log(f"ecoreps-Video {vimeo_id}: {msg}")
 
         def error(self, msg):
             core.log(f"ecoreps-Video {vimeo_id}: {msg}")

@@ -343,9 +343,9 @@ def test_sync_course_setting_change_resets_pdf():
     store.save_settings({"loesungen": "ende"})
     client = FakeClient()
     result = pipeline.sync_course("demo", client)
-    assert client.calls["pdf"] == 2  # neu gesetzt; das Kapitel ohne Lösungen bleibt inhaltsgleich
+    assert client.calls["pdf"] == 1  # nur das Kapitel mit Lösungen wird neu gesetzt (Mac-Test 16.12.)
     assert result["neu"] == ["FIMA/ecoreps/02 Altklausuren nach Termin/01.01 Aufgabe 1.pdf"]
-    assert 'class="solutions"' in client.pdf_inputs[1][0]
+    assert 'class="solutions"' in client.pdf_inputs[0][0]
 
 
 def test_sync_course_continues_after_chapter_error():

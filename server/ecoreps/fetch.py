@@ -83,15 +83,20 @@ def login(slug: str, timeout: int = LOGIN_TIMEOUT) -> str:
                         pass
 
             page.on("response", on_response)
-            page.goto(f"{SITE}/{slug}")
+            # Nicht auf „load“ warten: Während der Anmeldung (Keycloak-Weiterleitung) kommt das Ereignis oft
+            # nicht, und Playwright bräche nach 30 s ab, obwohl die Anmeldung gelingt (Mac-Test 16.12.2026).
+            page.goto(f"{SITE}/{slug}", wait_until="commit", timeout=60000)
             for _ in range(timeout):
-                page.wait_for_timeout(1000)
+                if page.is_closed():
+                    break
+                try:
+                    page.wait_for_timeout(1000)
+                except Exception:  # Fenster während des Wartens geschlossen
+                    break
                 if state["user"] and not state["user"].startswith("anonymous"):
                     page.wait_for_timeout(2000)  # Seite die Sitzung speichern lassen
                     core.log("ecoreps: angemeldet")
                     return state["user"][:6] + "…"
-                if page.is_closed():
-                    break
             raise EcorepsError("Keine Anmeldung erkannt (Fenster geschlossen oder Zeit abgelaufen)")
         finally:
             context.close()

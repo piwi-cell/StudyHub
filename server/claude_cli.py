@@ -8,6 +8,11 @@ Aufruf laut code.claude.com/docs/en/headless und /cli-reference:
   (`--disable-slash-commands`), eigene System-Anweisung, nur ausdrücklich erlaubte Werkzeuge (`--tools`),
   alles andere wird ohne Rückfrage abgelehnt (`--permission-mode dontAsk`), keine gespeicherte Sitzung.
 - Anmeldung: `claude auth status` (JSON, Exit 0 = angemeldet), `claude auth login` öffnet den Browser.
+  `auth status` meldet auch eine abgelaufene Anmeldung als angemeldet (am Mac beobachtet 16.12.2026: erst der
+  Aufruf antwortet „Login expired“). Deshalb merkt sich run() eine abgelaufene Anmeldung in EXPIRED_FILE;
+  status() meldet dann „abgelaufen“, bis ein Aufruf wieder gelingt (Probe bei status(refresh=True)).
+- Umgebung: Variablen einer umgebenden Claude-Code-Sitzung (CLAUDECODE, CLAUDE_CODE_*, ANTHROPIC_*) werden
+  nicht weitergegeben, sonst nutzt `claude` deren Anmeldung bzw. Endpunkt statt des Abos.
 """
 
 import json
@@ -23,6 +28,8 @@ import core
 WORK_DIR = core.APP_DIR / "KI" / "claude-arbeitsordner"  # leer: keine CLAUDE.md, keine Projekt-Hooks
 TIMEOUT = 900  # Sekunden; Kurs-Skills über viele Dokumente dauern
 MAX_STDIN = 9_500_000  # Claude Code nimmt höchstens 10 MB über stdin
+EXPIRED_FILE = core.APP_DIR / "KI" / "claude-anmeldung-abgelaufen"
+PROBE_MODEL = "claude-haiku-5-5"  # günstigster Probeaufruf nach abgelaufener Anmeldung
 STATUS_TTL = 60  # Sekunden, so lange gilt ein geprüfter Anmeldestatus
 # Aus dem Finder gestartet kennt die App nur einen kurzen PATH: übliche Installationsorte selbst prüfen
 CANDIDATES = (Path.home() / ".local/bin/claude", Path.home() / ".claude/local/claude",
@@ -41,20 +48,48 @@ def binary() -> str | None:
     return next((str(p) for p in CANDIDATES if p.is_file() and os.access(p, os.X_OK)), None)
 
 
+def _env() -> dict[str, str]:
+    """Umgebung für `claude`, ohne Einstellungen einer umgebenden Claude-Code-Sitzung."""
+    return {k: v for k, v in os.environ.items()
+            if not (k == "CLAUDECODE" or k.startswith("CLAUDE_CODE_") or k.startswith("ANTHROPIC_"))}
+
+
+def _mark_expired(expired: bool) -> None:
+    if expired:
+        EXPIRED_FILE.parent.mkdir(parents=True, exist_ok=True)
+        EXPIRED_FILE.write_text(time.strftime("%Y-%m-%d %H:%M:%S"), encoding="utf-8")
+    else:
+        EXPIRED_FILE.unlink(missing_ok=True)
+    _status["checked"] = 0.0
+
+
+def _probe() -> bool:
+    """Kleinster echter Aufruf: gilt die Anmeldung wieder?"""
+    try:
+        run("Antworte nur mit: ok", "Antworte knapp.", PROBE_MODEL)
+        return True
+    except CLIError:
+        return False
+
+
 def status(refresh: bool = False) -> dict:
-    """{installed, logged_in, method, email}. Wird kurz zwischengespeichert, der Aufruf dauert etwas."""
+    """{installed, logged_in, expired, method, email}. Wird kurz zwischengespeichert, der Aufruf dauert etwas.
+    refresh=True prüft frisch; nach abgelaufener Anmeldung mit einem kleinen Probeaufruf."""
     if not refresh and _status["value"] and time.time() - _status["checked"] < STATUS_TTL:
         return _status["value"]
     claude = binary()
-    value = {"installed": bool(claude), "logged_in": False, "method": "none", "email": ""}
+    value = {"installed": bool(claude), "logged_in": False, "expired": False, "method": "none", "email": ""}
     if claude:
         try:
-            done = subprocess.run([claude, "auth", "status"], capture_output=True, text=True, timeout=20)
+            done = subprocess.run([claude, "auth", "status"], capture_output=True, text=True, timeout=20,
+                                  env=_env())
             data = json.loads(done.stdout or "{}")
             value.update(logged_in=done.returncode == 0 and bool(data.get("loggedIn")),
                          method=str(data.get("authMethod") or "none"), email=str(data.get("email") or ""))
         except (OSError, subprocess.TimeoutExpired, ValueError) as error:
             core.log(f"Claude: Anmeldestatus nicht lesbar ({error})")
+        if value["logged_in"] and EXPIRED_FILE.exists() and not (refresh and _probe()):
+            value.update(logged_in=False, expired=True)
     _status.update(checked=time.time(), value=value)
     return value
 
@@ -91,7 +126,7 @@ def run(prompt: str, system: str, model: str, schema: dict | None = None, read_d
         command += ["--json-schema", json.dumps(schema, ensure_ascii=False)]
     try:
         done = subprocess.run(command, input=prompt, capture_output=True, text=True, timeout=TIMEOUT,
-                              cwd=WORK_DIR, encoding="utf-8")
+                              cwd=WORK_DIR, encoding="utf-8", env=_env())
     except subprocess.TimeoutExpired:
         raise CLIError("Claude hat zu lange gebraucht, bitte noch einmal versuchen") from None
     except OSError as error:
@@ -104,7 +139,8 @@ def run(prompt: str, system: str, model: str, schema: dict | None = None, read_d
     if data.get("is_error") or done.returncode != 0:
         message = str(data.get("result") or data.get("subtype") or "unbekannter Fehler")
         if "login" in message.lower() or "auth" in message.lower():
-            _status["checked"] = 0.0
+            _mark_expired(True)
+            core.log(f"Claude: Anmeldung ungültig ({message[:120]})")
             raise CLIError("Claude ist nicht angemeldet (Einstellungen › KI › Bei Claude anmelden)")
         raise CLIError(f"Claude: {message[:300]}")
     if schema:
@@ -113,6 +149,8 @@ def run(prompt: str, system: str, model: str, schema: dict | None = None, read_d
         output = data["structured_output"]
     else:
         output = str(data.get("result") or "")
+    if EXPIRED_FILE.exists():
+        _mark_expired(False)
     usage = data.get("usage") or {}
     return {"output": output, "model": model,
             "tokens_in": usage.get("input_tokens", 0), "tokens_out": usage.get("output_tokens", 0),
