@@ -4,7 +4,8 @@
 // Kurse und Einstellungen der App im StudyHub-Design.
 // Sie sprechen dieselben Endpunkte an wie ui/app.js:
 //   /api/courses (Kurse an/aus, umbenennen), /api/settings, /api/account, /api/ai/providers,
-//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Anmeldung, Abgleich, Lösungen)
+//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Anmeldung, Abgleich, Lösungen),
+//   /api/features (Bausteine ein/aus, Startpakete)
 // Ohne laufende App (kein Token) zeigen sie nur einen Hinweis.
 // Zugangsdaten und API-Keys gehen nur an den lokalen Server (der legt sie im Schlüsselbund ab)
 // und werden nie angezeigt.
@@ -18,6 +19,7 @@ const EINSTELLUNGEN = {
   busy: "", // gerade laufende Aktion, z. B. "account"
   umbenennen: null, // Kurs-Titel, der gerade umbenannt wird
   ecoreps: null, // Antwort von /api/ecoreps
+  bausteine: null, // Liste aus /api/features (Katalog)
 };
 
 const KI_NAMEN = { "claude-abo": "Claude (Abo)", claude: "Claude (API-Key)", openai: "ChatGPT", gemini: "Gemini", gemma: "Gemma" };
@@ -33,9 +35,10 @@ async function einstellungenLaden() {
   if (EINSTELLUNGEN.laedt) return;
   EINSTELLUNGEN.laedt = true;
   try {
-    const [settings, providers, kurse, nutzung, ecoreps] = await Promise.all([api("/api/settings"), api("/api/ai/providers"),
-      api("/api/courses"), api("/api/ai/usage").catch(() => null), api("/api/ecoreps").catch(() => null)]);
-    Object.assign(EINSTELLUNGEN, { settings, providers, kurse, nutzung, ecoreps, fehler: null });
+    const [settings, providers, kurse, nutzung, ecoreps, katalog] = await Promise.all([api("/api/settings"), api("/api/ai/providers"),
+      api("/api/courses"), api("/api/ai/usage").catch(() => null), api("/api/ecoreps").catch(() => null),
+      api("/api/features").catch(() => null)]);
+    Object.assign(EINSTELLUNGEN, { settings, providers, kurse, nutzung, ecoreps, bausteine: katalog?.features || null, fehler: null });
     if (ecoreps?.laeuft) ecorepsBeobachten();
   } catch (fehler) {
     EINSTELLUNGEN.fehler = fehler.message; // nicht endlos neu versuchen
@@ -106,6 +109,31 @@ const geheim = (name, gespeichert, platzhalter) => `
 // Geschätzte Kosten in US-Dollar, z. B. „0,84 $“ oder „unter 0,01 $“
 const dollar = (betrag) => betrag > 0 && betrag < 0.01 ? "unter 0,01 $"
   : `${betrag.toLocaleString("de-DE", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} $`;
+
+// ---------- Bausteine (Katalog) ----------
+
+const BAUSTEIN_ARTEN = { quelle: "Quelle", werkzeug: "Werkzeug", ziel: "Ziel", kontext: "Kontext" };
+
+function bausteineKarte() {
+  const liste = EINSTELLUNGEN.bausteine;
+  if (!liste) return "";
+  const zeilen = liste.map((b) => zeile(
+    `${esc(b.name)} <span class="chip chip-klein">${BAUSTEIN_ARTEN[b.kind] || esc(b.kind)}</span>`,
+    esc(b.description) + (b.missing.length ? ` · Auf diesem Gerät nicht verfügbar (${esc(b.missing.join(", "))})` : ""),
+    schalter(`baustein:${b.id}`, b.enabled, `${esc(b.name)} einschalten`, b.missing.length > 0 && !b.enabled),
+  )).join("");
+  return karte("Bausteine", "plus", zeilen || '<p class="klein">Noch keine Bausteine vorhanden.</p>',
+    "StudyHub startet schlank. Schalte dazu, was du brauchst; ausgeschaltete Bausteine verschwinden aus der App, ihre Daten bleiben.");
+}
+
+// Nach einer Änderung: aktive Liste setzen und die App-Daten neu laden (Tabs, Seiten, Knöpfe der Bausteine)
+async function bausteineUebernehmen(katalog) {
+  EINSTELLUNGEN.bausteine = katalog.features;
+  FEATURES.setzeAktive(katalog.features.filter((b) => b.active).map((b) => b.id));
+  neuZeichnen();
+  await LIVE.laden().catch(() => {});
+  neuZeichnen();
+}
 
 const bereit = (ja, text = "bereit") => `<span class="status ${ja ? "status-erledigt" : "status-offen"}">${ja ? text : "nicht eingerichtet"}</span>`;
 
@@ -223,7 +251,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}`);
 
-    return `<div class="einst-raster">${zugang}${abgleich}${ecorepsKarte()}${ki}${weitergabe}${info}</div>`;
+    return `<div class="einst-raster">${zugang}${abgleich}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${info}</div>`;
   });
 };
 
@@ -427,6 +455,10 @@ document.addEventListener("change", async (e) => {
     } else if (name === "eco-abschrift") {
       EINSTELLUNGEN.ecoreps.einstellungen = await api("/api/ecoreps/einstellungen", { method: "PATCH", body: { abschrift: feld.checked } });
       zeigeToast(feld.checked ? "Abschrift beim nächsten Abgleich" : "Abschrift aus");
+    } else if (name.startsWith("baustein:")) {
+      const katalog = await api(`/api/features/${name.slice(9)}`, { method: "PATCH", body: { enabled: feld.checked } });
+      zeigeToast(`${katalog.features.find((b) => b.id === name.slice(9))?.name || "Baustein"} ${feld.checked ? "eingeschaltet" : "ausgeschaltet"}`);
+      await bausteineUebernehmen(katalog);
     } else if (name.startsWith("kurs:")) {
       await api("/api/courses", { method: "PATCH", body: { title: entschluesseln(name.slice(5)), sync: feld.checked } });
       await kurseNeuLaden();

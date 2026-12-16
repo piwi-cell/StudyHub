@@ -1703,6 +1703,15 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .einrichtung-form .pille, .einrichtung-form .knopf-hell { align-self: flex-start; }
 .einrichtung-knoepfe { display: flex; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
 .einrichtung-liste { max-height: 380px; overflow-y: auto; }
+
+/* Startpakete (Einrichtung, Schritt „Umfang“) */
+.pakete { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin: 14px 0; }
+.paket {
+  display: flex; flex-direction: column; gap: 4px; align-items: flex-start; text-align: left;
+  padding: 14px; border: 1px solid transparent; border-radius: var(--r-14); color: var(--ink); font: inherit; cursor: pointer;
+}
+.paket[aria-pressed="true"] { border-color: var(--akzent-flaeche-2); box-shadow: var(--glas-rim), var(--schatten-1); }
+.paket:focus-visible { outline: 2px solid var(--akzent-flaeche-2); outline-offset: 2px; }
 .einrichtung-dateien .zeile { min-height: 44px; }
 .einrichtung-dateien .zeile:first-child { animation: einblenden 320ms var(--ease); }
 .einrichtung-karte .pille:disabled .icon, .einrichtung-form .pille:disabled .icon { animation: drehen .9s linear infinite; }

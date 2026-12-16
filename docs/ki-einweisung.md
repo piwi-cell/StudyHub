@@ -61,6 +61,10 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 - `server/features/`: Bausteine (abschaltbare Funktionen). Je Baustein ein Paket `<id>/` mit einem `FEATURE`
   (Vertrag in `contract.py`), Daten nur unter `APP_DIR/<id>/`, Schalter in `config.json` → `features.<id>.enabled`,
   ab Werk aus. Ein ausgeschalteter Baustein antwortet mit 404 („… ist ausgeschaltet“), das ist kein Fehler.
+  Ein- und ausgeschaltet wird unter Einstellungen › Bausteine (`GET /api/features`, `PATCH /api/features/<id>`) oder
+  im Einrichtungsassistenten über ein Startpaket („Nur Dateien“, „Lernen“ = alle Werkzeuge, „Alles“;
+  `POST /api/features/pack`). Bestandsinstallationen (Uni-ID schon eingerichtet) behalten beim ersten Start nach dem
+  Update die Bausteine an, die vorher fester Teil von StudyHub waren (`existed_before`); danach gilt nur der Schalter.
   In der Oberfläche: `ui/studyhub/features/<id>.js` mit `FEATURES.register()` (`js/features.js`); Tabs, Seiten
   und Knöpfe ausgeschalteter Bausteine fehlen einfach.
 - `ui/studyhub/`: Oberfläche ohne Framework. `main.py`: startet Server und Fenster. `legacy/`: Originalskript, nie ändern.

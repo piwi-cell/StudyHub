@@ -223,3 +223,71 @@ def test_studyhub_data_lists_active_features(registry):
     assert client.get("/api/studyhub", headers=AUTH).json()["features"] == []
     features.set_enabled(feature, True)
     assert client.get("/api/studyhub", headers=AUTH).json()["features"] == ["probe"]
+
+
+# --- Katalog, Bestandsübernahme, Startpakete ----------------------------------------
+
+
+def test_registered_features_are_off_by_default():
+    """Lean-Grundversion: kein Baustein ist ab Werk an."""
+    assert not any(feature.default_enabled for feature in features.REGISTRY)
+
+
+def test_new_installation_starts_lean(registry):
+    registry.extend([_feature(existed_before=True), _feature(id="neu", router=None)])
+    features.adopt_installation()
+    assert core.load_config()["features"] == {"probe": {"enabled": False}, "neu": {"enabled": False}}
+
+
+def test_existing_installation_keeps_former_core_features(registry):
+    core.save_config({**core.load_config(), "uni_id": "mmuster",
+                      "features": {"probe": {"alarm": {"schwelle": 85}}}})  # Eintrag ohne Schalter
+    registry.extend([_feature(existed_before=True), _feature(id="neu", router=None)])
+    features.adopt_installation()
+    assert core.load_config()["features"] == {"probe": {"alarm": {"schwelle": 85}, "enabled": True},
+                                              "neu": {"enabled": False}}
+    features.set_enabled(registry[0], False)
+    features.adopt_installation()  # einmalig: ein späterer Start schaltet nicht wieder ein
+    assert core.load_config()["features"]["probe"]["enabled"] is False
+
+
+def test_start_all_adopts_before_starting(registry):
+    calls = []
+    core.save_config({**core.load_config(), "uni_id": "mmuster"})
+    registry.append(_feature(existed_before=True, start=calls.append))
+    features.start_all()
+    for _ in range(100):
+        if calls:
+            break
+        threading.Event().wait(0.01)
+    assert calls and features.enabled(registry[0])
+
+
+@pytest.mark.parametrize(("pack", "expected"), [("dateien", set()), ("lernen", {"probe"}),
+                                                 ("alles", {"probe", "ablage"})])
+def test_packs_switch_by_kind(registry, pack, expected):
+    registry.extend([_feature(), _feature(id="ablage", kind="ziel", router=None)])
+    features.apply_pack(pack)
+    assert {f.id for f in registry if features.enabled(f)} == expected
+
+
+def test_pack_only_touches_changed_features(registry):
+    calls = []
+    registry.append(_feature(on_disable=lambda ctx: calls.append("aus")))
+    features.apply_pack("dateien")  # schon aus: kein on_disable
+    assert calls == []
+
+
+def test_catalog_endpoints(registry):
+    registry.append(_feature(requires=("goodnotes",)))  # Null-Backend hat kein GoodNotes
+    client = TestClient(app)
+    entry = client.get("/api/features", headers=AUTH).json()["features"][0]
+    assert entry == {"id": "probe", "name": "Probe", "kind": "werkzeug", "description": "Test.",
+                     "enabled": False, "active": False, "missing": ["goodnotes"]}
+    answer = client.patch("/api/features/probe", json={"enabled": True}, headers=AUTH).json()
+    assert answer["features"][0]["enabled"] is True and answer["features"][0]["active"] is False
+    assert client.post("/api/features/pack", json={"pack": "dateien"}, headers=AUTH).json()["features"][0][
+        "enabled"] is False
+    assert client.patch("/api/features/fehlt", json={"enabled": True}, headers=AUTH).status_code == 404
+    assert client.post("/api/features/pack", json={"pack": "mehr"}, headers=AUTH).status_code == 422
+    assert client.get("/api/features").status_code == 403
