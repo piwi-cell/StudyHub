@@ -11,12 +11,6 @@ from app import app
 AUTH = {"x-app-token": "test-token"}
 
 
-@pytest.fixture(autouse=True)
-def no_real_launchd_job(monkeypatch, tmp_path):
-    """Nie den echten launchd-Job sehen: ist die Hintergrundmessung am Mac an, wäre „hintergrund“ sonst True."""
-    monkeypatch.setattr(libraries, "PLIST", tmp_path / "LaunchAgents" / f"{libraries.LABEL}.plist")
-
-
 def _row(percent, seats, ampel, slug, name, info="Öffnungs&shy;zeiten: Mo–Fr 8–18&nbsp;Uhr"):
     return (f'<tr><td class="" title="{percent} % von {seats} Arbeitsplätzen sind belegt"><div class="available-seats-'
             f'table-status"><span class="sr-only">Auslastung</span><span aria-hidden="true">{percent}&nbsp;%</span>'
@@ -84,18 +78,16 @@ def test_endpoints(monkeypatch):
     assert client.patch("/api/libraries/background", headers=AUTH, json={"aktiv": True}).status_code == 400
 
 
-def test_background_job(monkeypatch, tmp_path):
-    calls = []
-    monkeypatch.setattr(libraries, "PLIST", tmp_path / "job.plist")
-    monkeypatch.setattr(libraries, "_launchctl", lambda *args: calls.append(args) or type("R", (), {"returncode": 0})())
+def test_background_job(platform_calls):
+    import app_platform
+
     libraries.background_start()
-    assert libraries.PLIST.exists() and libraries.background_active()
-    import plistlib
-    job = plistlib.loads(libraries.PLIST.read_bytes())
+    assert app_platform.job_installed(libraries.LABEL) and libraries.background_active()
+    job = app_platform.job_definition(libraries.LABEL)
     assert job["StartInterval"] == libraries.INTERVAL and job["ProgramArguments"][-1] == "--sample"
     libraries.background_stop()
-    assert not libraries.PLIST.exists() and not libraries.background_active()
-    assert calls[-1][0] == "bootout"
+    assert not app_platform.job_installed(libraries.LABEL) and not libraries.background_active()
+    assert platform_calls[-1] == ("remove_job", libraries.LABEL)
 
 
 # --- Telegram: /bib, Voll/Frei-Meldungen, Bot ----------------------------------------
@@ -298,17 +290,17 @@ def test_bot_reads_keychain_once_and_stops_when_denied(monkeypatch):
     assert core.load_config()["telegram"] is True
 
 
-def test_background_job_refreshed_after_update(monkeypatch):
-    import plistlib
-    calls = []
-    monkeypatch.setattr(libraries, "_launchctl", lambda *args: calls.append(args) or type("R", (), {"returncode": 0})())
+def test_background_job_refreshed_after_update(platform_calls):
+    import dataclasses
+
+    import app_platform
+
     assert libraries.background_refresh() is False  # kein Job: nichts tun
-    libraries.PLIST.parent.mkdir(parents=True, exist_ok=True)
-    old = {**libraries._job(), "StartInterval": 600}  # eingeschaltet vor dem Wechsel auf 5 Minuten
-    libraries.PLIST.write_bytes(plistlib.dumps(old))
+    old = dataclasses.replace(libraries._job(), every_seconds=600)  # eingeschaltet vor dem Wechsel auf 5 Minuten
+    app_platform.write_job(old)
     assert libraries.background_refresh() is True
-    assert plistlib.loads(libraries.PLIST.read_bytes())["StartInterval"] == libraries.INTERVAL
-    assert ("bootstrap", libraries.DOMAIN, str(libraries.PLIST)) in calls
+    assert app_platform.job_definition(libraries.LABEL)["StartInterval"] == libraries.INTERVAL
+    assert ("reload_job", libraries.LABEL) in platform_calls
     assert libraries.background_refresh() is False  # schon aktuell
 
 

@@ -4,6 +4,8 @@ jede echte Aktion meldet NotImplementedError."""
 from pathlib import Path
 from typing import IO
 
+from .base import Capabilities, Job
+
 
 def _todo(name: str):
     raise NotImplementedError(f"app_platform.{name} gibt es auf Windows noch nicht")
@@ -45,5 +47,41 @@ def run_in_terminal(command: str) -> None:
     _todo("run_in_terminal")
 
 
-def launchd_domain() -> str:
-    return ""  # kein launchd; die Aufgabenplanung kommt mit dem Planer
+def downloads_dir() -> Path:
+    return Path.home() / "Downloads"
+
+
+def capabilities() -> Capabilities:
+    return Capabilities()  # noch nichts; die Aufgabenplanung kommt mit Phase 2
+
+
+def job_file(label: str) -> Path:
+    _todo("job_file")
+
+
+def job_definition(label: str) -> dict | None:
+    return None
+
+
+def write_job(job: Job) -> None:
+    _todo("write_job")
+
+
+def job_active(label: str) -> bool:
+    return False
+
+
+def install_job(job: Job) -> None:
+    _todo("install_job")
+
+
+def reload_job(label: str) -> None:
+    _todo("reload_job")
+
+
+def pause_job(label: str) -> None:
+    _todo("pause_job")
+
+
+def remove_job(label: str) -> None:
+    _todo("remove_job")
