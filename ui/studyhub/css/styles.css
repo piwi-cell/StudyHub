@@ -453,6 +453,7 @@ button { font: inherit; color: inherit; }
 }
 
 .topbar-rechts { margin-left: auto; display: flex; align-items: center; gap: 12px; }
+.feature-knoepfe { display: contents; } /* Panel-Knöpfe der Bausteine (features.js) reihen sich direkt ein */
 
 .sync-status {
   display: flex;

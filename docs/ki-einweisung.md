@@ -59,6 +59,8 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 - `server/features/`: Bausteine (abschaltbare Funktionen). Je Baustein ein Paket `<id>/` mit einem `FEATURE`
   (Vertrag in `contract.py`), Daten nur unter `APP_DIR/<id>/`, Schalter in `config.json` → `features.<id>.enabled`,
   ab Werk aus. Ein ausgeschalteter Baustein antwortet mit 404 („… ist ausgeschaltet“), das ist kein Fehler.
+  In der Oberfläche: `ui/studyhub/features/<id>.js` mit `FEATURES.register()` (`js/features.js`); Tabs, Seiten
+  und Knöpfe ausgeschalteter Bausteine fehlen einfach.
 - `ui/studyhub/`: Oberfläche ohne Framework. `main.py`: startet Server und Fenster. `legacy/`: Originalskript, nie ändern.
 - In der Oberfläche heißt ein Kurs „Modul“ (`#/modul/<id>`). Erweiterungen heißen künftig „Bausteine“.
 

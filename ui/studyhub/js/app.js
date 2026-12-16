@@ -24,6 +24,7 @@ const zustand = {
   // Welche Semester im Register aufgeklappt sind (aktuelle offen, alte zu)
   offeneSemester: new Set(DATEN.semester.filter((s) => s.status === "aktuell").map((s) => s.id)),
   animieren: true, // Seite beim nächsten Zeichnen einblenden (nur bei Seitenwechsel)
+  features: {}, // eigener Zustand der Bausteine (features.js), je Baustein-ID
 
   // Lernplan
   lernplanFilter: "alles", // alles | nochmal | offen
@@ -65,18 +66,20 @@ function tabGruppen(modulId) {
   });
 
   // Echte Kurse: Lernplan steckt im Tab „Dokumente“ (jede Datei direkt abhaken)
-  const grundlage = MODUL_DETAILS[modulId]?.live
+  const live = Boolean(MODUL_DETAILS[modulId]?.live);
+  const grundlage = live
     ? [{ id: "dokumente", name: "Dokumente", icon: "dokument" }]
     : [{ id: "dokumente", name: "Dokumente", icon: "dokument" }, { id: "lernplan", name: "Lernplan", icon: "lernplan" }];
 
   return [
     { label: "Start", tabs: [{ id: "uebersicht", name: "Übersicht", icon: "uebersicht" }] },
-    { label: "Grundlage", tabs: grundlage },
+    { label: "Grundlage", tabs: [...grundlage, ...FEATURES.kursTabs("Grundlage", live)] },
     {
       label: "Skills",
       tabs: [
         { id: "zusammenfassung", name: "Zusammenfassung", icon: "zusammenfassung" },
         { id: "karteikarten", name: "Karteikarten", icon: "karten" },
+        ...FEATURES.kursTabs("Skills", live), // Tabs der Bausteine (features.js)
         ...eigeneSkills,
         { id: "skill-hinzufuegen", name: "Skill hinzufügen", icon: "plus", nurIcon: true },
       ],
@@ -326,6 +329,7 @@ function renderSidebar(aktivesModulId, seite = "start") {
     <div class="sidebar-unten">
       <button class="ilias-knopf" data-aktion="modul-hinzufuegen">${icon("plus", 18)} Modul aus ILIAS hinzufügen</button>
       ${navLink("bibliotheken", "bibliothek", "Bibliotheken")}
+      ${FEATURES.seiten().map((s) => navLink(s.id, s.icon, s.name)).join("")}
       ${navLink("kurse", "glossar", "Kurse")}
       ${navLink("einstellungen", "einstellungen", "Einstellungen")}
     </div>`;
@@ -415,7 +419,8 @@ function seiteModul(modulId, tabId) {
   if (!d) inhalt = hinweisKeineDaten(m);
   else if (tab.skill) inhalt = tabSkill(m, d, tab.skill);
   else if (d.live && tab.id === "zusammenfassung") inhalt = LIVE.tabZusammenfassung(m, d);
-  else inhalt = TAB_INHALT[tab.id](m, d);
+  else if (TAB_INHALT[tab.id]) inhalt = TAB_INHALT[tab.id](m, d);
+  else inhalt = FEATURES.kursTab(tab.id).zeichnen(m, d); // Tab eines Bausteins
 
   // Echte Kurse: Termin von Hand (m.klausur), anklickbar zum Ändern; Beispielmodul: Mock-Termin
   const klausur = d?.live ? LIVE.klausurBadge(m)
@@ -467,13 +472,18 @@ function tabbar(modulId, aktiverTab) {
 // ---------- 6a) Tab „Übersicht“ ----------
 
 function tabUebersicht(m, d) {
+  // Kern-Kacheln mit festem Rang; Kacheln der Bausteine reihen sich nach ihrem Rang ein
+  const kacheln = [
+    { rang: 10, zeichnen: widgetLernplan },
+    { rang: 20, zeichnen: widgetKarteikarten },
+    { rang: 30, zeichnen: widgetZusammenfassung },
+    { rang: 40, zeichnen: widgetDokumente },
+    ...FEATURES.widgets(),
+  ].sort((a, b) => (a.rang ?? 50) - (b.rang ?? 50));
   return `
     <div class="widget-raster mit-aura">
       <div class="aura" aria-hidden="true"></div>
-      ${widgetLernplan(m, d)}
-      ${widgetKarteikarten(m, d)}
-      ${widgetZusammenfassung(m, d)}
-      ${widgetDokumente(m, d)}
+      ${kacheln.map((k) => k.zeichnen(m, d)).join("")}
     </div>`;
 }
 
@@ -1342,7 +1352,9 @@ const TAB_INHALT = {
 function aktuelleRoute() {
   const teile = (location.hash || "#/").replace(/^#\/?/, "").split("/");
   if (teile[0] === "modul") return { modul: teile[1], tab: teile[2] || "uebersicht" };
-  if (["kurse", "einstellungen", "einrichtung", "bibliotheken"].includes(teile[0])) return { modul: null, seite: teile[0] };
+  if (["kurse", "einstellungen", "einrichtung", "bibliotheken"].includes(teile[0]) || FEATURES.seite(teile[0])) {
+    return { modul: null, seite: teile[0] };
+  }
   return { modul: null, seite: "start" };
 }
 
@@ -1359,11 +1371,13 @@ function route() {
       : r.seite === "einstellungen" ? EINSTELLUNGEN.seiteEinstellungen()
         : r.seite === "einrichtung" ? EINSTELLUNGEN.seiteEinrichtung()
         : r.seite === "bibliotheken" ? seiteBibliotheken()
+        : FEATURES.seite(r.seite) ? FEATURES.seite(r.seite).zeichnen()
         : seiteStart();
   $("#inhalt").innerHTML = `<div class="seite ${zustand.animieren ? "einblenden" : ""}">${html}</div>`;
   zustand.animieren = false;
   renderSidebar(r.modul, r.seite);
   CHAT.aktualisieren(); // Chat-Panel folgt dem gerade angesehenen Kurs bzw. Dokument (chat.js)
+  FEATURES.beiRoute(r); // Panels der Bausteine folgen der Ansicht
 
   // Auf schmalen Bildschirmen den aktiven Tab in der Tabbar sichtbar machen
   const tabbarEl = document.querySelector(".tabbar");
@@ -1393,6 +1407,7 @@ document.addEventListener("click", (event) => {
   const el = event.target.closest("[data-aktion]");
   if (!el) return;
   const ds = el.dataset;
+  if (FEATURES.aktion(ds.aktion, ds, event)) return; // Aktionen der Bausteine zuerst
 
   switch (ds.aktion) {
     case "semester-umschalten":
@@ -1601,6 +1616,7 @@ document.addEventListener("keydown", (event) => {
   }
 
   const r = aktuelleRoute();
+  if (FEATURES.tasten(event, r)) return; // Tastenkürzel der Bausteine
   const k = zustand.karten;
   if (r.tab !== "karteikarten" || !k || k.index >= k.stapel.length) return;
   if (event.target.closest("input, textarea, [contenteditable]")) return;
@@ -1617,5 +1633,6 @@ document.addEventListener("keydown", (event) => {
 
 // Start: ohne Token sofort die Beispieldaten zeichnen; mit Token erst „Lädt …“, dann die echten Daten
 iconsEinsetzen();
+FEATURES.knoepfeZeichnen();
 route();
 LIVE.start();

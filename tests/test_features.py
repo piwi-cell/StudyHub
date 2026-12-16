@@ -204,3 +204,12 @@ def test_status_lists_active_features(registry):
     assert client.get("/api/status", headers=AUTH).json()["features"] == []
     features.set_enabled(feature, True)
     assert client.get("/api/status", headers=AUTH).json()["features"] == ["probe"]
+
+
+def test_studyhub_data_lists_active_features(registry):
+    feature = _feature()
+    registry.append(feature)
+    client = TestClient(app)
+    assert client.get("/api/studyhub", headers=AUTH).json()["features"] == []
+    features.set_enabled(feature, True)
+    assert client.get("/api/studyhub", headers=AUTH).json()["features"] == ["probe"]

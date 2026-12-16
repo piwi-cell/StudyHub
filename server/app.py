@@ -719,6 +719,7 @@ def studyhub_data() -> dict:
         "configured": bool(config["uni_id"] and config["target_dir"]), "demo": DEMO, "running": sync_running(),
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
+    data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus
     return data
 
 

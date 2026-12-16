@@ -9,6 +9,14 @@ mit Beispieldaten, ohne Build-Schritt.
 - **Mit echten Daten:** App starten (`.venv/bin/python main.py --demo --browser` oder ohne `--demo`).
   StudyHub läuft unter `/ui/studyhub/index.html?t=<Sitzungs-Token>`; `/` leitet dorthin weiter.
 
+## Bausteine (`js/features.js`)
+
+Abschaltbare Funktionen (Gegenstück zu `server/features/`) melden sich mit `FEATURES.register({ id, kursTabs,
+widgets, seiten, panels, aktionen, tasten, tour })` an; Skript unter `features/<id>.js`, in `index.html` nach
+`js/features.js` und vor `js/app.js`. `app.js` liest Tabs, Übersichts-Kacheln, Seiten im Register, Panel-Knöpfe,
+Klick-Aktionen und Tastenkürzel aus der Registry. Eingeschaltet ist, was `/api/studyhub` unter `features` meldet;
+ohne Server (Beispieldaten) sind alle registrierten Bausteine sichtbar. Eigener Zustand: `zustand.features.<id>`.
+
 ## Echte Daten (`js/live.js`)
 
 Mit Sitzungs-Token holt StudyHub alles aus der lokalen API (`server/app.py`, Format: `docs/studyhub-api.md`):
