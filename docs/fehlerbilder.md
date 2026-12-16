@@ -185,3 +185,9 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Gewollt: ecoreps hat das Kapitel geändert (oder die Einstellung „Lösungen im PDF“ wurde umgestellt). Der Abgleich überschreibt im Zielordner nie, damit Notizen in der alten Fassung bleiben.
 - **Prüfung:** Wurde die Einstellung „Lösungen im PDF“ geändert?
 - **Lösung:** Alte Fassung bei Bedarf selbst löschen; sie wird nicht erneut kopiert.
+
+### F25 · ecoreps: Abschrift fehlt oder Abgleich bricht mit „bei Claude anmelden“ ab
+- **Symptom:** Der ecoreps-Abgleich meldet „Für die Abschrift bei Claude anmelden“, oder einzelne Kapitel stehen mit Abschrift-Fehler in der Liste; die PDFs haben keinen auswählbaren Text.
+- **Ursache:** Der Schalter „Abschrift durch Claude“ ist an, aber Claude Code (Abo) ist nicht installiert oder nicht angemeldet; oder Claude hat für ein Bild keine Abschrift geliefert (Zeitlimit, Kontingent).
+- **Prüfung:** Einstellungen › KI › Claude Abo: Status „angemeldet“? Liegen unter `ecoreps/<kürzel>/text/` Dateien?
+- **Lösung:** Bei Claude anmelden und den Abgleich neu starten; fertige Abschriften bleiben im Cache, nur fehlende werden nachgeholt. Das PDF entsteht auch ohne Abschrift; sie wird beim nächsten Abgleich ergänzt.

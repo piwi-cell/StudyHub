@@ -351,8 +351,8 @@ def test_sync_course_stops_on_login_required():
 
 
 def test_settings_and_slug_input():
-    assert store.load_settings() == {"loesungen": "inline"}
-    assert store.save_settings({"loesungen": "ende", "fremd": 1}) == {"loesungen": "ende"}
+    assert store.load_settings() == {"loesungen": "inline", "abschrift": False}
+    assert store.save_settings({"loesungen": "ende", "fremd": 1}) == {"loesungen": "ende", "abschrift": False}
     assert store.slug_from_input("https://ecoreps.de/courses/course/fima/zusammenfassung-neu/abc") == "fima"
     assert store.slug_from_input(" fima ") == "fima"
     with pytest.raises(store.StoreError):
@@ -433,7 +433,8 @@ def api_client():
 def test_api_ecoreps(api_client):
     assert api_client.get("/api/ecoreps").status_code == 403
     status = api_client.get("/api/ecoreps", headers=AUTH).json()
-    assert status["kurse"] == [] and status["demo"] is True and status["einstellungen"] == {"loesungen": "inline"}
+    assert status["kurse"] == [] and status["demo"] is True
+    assert status["einstellungen"] == {"loesungen": "inline", "abschrift": False}
 
     added = api_client.post("/api/ecoreps/kurse", headers=AUTH,
                             json={"kurs": "https://ecoreps.de/courses/course/fima", "ordner": "FIMA"})
@@ -443,7 +444,7 @@ def test_api_ecoreps(api_client):
     assert api_client.get("/api/ecoreps", headers=AUTH).json()["kurse"][0]["ordner"] == "FIMA"
 
     settings = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"loesungen": "ende"})
-    assert settings.json() == {"loesungen": "ende"}
+    assert settings.json() == {"loesungen": "ende", "abschrift": False}
     assert api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"loesungen": "x"}).status_code == 422
 
     # Demo-Modus (Tests): kein Browser, kein Abruf
@@ -453,3 +454,133 @@ def test_api_ecoreps(api_client):
 
     assert api_client.delete("/api/ecoreps/kurse/fima", headers=AUTH).json() == {"ok": True}
     assert api_client.get("/api/ecoreps", headers=AUTH).json()["kurse"] == []
+
+
+# --- Schritt C: Abschrift durch Claude ---------------------------------------------
+
+import markdown_docs  # noqa: E402
+from ecoreps import transcribe  # noqa: E402
+
+
+def _images(n=2):
+    folder = store.tech_dir() / "demo" / "images"
+    folder.mkdir(parents=True, exist_ok=True)
+    paths = []
+    for i in range(n):
+        path = folder / f"bild{i}.png"
+        path.write_bytes(b"\x89PNG")
+        paths.append(path)
+    return paths
+
+
+def test_transcribe_caches_per_image():
+    images = _images()
+    calls = []
+
+    def runner(prompt, system, model, schema=None, read_dirs=None, max_turns=1):
+        calls.append((prompt, model, read_dirs, max_turns))
+        names = re.findall(r"- (\S+\.png)", prompt)
+        return {"output": {"abschriften": [{"datei": n, "markdown": f"Text {n} $x^2$"} for n in names]}}
+
+    result = transcribe.transcribe(images, "claude-opus-5-5", runner=runner)
+    assert result == {images[0]: "Text bild0.png $x^2$\n", images[1]: "Text bild1.png $x^2$\n"}
+    assert calls[0][1] == "claude-opus-5-5" and calls[0][2] == [images[0].parent] and calls[0][3] == 5
+    assert transcribe.text_file(images[0]) == store.tech_dir() / "demo/text/bild0.md"
+    assert transcribe.transcribe(images, "m", runner=runner) == result and len(calls) == 1  # aus dem Speicher
+
+
+def test_transcribe_reports_missing_and_errors():
+    images = _images()
+
+    def partial(prompt, *a, **k):
+        return {"output": {"abschriften": [{"datei": "bild0.png", "markdown": "nur eins"}, {"datei": "fremd.png",
+                                                                                           "markdown": "x"}]}}
+
+    with pytest.raises(transcribe.TranscribeError, match="1 Bild"):
+        transcribe.transcribe(images, "m", runner=partial)
+    assert transcribe.cached(images[0]) == "nur eins\n" and transcribe.cached(images[1]) is None
+
+    def logged_out(*a, **k):
+        raise transcribe.claude_cli.CLIError("Claude ist nicht angemeldet (Einstellungen › KI › Bei Claude anmelden)")
+
+    with pytest.raises(transcribe.TranscribeError) as error:
+        transcribe.transcribe(images, "m", runner=logged_out)
+    assert transcribe.needs_login(error.value)
+
+
+def test_chapter_markdown():
+    chapter = next(ch for _, ch in parse.parse_course(COURSE).walk() if ch.id == "c2")
+    parse.parse_chapter(EXAM, chapter)
+    texts = {"t1": "Aufgabe 1 (8 Punkte)", "l1": "$K_0$"}
+    md = transcribe.chapter_markdown("Demo-Kurs", "Altklausuren", chapter, texts)
+    assert md.startswith("# 01.01 Aufgabe 1\n\nQuelle: ecoreps · Demo-Kurs · Altklausuren · https://ecoreps.de/")
+    assert "## Aufgabe\n\nAufgabe 1 (8 Punkte)" in md and "## Lösung · Aufgabe 1, Lösung\n\n$K_0$" in md
+    assert "[Abschnitt noch nicht abgeschrieben]" in md
+
+
+def test_render_text_layer():
+    html = _rendered(CHAPTER, "c11", texts={"s1": "Zahlungsströme <wichtig> $t=0$"})
+    assert '<div class="abschrift">Zahlungsströme &lt;wichtig&gt; $t=0$</div>' in html
+    assert html.count('class="abschrift"') == 1
+
+
+def _fake_transcriber(calls):
+    def run(images, model):
+        calls.append([p.name for p in images])
+        done = {}
+        for path in images:
+            transcribe.text_file(path).parent.mkdir(parents=True, exist_ok=True)
+            transcribe.text_file(path).write_text(f"Abschrift {path.name}\n", encoding="utf-8")
+            done[path] = f"Abschrift {path.name}\n"
+        return done
+    return run
+
+
+def test_sync_with_transcription_writes_text_layer_and_markdown():
+    store.set_course_folder("demo", "FIMA")
+    pipeline.sync_course("demo", FakeClient())  # erst ohne Abschrift
+    calls = []
+    client = FakeClient()
+    result = pipeline.sync_course("demo", client, transcriber=_fake_transcriber(calls))
+    assert result["abgeschrieben"] == 7 and len(calls) == 2 and client.calls["image"] == 0
+    assert len(result["neu"]) == 2 and all('class="abschrift"' in html for html, _ in client.pdf_inputs)
+    relative = "FIMA/ecoreps/01 Zusammenfassung/01 Grundlagen/01.01 Zahlungsströme.pdf"
+    head = markdown_docs.read_header(markdown_docs.md_path(relative))
+    assert head["art"] == "claude" and head["hash"] == pipeline.ai.file_hash(core.MIRROR_DIR / relative)
+    md = markdown_docs.md_path(relative).read_text(encoding="utf-8")
+    assert "Abschrift " in md and "▶ Video 1 (5:41)" in md
+    # nochmal: nichts neu abzuschreiben, nichts neu zu setzen
+    calls.clear()
+    again = FakeClient()
+    result = pipeline.sync_course("demo", again, transcriber=_fake_transcriber(calls))
+    assert calls == [] and result["abgeschrieben"] == 0 and again.calls["pdf"] == 0
+
+
+def test_sync_transcription_error_keeps_pdf_and_aborts_on_login():
+    store.set_course_folder("demo", "FIMA")
+
+    def broken(images, model):
+        raise transcribe.TranscribeError("Claude: überlastet")
+
+    result = pipeline.sync_course("demo", FakeClient(), transcriber=broken)
+    assert len(result["neu"]) == 2 and len(result["fehler"]) == 2
+    assert "Abschrift: Claude: überlastet" in result["fehler"][0]
+
+    def logged_out(images, model):
+        raise transcribe.TranscribeError("Claude ist nicht angemeldet")
+
+    with pytest.raises(transcribe.AbortError):
+        pipeline.sync_course("demo", FakeClient(), transcriber=logged_out)
+
+
+def test_sync_requires_claude_when_enabled(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.save_settings({"abschrift": True})
+    monkeypatch.setattr(transcribe, "ready", lambda: False)
+    with pytest.raises(transcribe.TranscribeError, match="anmelden"):
+        pipeline.sync_course("demo", FakeClient())
+
+
+def test_api_ecoreps_transcription_setting(api_client):
+    answer = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"abschrift": True})
+    assert answer.json() == {"loesungen": "inline", "abschrift": True}

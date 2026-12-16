@@ -1241,11 +1241,13 @@ def ecoreps_stop() -> dict:
 
 
 class EcorepsSettings(BaseModel):
-    loesungen: Literal["inline", "ende"]
+    loesungen: Literal["inline", "ende"] | None = None
+    abschrift: bool | None = None
 
 
 @app.patch("/api/ecoreps/einstellungen", dependencies=[api])
 def ecoreps_settings(body: EcorepsSettings) -> dict:
-    """Lösungen unter der Aufgabe („inline“) oder gesammelt am Kapitelende („ende“)."""
-    return ecoreps.store.save_settings({"loesungen": body.loesungen})
+    """Lösungen unter der Aufgabe („inline“) oder am Kapitelende („ende“); Abschrift der Bilder durch Claude
+    beim Abgleich (Textebene im PDF und Markdown-Fassung, verbraucht Claude-Kontingent)."""
+    return ecoreps.store.save_settings(body.model_dump(exclude_none=True))
 

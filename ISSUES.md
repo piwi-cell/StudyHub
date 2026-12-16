@@ -202,7 +202,8 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] B: PDF aus der Vorlage, QR-Codes, Login und Abruf, Einstellungen und Oberfläche (Playwright, segno: freigegeben 16.12.)
 - [ ] B: am Mac mit echtem Login geprüft (Anmeldefenster, Abgleich eines Kurses, PDFs im Zielordner)
 - [ ] B: drei echte Kapitel (Zusammenfassung, Aufgabe, Altklausur) neben dem alten PDF verglichen
-- [ ] C: Abschrift je Bild mit Claude → Markdown mit LaTeX und Textebene im PDF; 20 Bilder stichprobenartig geprüft
+- [x] C: Abschrift je Bild mit Claude (Abo, Schalter „Abschrift durch Claude“, Standard aus) → Markdown mit LaTeX und unsichtbare Textebene im PDF
+- [ ] C: am Mac 20 Bilder stichprobenartig gegen die Abschrift geprüft (auch WebP-Bilder der Altklausuren)
 - [ ] D: Video-Download (yt-dlp, imageio-ffmpeg: Freigabe offen), Karten verlinken auf dem Mac das lokale Video
 - [ ] E: Baustein-Hülle (Katalog-Schalter, Standard aus), sobald das Fundament steht
 

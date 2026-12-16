@@ -11,7 +11,7 @@ from html import escape
 
 from ecoreps.model import SOLUTION, TASK, Chapter, Part, Video
 
-TEMPLATE_VERSION = 1  # erhöhen, wenn sich die Vorlage ändert: Kapitel werden dann neu gesetzt
+TEMPLATE_VERSION = 2  # erhöhen, wenn sich die Vorlage ändert: Kapitel werden dann neu gesetzt
 SOLUTIONS_INLINE, SOLUTIONS_END = "inline", "ende"
 LABELS = {TASK: "Aufgabe", SOLUTION: "Lösung"}
 
@@ -31,7 +31,11 @@ section.part .label { display: inline-block; font-size: 7.5pt; font-weight: 600;
   letter-spacing: .06em; color: #1f9d6b; border: .75pt solid #1f9d6b; border-radius: 3pt; padding: 0 4pt;
   margin-bottom: 4pt; }
 section.loesung .label { color: #6a5acd; border-color: #6a5acd; }
+section.part .bild { position: relative; }
 section.part img { display: block; width: 100%; height: auto; }
+/* Abschrift als unsichtbare Textebene über dem Bild: durchsuchbar und kopierbar, sichtbar bleibt das Bild */
+section.part .abschrift { position: absolute; inset: 0; overflow: hidden; color: transparent; font-size: 2px;
+  line-height: 1; white-space: pre-wrap; }
 h2.solutions { font-size: 13pt; margin: 16pt 0 8pt; padding-top: 6pt; border-top: .75pt solid #d5d8dd;
   break-before: page; }
 a.video { display: flex; align-items: center; gap: 10pt; margin: 6pt 0 10pt; padding: 7pt 10pt;
@@ -67,17 +71,18 @@ def _video_card(video: Video, number: int, link: str, qr: Callable[[str], str] |
             f'<span class="sub">{escape(sub)}</span></span>{code}</a>')
 
 
-def _part(part: Part, image_src: Callable[[Part], str], video_html: list[str]) -> str:
+def _part(part: Part, image_src: Callable[[Part], str], video_html: list[str], text: str = "") -> str:
     label = f'<span class="label">{LABELS[part.kind]}</span>' if part.kind in LABELS else ""
     heading = f"<h2>{escape(part.title)}</h2>" if part.title else ""
     src = image_src(part) if part.image_url else ""
-    image = f'<img src="{escape(src, quote=True)}" alt="">' if src else ""
+    layer = f'<div class="abschrift">{escape(text)}</div>' if text else ""
+    image = f'<div class="bild"><img src="{escape(src, quote=True)}" alt="">{layer}</div>' if src else ""
     return f'<section class="part {part.kind}">{label}{heading}{image}{"".join(video_html)}</section>'
 
 
 def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_src: Callable[[Part], str],
                  video_link: Callable[[Video], str] | None = None, qr: Callable[[str], str] | None = None,
-                 solutions: str = SOLUTIONS_INLINE) -> str:
+                 solutions: str = SOLUTIONS_INLINE, texts: dict[str, str] | None = None) -> str:
     """Vollständiges HTML-Dokument eines Kapitels.
 
     image_src(part): Adresse des Abschnittsbilds (lokale Datei oder data:-URL).
@@ -85,6 +90,7 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
         eingebettet ist (Vimeo spielt es nur dort ab).
     qr(url): SVG-Code eines QR-Codes für die Karte (fürs Tablet), oder None für Karten ohne QR.
     solutions: "inline" (Lösung unter der Aufgabe) oder "ende" (alle Lösungen gesammelt am Kapitelende).
+    texts: Abschrift je Abschnitts-ID; wird als unsichtbare Textebene über das Bild gelegt.
     """
     if solutions not in (SOLUTIONS_INLINE, SOLUTIONS_END):
         raise ValueError(f"Unbekannte Einstellung für Lösungen: {solutions}")
@@ -95,7 +101,7 @@ def chapter_html(course_title: str, column_title: str, chapter: Chapter, image_s
         for video in part.videos:
             number += 1
             cards.append(_video_card(video, number, link(video), qr))
-        html = _part(part, image_src, cards)
+        html = _part(part, image_src, cards, (texts or {}).get(part.id, ""))
         (tail if solutions == SOLUTIONS_END and part.kind == SOLUTION else body).append(html)
     if tail:
         body.append('<h2 class="solutions">Lösungen</h2>' + "".join(tail))
