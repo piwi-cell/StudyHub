@@ -5,7 +5,8 @@ Kontext sind die Markdown-Fassungen (markdown_docs.py):
 - Kurs: alle Dokumente stehen im Prompt, solange sie in eine Anfrage passen. Größere Kurse: Claude bekommt das
   Inhaltsverzeichnis und liest die nötigen Markdown-Dateien selbst (Werkzeug Read, nur im Markdown-Ordner
   dieses Kurses). Das geht nur mit dem Claude-Abo; andere Anbieter bekommen den Kurs gleichmäßig gekürzt.
-Der Verlauf liegt pro Kurs bzw. Dokument in `KI/chat.json`; die letzten Beiträge gehen bei Folgefragen mit.
+Der Verlauf liegt pro Kurs bzw. Dokument in `APP_DIR/chat/chat.json` (Datenordner des Bausteins, früher
+`KI/chat.json`); die letzten Beiträge gehen bei Folgefragen mit. Jede Funktion bekommt den Datenordner.
 """
 
 import time
@@ -16,7 +17,8 @@ import claude_cli
 import core
 import markdown_docs
 
-STORE = core.APP_DIR / "KI" / "chat.json"
+STORE_NAME = "chat.json"
+LEGACY_STORE = Path("KI") / "chat.json"  # relativ zu APP_DIR, Ort vor dem Baustein (data_version 0)
 MAX_CHARS = 600_000  # ca. 150k Tokens Material pro Anfrage (wie bei den Kurs-Skills)
 HISTORY = 12  # so viele Beiträge gehen bei einer Folgefrage mit
 KEEP = 200  # so viele Beiträge bleiben pro Kurs bzw. Dokument gespeichert
@@ -42,23 +44,23 @@ def _key(course: str, relative: str | None) -> str:
     return core.nfc(relative or course)  # Dateipfade enthalten immer „/“, Kursnamen nie
 
 
-def load() -> dict:
-    return core.load_json(STORE, {})
+def load(data_dir: Path) -> dict:
+    return core.load_json(data_dir / STORE_NAME, {})
 
 
-def _save(data: dict) -> None:
-    STORE.parent.mkdir(parents=True, exist_ok=True)
-    core.save_json(STORE, data)
+def _save(data_dir: Path, data: dict) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    core.save_json(data_dir / STORE_NAME, data)
 
 
-def history(course: str, relative: str | None = None) -> list[dict]:
-    return load().get(_key(course, relative), [])
+def history(data_dir: Path, course: str, relative: str | None = None) -> list[dict]:
+    return load(data_dir).get(_key(course, relative), [])
 
 
-def clear(course: str, relative: str | None = None) -> None:
-    data = load()
+def clear(data_dir: Path, course: str, relative: str | None = None) -> None:
+    data = load(data_dir)
     if data.pop(_key(course, relative), None) is not None:
-        _save(data)
+        _save(data_dir, data)
 
 
 def label(course: str, relative: str | None = None) -> str:
@@ -96,14 +98,14 @@ def _transcript(posts: list[dict]) -> str:
     return "<verlauf>\n" + "\n\n".join(lines) + "\n</verlauf>\n\n"
 
 
-def ask(course: str, text: str, files: list[tuple[Path, str]], provider: str, model: str | None = None,
+def ask(data_dir: Path, course: str, text: str, files: list[tuple[Path, str]], provider: str, model: str | None = None,
         path: Path | None = None, relative: str | None = None) -> dict:
     """Beantwortet eine Frage zum Dokument (path, relative) oder zum ganzen Kurs und speichert beide Beiträge.
     Liefert {antwort, quellen, kontext, modus, hinweis}; modus: dokument | kurs | kurs-lesen | kurs-gekuerzt."""
     text = text.strip()
     if not text:
         raise ai.AIError("Bitte eine Frage eingeben")
-    posts = history(course, relative)
+    posts = history(data_dir, course, relative)
     question = f"{_transcript(posts)}Frage: {text}"
     read_dir, note = None, ""
     if path and relative:
@@ -148,19 +150,19 @@ def ask(course: str, text: str, files: list[tuple[Path, str]], provider: str, mo
         raise ai.AIFormatError("Die KI hat keine Antwort geliefert, bitte noch einmal versuchen")
     sources = [str(s) for s in output.get("quellen") or [] if str(s).strip()]
     now = time.time()
-    data = load()
+    data = load(data_dir)
     data[_key(course, relative)] = (data.get(_key(course, relative), []) + [
         {"rolle": "nutzer", "text": text, "zeit": now},
         {"rolle": "claude", "text": answer, "quellen": sources, "zeit": now, "modus": mode},
     ])[-KEEP:]
-    _save(data)
+    _save(data_dir, data)
     core.log(f"KI: Chat zu {label(course, relative)} ({mode}, {provider}, {round(time.monotonic() - started, 1)} s)")
     return {"antwort": answer, "quellen": sources, "kontext": label(course, relative), "modus": mode, "hinweis": note}
 
 
-def rename_folder(old: str, new: str) -> None:
+def rename_folder(data_dir: Path, old: str, new: str) -> None:
     """Kursordner umbenannt: Verläufe des Kurses und seiner Dokumente ziehen mit."""
-    data = load()
+    data = load(data_dir)
     moved = {core.moved_path(key, old, new) or key: posts for key, posts in data.items()}
     if moved.keys() != data.keys():
-        _save(moved)
+        _save(data_dir, moved)

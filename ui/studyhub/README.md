@@ -16,6 +16,7 @@ widgets, seiten, panels, aktionen, tasten, tour })` an; Skript unter `features/<
 `js/features.js` und vor `js/app.js`. `app.js` liest Tabs, Übersichts-Kacheln, Seiten im Register, Panel-Knöpfe,
 Klick-Aktionen und Tastenkürzel aus der Registry. Eingeschaltet ist, was `/api/studyhub` unter `features` meldet;
 ohne Server (Beispieldaten) sind alle registrierten Bausteine sichtbar. Eigener Zustand: `zustand.features.<id>`.
+Bausteine bisher: `features/chat.js` (Panel „Chat mit Claude“).
 
 ## Echte Daten (`js/live.js`)
 

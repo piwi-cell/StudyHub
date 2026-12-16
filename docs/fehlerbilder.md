@@ -204,3 +204,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** 403: Vimeo liefert ecoreps-Videos nur mit der ecoreps-Seite als Referer aus; ändert ecoreps oder Vimeo das Verfahren, braucht yt-dlp ein Update. Platz: StudyHub lädt nicht, wenn danach weniger als 5 GB frei wären. Zielordner: Videos liegen nur dort, nie im Spiegel.
 - **Prüfung:** Ist der Bereich in den ecoreps-Einstellungen angehakt? Steht das Video in `ecoreps/<kürzel>/videos.json` (dann gilt es als geladen, auch wenn die Datei gelöscht wurde)?
 - **Lösung:** Platz schaffen oder Bereiche abwählen; bei 403 StudyHub aktualisieren (neues yt-dlp). Ein Video erneut laden: seinen Eintrag aus `videos.json` entfernen und abgleichen.
+
+### F28 · Baustein fehlt oder antwortet „… ist ausgeschaltet“
+- **Symptom:** Ein Knopf, Tab oder eine Seite (z. B. „Chat mit Claude“) fehlt; die API antwortet mit 404 und „<Name> ist ausgeschaltet“; nach einem Update fehlt ein alter Chat-Verlauf.
+- **Erkennung:** `ist ausgeschaltet`, `bleibt aus, es fehlt`, `neuer Ort schon belegt`
+- **Ursache:** Bausteine (`server/features/`) lassen sich einzeln abschalten (`config.json` → `features.<id>.enabled`); fehlt eine Fähigkeit der Plattform (`requires`), bleibt er aus. Beim ersten Start nach dem Update ziehen alte Daten in den Datenordner des Bausteins um (Chat: `KI/chat.json` → `chat/chat.json`); lag dort schon eine Datei, liegt der alte Stand als `chat.json.alt` daneben.
+- **Prüfung:** `features` in `/api/status`; `config.json` → `features`; `<id>/feature.json` (Datenstand); gibt es `<id>/*.alt`?
+- **Lösung:** Baustein in `config.json` einschalten (später im Katalog unter Einstellungen). Verlauf aus `chat.json.alt` nur nach Rückfrage mit `chat.json` zusammenführen.

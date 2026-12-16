@@ -28,7 +28,8 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | Spiegel der Kursdateien (`core.MIRROR_DIR`) | `Spiegel/<Kurs>/<Ordner>/<Datei>` im Datenordner, Arbeitskopie von PFERD |
 | Zielordner | `target_dir` in `config.json`; was die Person im Finder sieht. Wird nie überschrieben oder geleert |
 | Markdown-Fassung je Dokument | `Markdown/<Kurs>/…/<Datei>.md` im Datenordner, Seiten als „## Seite n“ |
-| KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Chat `KI/chat.json`; Kurs-Skills `KI/kurs-skills.json` |
+| KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Kurs-Skills `KI/kurs-skills.json` |
+| Chat (Baustein `chat`) | `chat/chat.json` im Datenordner (bis Phase 1 `KI/chat.json`, beim ersten Start verschoben); `chat/feature.json` = Datenstand |
 | Lernstand | `studyhub.json` (Status je Datei), `karten.json` (Lernkarten-Wiederholung), `klausuren.json` |
 | Suche, Bibliotheken | `suchindex.sqlite3`, `bibliothek.sqlite3` |
 | Lernprofil, Änderungsprotokoll, Patches, Anker | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/`, `projektpaket/anker.json` im Datenordner |

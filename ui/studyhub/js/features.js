@@ -97,9 +97,10 @@ const FEATURES = (() => {
   function knoepfeZeichnen() {
     const ort = document.getElementById("feature-knoepfe");
     if (!ort) return;
+    const offen = (id) => document.getElementById(id)?.getAttribute("aria-expanded") || "false"; // Zustand behalten
     ort.innerHTML = sammeln("panels").filter((p) => p.knopf).map((p) => `
       <button class="icon-knopf" id="${p.knopf.id}" data-aktion="${p.knopf.aktion}" aria-label="${p.knopf.label}"
-        title="${p.knopf.label}" aria-expanded="false" aria-controls="${p.element.replace(/^#/, "")}">${icon(p.knopf.icon)}</button>`).join("");
+        title="${p.knopf.label}" aria-expanded="${offen(p.knopf.id)}" aria-controls="${p.element.replace(/^#/, "")}">${icon(p.knopf.icon)}</button>`).join("");
     for (const f of alle) {
       if (eingeschaltet(f.id)) continue;
       for (const p of f.panels) document.querySelector(p.element)?.setAttribute("hidden", "");

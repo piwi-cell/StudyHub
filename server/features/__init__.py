@@ -9,14 +9,15 @@ import ast
 import threading
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
 
 import app_platform
 import core
 import deps
+from features import chat
 from features.contract import ID_PATTERN, KINDS, Context, ContractError, Feature
 
-REGISTRY: list[Feature] = []  # Pilot (cards, chat, libraries) folgt in eigenen PRs
+REGISTRY: list[Feature] = [chat.FEATURE]  # cards und libraries folgen in eigenen PRs
 VERSION_FILE = "feature.json"
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -211,9 +212,10 @@ def mount(app: FastAPI, registry: list[Feature] | None = None) -> None:
 
 
 def _guard(feature: Feature):
-    def guard(_token: None = deps.api) -> None:
+    def guard(request: Request, _token: None = deps.api) -> None:
         if not active(feature):
             raise HTTPException(404, f"{feature.name} ist ausgeschaltet")
+        request.state.feature_context = context(feature)  # für contract.feature_context
     return guard
 
 

@@ -1376,7 +1376,6 @@ function route() {
   $("#inhalt").innerHTML = `<div class="seite ${zustand.animieren ? "einblenden" : ""}">${html}</div>`;
   zustand.animieren = false;
   renderSidebar(r.modul, r.seite);
-  CHAT.aktualisieren(); // Chat-Panel folgt dem gerade angesehenen Kurs bzw. Dokument (chat.js)
   FEATURES.beiRoute(r); // Panels der Bausteine folgen der Ansicht
 
   // Auf schmalen Bildschirmen den aktiven Tab in der Tabbar sichtbar machen
