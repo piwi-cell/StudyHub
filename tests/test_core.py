@@ -250,3 +250,28 @@ def test_sync_keeps_settings_changed_while_it_runs(monkeypatch):
     assert config["target_dir"] == "/tmp/neu" and config["courses"]["A"]["sync"] is False
     assert config["courses"]["X"] == {"name": "Statistik", "sync": True}  # neuer Kurs trotzdem gespeichert
     assert published["target"] == "/tmp/neu"  # Dateien gehen in den neuen Zielordner
+
+
+def _python_in_fresh_process(home):
+    """core.PYTHON wie im launchd-Job: frischer Prozess ohne ILIAS_SYNC_PYTHON."""
+    import subprocess
+    import sys
+    from pathlib import Path
+    env = {k: v for k, v in os.environ.items() if k != "ILIAS_SYNC_PYTHON"} | {"ILIAS_SYNC_HOME": str(home)}
+    core_dir = Path(core.__file__).resolve().parent
+    result = subprocess.run([sys.executable, "-c", "import core; print(core.PYTHON)"], cwd=core_dir, env=env,
+                            capture_output=True, text=True, timeout=60, check=True)
+    return result.stdout.strip()
+
+
+def test_scheduled_job_falls_back_to_own_python_without_legacy_venv(tmp_path):
+    """Regression: launchd startet sync.py mit dem .venv der App; ohne altes venv zeigte PYTHON ins Leere."""
+    import sys
+    assert _python_in_fresh_process(tmp_path) == sys.executable
+
+
+def test_legacy_venv_still_used_when_present(tmp_path):
+    legacy = tmp_path / "venv/bin/python"
+    legacy.parent.mkdir(parents=True)
+    legacy.write_text("", encoding="utf-8")
+    assert _python_in_fresh_process(tmp_path) == str(legacy)

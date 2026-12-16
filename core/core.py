@@ -13,7 +13,10 @@ _HOME = os.environ.get("ILIAS_SYNC_HOME")
 APP_DIR = Path(_HOME) if _HOME else Path.home() / "Library/Application Support/ILIAS-Sync"
 CODE_DIR = Path(__file__).resolve().parent
 # Die Mac-App startet PFERD mit ihrem eigenen Python, die Terminal-Installation mit ihrem venv
-PYTHON = Path(os.environ.get("ILIAS_SYNC_PYTHON", APP_DIR / "venv/bin/python"))
+# launchd-Jobs (sync.py --scheduled) bekommen ILIAS_SYNC_PYTHON nicht mit: Gibt es das alte venv nicht,
+# dann das Python, mit dem dieser Prozess läuft (das .venv der App aus der plist).
+_LEGACY_PYTHON = APP_DIR / "venv/bin/python"
+PYTHON = Path(os.environ.get("ILIAS_SYNC_PYTHON") or (_LEGACY_PYTHON if _LEGACY_PYTHON.exists() else sys.executable))
 CONFIG_FILE = APP_DIR / "config.json"
 STATE_FILE = APP_DIR / "state.json"
 # PFERD arbeitet in diesem lokalen Spiegel, nie direkt im Zielordner: iCloud Drive und
