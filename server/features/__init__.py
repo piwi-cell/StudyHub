@@ -14,10 +14,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 import app_platform
 import core
 import deps
-from features import chat, libraries
-from features.contract import ID_PATTERN, KINDS, Context, ContractError, Feature
+from features import cards, chat, libraries
+from features.contract import ID_PATTERN, KINDS, Context, ContractError, CourseView, Feature
 
-REGISTRY: list[Feature] = [chat.FEATURE, libraries.FEATURE]  # cards folgt in eigenen PRs
+REGISTRY: list[Feature] = [cards.FEATURE, chat.FEATURE, libraries.FEATURE]
 VERSION_FILE = "feature.json"
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -303,14 +303,16 @@ def course_renamed(old: str, new: str) -> None:
                 core.log(f"{feature.name}: Umbenennung nicht übernommen ({error})")
 
 
-def overview(course: str) -> dict[str, dict]:
-    """Beiträge aktiver Bausteine zu /api/studyhub für einen Kurs, nach Baustein-ID."""
+def overview(course: str, files: list[dict], ai_entries: dict[str, dict]) -> dict[str, dict]:
+    """Beiträge aktiver Bausteine zu /api/studyhub für einen Kurs, nach Baustein-ID. files: sichtbare Dateien
+    des Kurses wie /api/files; ai_entries: Pfad → KI-Cache-Eintrag."""
     config = core.load_config()
+    view = CourseView(name=course, files=files, ai_entries=ai_entries)
     result = {}
     for feature in REGISTRY:
         if feature.overview and active(feature, config):
             try:
-                result[feature.id] = feature.overview(context(feature), course)
+                result[feature.id] = feature.overview(context(feature), view)
             except Exception as error:  # die Übersicht muss auch ohne den Beitrag laden
                 core.log(f"{feature.name}: Übersicht nicht berechnet ({error})")
     return result

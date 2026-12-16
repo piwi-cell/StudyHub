@@ -30,7 +30,8 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | Markdown-Fassung je Dokument | `Markdown/<Kurs>/…/<Datei>.md` im Datenordner, Seiten als „## Seite n“ |
 | KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Kurs-Skills `KI/kurs-skills.json` |
 | Chat (Baustein `chat`) | `chat/chat.json` im Datenordner (bis Phase 1 `KI/chat.json`, beim ersten Start verschoben); `chat/feature.json` = Datenstand |
-| Lernstand | `studyhub.json` (Status je Datei), `karten.json` (Lernkarten-Wiederholung), `klausuren.json` |
+| Lernstand | `studyhub.json` (Status je Datei), `klausuren.json` |
+| Karteikarten (Baustein `cards`) | `cards/karten.json` im Datenordner (Wiederholung nach SM-2 und eigene Karten aus Anki/Textdateien; bis Phase 1 `karten.json`, beim ersten Start verschoben). KI-Karten selbst stehen im KI-Cache (`flashcards`); ist der Baustein aus, bleiben sie dort, erscheinen aber nirgends |
 | Suche | `suchindex.sqlite3` |
 | Bibliotheken (Baustein `libraries`) | `libraries/bibliothek.sqlite3` im Datenordner (bis Phase 1 `bibliothek.sqlite3`); Meldungen in `config.json` → `features.libraries.alarm` (früher `bib_alarm`); Hintergrund-Job `~/Library/LaunchAgents/local.ilias-lerner.bibliothek.plist` ruft `server/features/libraries/logic.py --sample` |
 | Lernprofil, Änderungsprotokoll, Patches, Anker | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/`, `projektpaket/anker.json` im Datenordner |

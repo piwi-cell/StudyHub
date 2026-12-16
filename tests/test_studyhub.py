@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 import core
 import studyhub
 from app import app
+from features.cards import logic as cards
 
 AUTH = {"x-app-token": "test-token"}
 NOW = time.time()
@@ -51,7 +52,8 @@ AI = {
 def test_overview_matches_mock_format():
     data = studyhub.overview(CONFIG, FILES, AI,
                              {"Accounting/Übung/Blatt 1.pdf": {"status": "erledigt"},
-                              "Accounting/Tutorium/Tut 1.pdf": {"status": "nochmal"}}, now=NOW)
+                              "Accounting/Tutorium/Tut 1.pdf": {"status": "nochmal"}}, now=NOW,
+                             contribute=lambda c, f, a: {"cards": cards.stack(core.APP_DIR / "cards", c, f, a, NOW)})
     daten, details = data["daten"], data["details"]
     assert daten["nutzer"] == {"vorname": "mmuster", "initialen": "MM"}
     assert daten["naechsteKlausur"] is None

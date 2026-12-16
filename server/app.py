@@ -12,7 +12,6 @@ import tomllib
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Annotated, Literal
-from urllib.parse import quote
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "core"))
@@ -29,7 +28,6 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 import ai  # noqa: E402
 import app_platform  # noqa: E402
-import cards  # noqa: E402
 import claude_cli  # noqa: E402
 import cli  # noqa: E402
 import core  # noqa: E402
@@ -301,7 +299,6 @@ def rename_app_data(old: str, new: str) -> None:
     """Kursordner umbenannt: KI-Ergebnisse, Lernplan, Karten und Suche hängen am Pfad und ziehen mit."""
     ai.rename_folder(old, new)
     studyhub.rename_folder(old, new)
-    cards.rename_folder(old, new, cached_by_path())
     search_index.rename_folder(old, new)
     markdown_docs.rename_folder(old, new)
     projektpaket.rename_folder(old, new)
@@ -712,8 +709,8 @@ def studyhub_data() -> dict:
     config, cached = core.load_config(), cached_by_path()
     files = file_infos(mirror_files(), cached)
     status = core.load_state()
-    data = studyhub.overview(config, files, cached, studyhub.load_state(), karten=cards.load(),
-                             exams=studyhub.load_exams(), hidden=[file_info(p, cached) for p in mirror_files(True)])
+    data = studyhub.overview(config, files, cached, studyhub.load_state(), exams=studyhub.load_exams(),
+                             hidden=[file_info(p, cached) for p in mirror_files(True)], contribute=features.overview)
     # feste Anker (VL03, Ü04 …) wie im Projektpaket und in den MCP-Werkzeugen get_slide/get_task
     files_by_module = [f for detail in data["details"].values() for g in detail["dokumente"] for f in g["dateien"]]
     anchors = projektpaket.anchors_for([f["pfad"] for f in files_by_module])
@@ -831,107 +828,7 @@ def studyhub_klausur(body: KlausurUpdate) -> dict:
     return {"ok": True}
 
 
-class CardReview(BaseModel):
-    id: str
-    bewertung: Literal["nochmal", "schwer", "gewusst"]
-
-
-@app.post("/api/cards/review", dependencies=[api])
-def cards_review(body: CardReview) -> dict:
-    """Bewertung einer Karteikarte speichern (SM-2); liefert die Tage bis zur nächsten Wiederholung."""
-    try:
-        result = cards.review(body.id, body.bewertung)
-    except cards.CardError as error:
-        raise HTTPException(400, str(error)) from None
-    return {"ok": True, "inTagen": result["interval"], "faellig": result["due"]}
-
-
 _course = deps.require_course
-
-
-@app.post("/api/cards/import", dependencies=[api])
-def cards_import(kurs: Annotated[str, Form()], file: Annotated[UploadFile, File()]) -> dict:
-    """Karten aus einer Textdatei (Anki: „Notizen als Text“, oder eigene Liste mit Tabulator)."""
-    data = file.file.read(5_000_001)
-    if len(data) > 5_000_000:
-        raise HTTPException(400, "Datei größer als 5 MB")
-    try:
-        parsed = cards.parse_text(data.decode("utf-8", errors="replace"))
-        return cards.add_cards(_course(kurs), parsed, f"Textdatei · {file.filename or 'Import'}")
-    except cards.CardError as error:
-        raise HTTPException(400, str(error)) from None
-
-
-@app.get("/api/cards/export", dependencies=[api])
-def cards_export(kurs: str) -> Response:
-    """Alle Karten eines Kurses als Textdatei für Anki (Datei › Importieren)."""
-    text = cards.to_text(cards.all_for_course(_course(kurs), cached_by_path()))
-    name = quote(f"Karten {kurs}.txt")
-    return Response(text, media_type="text/plain; charset=utf-8",
-                    headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
-
-
-DOWNLOADS = app_platform.downloads_dir()
-
-
-class CardsExport(BaseModel):
-    kurs: str
-
-
-@app.post("/api/cards/export", dependencies=[api])
-def cards_export_file(body: CardsExport) -> dict:
-    """Wie GET, aber als Datei im Download-Ordner (im App-Fenster gibt es keine Browser-Downloads)."""
-    found = cards.all_for_course(_course(body.kurs), cached_by_path())
-    if not found:
-        raise HTTPException(400, "Dieser Kurs hat noch keine Karteikarten")
-    DOWNLOADS.mkdir(parents=True, exist_ok=True)
-    base = re.sub(r"[/:\x00-\x1f]", "-", f"Karten {body.kurs}")[:150]
-    path, n = DOWNLOADS / f"{base}.txt", 2
-    while path.exists():
-        path, n = DOWNLOADS / f"{base} ({n}).txt", n + 1
-    path.write_text(cards.to_text(found), encoding="utf-8")
-    app_platform.reveal(path)
-    core.log(f"Karten: {len(found)} aus {body.kurs} nach {path.name} exportiert")
-    return {"ok": True, "datei": path.name, "karten": len(found)}
-
-
-@app.get("/api/anki/status", dependencies=[api])
-def anki_status() -> dict:
-    return integrations.anki_status()
-
-
-class AnkiImport(BaseModel):
-    kurs: str
-    deck: str = Field(min_length=1, max_length=300)
-
-
-@app.post("/api/anki/import", dependencies=[api])
-def anki_import(body: AnkiImport) -> dict:
-    """Karten eines Anki-Decks über AnkiConnect übernehmen (Lernstand beginnt in StudyHub neu)."""
-    kurs = _course(body.kurs)
-    try:
-        found = integrations.anki_cards(body.deck)
-    except integrations.AnkiError as error:
-        raise HTTPException(400, str(error)) from None
-    if not found:
-        raise HTTPException(400, f"Im Deck „{body.deck}“ sind keine Karten mit Vorder- und Rückseite")
-    return cards.add_cards(kurs, [(cards.plain(f), cards.plain(b)) for f, b in found], f"Anki · {body.deck}")
-
-
-class AnkiExport(BaseModel):
-    kurs: str
-
-
-@app.post("/api/anki/export", dependencies=[api])
-def anki_export(body: AnkiExport) -> dict:
-    """Alle Karten eines Kurses über AnkiConnect nach Anki (Deck „StudyHub::<Kurs>“)."""
-    found = cards.all_for_course(_course(body.kurs), cached_by_path())
-    if not found:
-        raise HTTPException(400, "Dieser Kurs hat noch keine Karteikarten")
-    try:
-        return integrations.anki_export(body.kurs, found)
-    except integrations.AnkiError as error:
-        raise HTTPException(400, str(error)) from None
 
 
 class StudyHubBrowser(BaseModel):

@@ -102,9 +102,9 @@ def test_ai_usage_endpoint(client):
 def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(client):
     """Regression: Nach dem Umbenennen eines Kurses (StudyHub › Kurse) fehlten KI-Ergebnisse, Lernplan-Status,
     Kartenfortschritt und Klausurtermin, weil sie am alten Pfad bzw. Kursnamen hingen."""
-    import cards
     import search_index
     import studyhub
+    from features.cards import logic as cards
 
     config = core.load_config()
     config["courses"] = {"Statistik [V] (HWS 2026)": {"name": "Statistik", "sync": True}}
@@ -115,8 +115,9 @@ def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(clie
     entry = ai.load_entry(file)
     entry["flashcards"] = {"output": {"cards": [{"front": "Was ist H0?", "back": "Nullhypothese"}]}, "created": 1}
     ai.save_entry(entry, old)
-    cards.review(cards.card_id(old, "Was ist H0?"), "gewusst")
-    cards.add_cards("Statistik", [("Alpha?", "5 %")], "Textdatei")
+    data_dir = core.APP_DIR / "cards"
+    cards.review(data_dir, cards.card_id(old, "Was ist H0?"), "gewusst")
+    cards.add_cards(data_dir, "Statistik", [("Alpha?", "5 %")], "Textdatei")
     studyhub.set_state(old, "erledigt")
     studyhub.set_hidden(old, True)
     studyhub.set_hidden(old, False)
@@ -133,7 +134,7 @@ def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(clie
     assert studyhub.load_state()[new]["status"] == "erledigt"
     assert studyhub.load_exams() == {"Statistik I": "2099-02-01"}
     assert studyhub.load_skills() == {"Statistik I": ["glossar"]}
-    data = cards.load()
+    data = cards.load(data_dir)
     assert data["reviews"][cards.card_id(new, "Was ist H0?")]["reps"] == 1
     assert [c["kurs"] for c in data["imported"].values()] == ["Statistik I"]
     assert [h["path"] for h in search_index.search_material("Nullhypothese")] == [new]

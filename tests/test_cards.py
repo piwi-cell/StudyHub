@@ -6,14 +6,22 @@ import pytest
 from fastapi.testclient import TestClient
 from test_studyhub import AI, CONFIG, FILES
 
-import cards
 import core
+import features
 import studyhub
 from app import app
+from features.cards import logic as cards
 
 AUTH = {"x-app-token": "test-token"}
 DAY = 86400
 NOW = 1_800_000_000.0
+DATA = core.APP_DIR / "cards"  # Datenordner des Bausteins
+
+
+@pytest.fixture(autouse=True)
+def switched_on():
+    """Bausteine sind ab Werk aus; diese Tests prüfen die eingeschalteten Karteikarten."""
+    core.save_config({**core.load_config(), "features": {"cards": {"enabled": True}}})
 
 
 def test_sm2_intervals_grow_and_reset():
@@ -33,11 +41,19 @@ def test_sm2_intervals_grow_and_reset():
         cards.schedule(None, "super", NOW)
 
 
+def _contribute(now: float):
+    """features.overview mit fester Uhrzeit (der Baustein rechnet sonst mit time.time())."""
+    def contribute(course, files, ai_entries):
+        return {"cards": cards.stack(DATA, course, files, ai_entries, now)}
+    return contribute
+
+
 def test_overview_shows_due_new_and_own_cards():
     path = "Accounting/Vorlesung/01 Bilanz.pdf"
     ki_id = cards.card_id(path, "Was ist <b>Aktiva</b>?")
     karten = {"reviews": {ki_id: cards.schedule(None, "gewusst", NOW)}, "imported": {}}
-    data = studyhub.overview(CONFIG, FILES, AI, {}, now=NOW, karten=karten)
+    cards.save(DATA, karten)
+    data = studyhub.overview(CONFIG, FILES, AI, {}, now=NOW, contribute=_contribute(NOW))
     k = data["details"]["accounting"]["karten"]
     assert (k["faellig"], k["gesamt"], k["naechste"]) == (0, 1, 1)
     assert k["liste"][0]["id"] == ki_id and k["liste"][0]["faellig"] is False
@@ -45,7 +61,8 @@ def test_overview_shows_due_new_and_own_cards():
 
     karten["imported"]["x" * 16] = {"kurs": "Accounting", "front": "<i>Soll</i>", "back": "links",
                                     "quelle": "Anki · BWL", "created": NOW}
-    data = studyhub.overview(CONFIG, FILES, AI, {}, now=NOW + 2 * DAY, karten=karten)
+    cards.save(DATA, karten)
+    data = studyhub.overview(CONFIG, FILES, AI, {}, now=NOW + 2 * DAY, contribute=_contribute(NOW + 2 * DAY))
     liste = data["details"]["accounting"]["karten"]["liste"]
     assert [(c["neu"], c["faellig"], c["thema"]) for c in liste] == [(False, True, 1), (True, True, 0)]
     assert liste[1]["frage"] == "&lt;i&gt;Soll&lt;/i&gt;" and liste[1]["lernplan"] is None
@@ -56,7 +73,7 @@ def test_review_endpoint_saves_state():
     client = TestClient(app)
     cid = cards.card_id("Accounting/x.pdf", "Frage")
     r = client.post("/api/cards/review", headers=AUTH, json={"id": cid, "bewertung": "gewusst"}).json()
-    assert r["inTagen"] == 1 and cards.load()["reviews"][cid]["reps"] == 1
+    assert r["inTagen"] == 1 and cards.load(DATA)["reviews"][cid]["reps"] == 1
     bad = {"id": "../x", "bewertung": "gewusst"}
     assert client.post("/api/cards/review", headers=AUTH, json=bad).status_code == 400
     assert client.post("/api/cards/review", headers=AUTH, json={"id": cid, "bewertung": "egal"}).status_code == 422
@@ -79,8 +96,8 @@ def test_text_import_and_export_round_trip():
     assert "Eigenkapital<br>(Passiva)" in exported and "Bilanz &amp; GuV" in exported
     assert cards.parse_text(exported) == parsed
 
-    assert cards.add_cards("Accounting", parsed + [("Was ist EK?", "doppelt")], "Textdatei")["neu"] == 2
-    assert [c["front"] for c in cards.course_cards("Accounting")] == ["Was ist EK?", "Bilanz & GuV"]
+    assert cards.add_cards(DATA, "Accounting", parsed + [("Was ist EK?", "doppelt")], "Textdatei")["neu"] == 2
+    assert [c["front"] for c in cards.course_cards(DATA, "Accounting")] == ["Was ist EK?", "Bilanz & GuV"]
 
 
 def test_exam_dates():
@@ -167,7 +184,7 @@ def test_anki_import_and_export(course, monkeypatch):
 
     r = course.post("/api/anki/import", headers=AUTH, json={"kurs": "Accounting", "deck": "BWL"}).json()
     assert r["neu"] == 1  # Notiz mit nur einem Feld zählt nicht
-    assert cards.course_cards("Accounting")[0] | {"id": 0, "created": 0, "nr": 0} == {
+    assert cards.course_cards(DATA, "Accounting")[0] | {"id": 0, "created": 0, "nr": 0} == {
         "id": 0, "created": 0, "nr": 0, "kurs": "Accounting", "front": "Was ist EK?", "back": "Eigenkapital",
         "quelle": "Anki · BWL"}
     assert course.post("/api/anki/import", headers=AUTH, json={"kurs": "Accounting", "deck": "Default"}
@@ -208,20 +225,54 @@ def test_text_import_endpoint(course):
     r = course.post("/api/cards/import", headers=AUTH, data={"kurs": "Accounting"},
                     files={"file": ("deck.txt", data, "text/plain")})
     assert r.json() == {"neu": 2, "doppelt": 0, "gekuerzt": False}
-    assert cards.course_cards("Accounting")[1]["quelle"] == "Textdatei · deck.txt"
+    assert cards.course_cards(DATA, "Accounting")[1]["quelle"] == "Textdatei · deck.txt"
     bad = course.post("/api/cards/import", headers=AUTH, data={"kurs": "Accounting"},
                       files={"file": ("x.txt", b"nichts", "text/plain")})
     assert bad.status_code == 400
 
 
 def test_export_file_lands_in_downloads(course, monkeypatch, tmp_path, platform_calls):
-    import app as app_module
-    monkeypatch.setattr(app_module, "DOWNLOADS", tmp_path / "Downloads")
+    import app_platform
+    monkeypatch.setattr(app_platform, "downloads_dir", lambda: tmp_path / "Downloads")
     assert course.post("/api/cards/export", headers=AUTH, json={"kurs": "Accounting"}).status_code == 400
-    cards.add_cards("Accounting", [("F", "A")], "Textdatei")
+    cards.add_cards(DATA, "Accounting", [("F", "A")], "Textdatei")
     r = course.post("/api/cards/export", headers=AUTH, json={"kurs": "Accounting"}).json()
     assert r == {"ok": True, "datei": "Karten Accounting.txt", "karten": 1}
     assert course.post("/api/cards/export", headers=AUTH, json={"kurs": "Accounting"}).json()["datei"] == \
         "Karten Accounting (2).txt"
     assert (tmp_path / "Downloads/Karten Accounting.txt").read_text(encoding="utf-8").endswith("F\tA\n")
     assert platform_calls[0] == ("reveal", str(tmp_path / "Downloads/Karten Accounting.txt"))
+
+
+# --- Baustein: Umzug, Ein/Aus, Beitrag zu /api/studyhub -------------------------------
+
+
+def test_migration_moves_old_store_once():
+    legacy = core.APP_DIR / "karten.json"
+    legacy.write_text('{"reviews": {"aaaaaaaaaaaaaaaa": {"due": 1}}, "imported": {}}', encoding="utf-8")
+    feature = features.get("cards")
+    features.migrate(feature)
+    assert not legacy.exists() and cards.load(DATA)["reviews"]["aaaaaaaaaaaaaaaa"] == {"due": 1}
+    assert features.data_version(feature) == 1
+    legacy.write_text("{}", encoding="utf-8")
+    features.migrate(feature)  # schon auf Version 1: nichts mehr anfassen
+    assert legacy.exists()
+
+
+def test_studyhub_data_carries_cards_only_when_switched_on(course):
+    import ai
+    entry = ai.load_entry(core.MIRROR_DIR / "Accounting/Vorlesung/01.txt")
+    entry["flashcards"] = {"output": {"cards": [{"front": "Bilanz?", "back": "Aktiva = Passiva"}]}, "created": NOW}
+    ai.save_entry(entry, "Accounting/Vorlesung/01.txt")
+    detail = course.get("/api/studyhub", headers=AUTH).json()["details"]["accounting"]
+    assert detail["features"]["cards"]["gesamt"] == 1 and detail["karten"]["liste"][0]["frage"] == "Bilanz?"
+    assert detail["karten"]["liste"][0]["thema"] == 1  # Übergangsformat bis PR 9
+
+    features.set_enabled(features.get("cards"), False)
+    data = course.get("/api/studyhub", headers=AUTH).json()
+    detail = data["details"]["accounting"]
+    assert "cards" not in detail["features"] and detail["karten"]["liste"] == []
+    assert "karteikarten" not in {c["tab"] for c in data["daten"]["heuteDran"]}
+    for method, url in (("post", "/api/cards/review"), ("get", "/api/anki/status"), ("post", "/api/anki/export")):
+        response = course.request(method, url, headers=AUTH, json={"id": "a" * 16, "bewertung": "gewusst"})
+        assert response.status_code == 404 and "ausgeschaltet" in response.json()["detail"]

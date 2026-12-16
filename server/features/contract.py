@@ -30,6 +30,15 @@ class Context:
 
 
 @dataclass(frozen=True)
+class CourseView:
+    """Was der Hook overview über einen Kurs bekommt (einmal berechnet, für alle Bausteine gleich)."""
+
+    name: str  # Kursordner
+    files: list[dict]  # sichtbare Dateien des Kurses wie /api/files (path, name, folder, …), Lernplan-Reihenfolge
+    ai_entries: dict[str, dict]  # Pfad → KI-Cache-Eintrag (nur lesen)
+
+
+@dataclass(frozen=True)
 class Feature:
     id: str
     name: str  # Anzeigename (Deutsch)
@@ -44,7 +53,7 @@ class Feature:
     start: Callable[[Context], None] | None = None  # Hintergrundarbeit im eigenen Thread, endet bei ctx.stopping
     on_disable: Callable[[Context], None] | None = None  # beim Ausschalten, z. B. Hintergrund-Job anhalten
     on_course_renamed: Callable[[Context, str, str], None] | None = None  # (ctx, alt, neu)
-    overview: Callable[[Context, str], dict] | None = None  # Beitrag zu /api/studyhub je Kurs
+    overview: Callable[[Context, CourseView], dict] | None = None  # Beitrag zu /api/studyhub je Kurs
     telegram: Mapping[str, Callable[[Context, str], str]] = field(default_factory=dict)  # Befehl -> (ctx, Text)
     requires: tuple[str, ...] = ()  # Fähigkeiten aus app_platform.capabilities(), z. B. "goodnotes"
     run_in_demo: bool = True  # False: start() und telegram entfallen im Demo-Modus

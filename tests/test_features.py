@@ -197,14 +197,15 @@ def test_telegram_command_answers_only_when_active(registry):
 def test_course_rename_and_overview_reach_features(registry):
     renamed = []
     feature = _feature(on_course_renamed=lambda ctx, old, new: renamed.append((old, new)),
-                       overview=lambda ctx, course: {"faellig": 3, "kurs": course})
+                       overview=lambda ctx, course: {"faellig": 3, "kurs": course.name, "dateien": len(course.files)})
     registry.append(feature)
     import app as app_module
     app_module.rename_app_data("Alt", "Neu")
     assert renamed == [("Alt", "Neu")]  # auch ausgeschaltet: Daten ziehen mit
-    assert features.overview("Statistik") == {}
+    assert features.overview("Statistik", [], {}) == {}
     features.set_enabled(feature, True)
-    assert features.overview("Statistik") == {"probe": {"faellig": 3, "kurs": "Statistik"}}
+    assert features.overview("Statistik", [{"path": "Statistik/a.pdf"}], {}) == {
+        "probe": {"faellig": 3, "kurs": "Statistik", "dateien": 1}}
 
 
 def test_status_lists_active_features(registry):
