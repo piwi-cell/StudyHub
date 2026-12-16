@@ -1,5 +1,5 @@
 // =====================================================
-// Chat mit Claude (Panel rechts, auf jeder Seite erreichbar).
+// Baustein „Chat mit Claude“ (Panel rechts, auf jeder Seite erreichbar; server/features/chat/).
 // Der Kontext folgt der Ansicht: im Tab „Zusammenfassung“ das geöffnete Lernthema (ein Dokument),
 // sonst auf einer Modulseite der ganze Kurs. Der Verlauf liegt pro Kurs bzw. Dokument auf dem Server
 // (GET/POST/DELETE /api/chat). Antworten der KI kommen nur über markdown() bzw. esc() ins HTML.
@@ -175,11 +175,6 @@ CHAT.verlaufLoeschen = async function () {
   CHAT.zeichnen();
 };
 
-document.addEventListener("click", (e) => {
-  const aktion = e.target.closest("[data-aktion]")?.dataset.aktion;
-  if (aktion === "chat-umschalten") CHAT.umschalten();
-  else if (aktion === "chat-loeschen") CHAT.verlaufLoeschen();
-});
 
 document.addEventListener("submit", (e) => {
   const form = e.target.closest('[data-form="chat"]');
@@ -197,4 +192,18 @@ document.addEventListener("keydown", (e) => {
     CHAT.umschalten(false);
     $("#chat-knopf").focus();
   }
+});
+
+FEATURES.register({
+  id: "chat",
+  panels: [{
+    id: "chat", element: "#chat",
+    knopf: { id: "chat-knopf", icon: "chat", label: "Chat mit Claude", aktion: "chat-umschalten" },
+    beiRoute: () => CHAT.aktualisieren(), // Panel folgt dem gerade angesehenen Kurs bzw. Dokument
+  }],
+  aktionen: {
+    "chat-umschalten": () => CHAT.umschalten(),
+    "chat-loeschen": () => CHAT.verlaufLoeschen(),
+  },
+  tour: [{ ziel: "#chat-knopf", text: "Hier fragst du Claude zum gerade geöffneten Kurs oder Dokument." }],
 });

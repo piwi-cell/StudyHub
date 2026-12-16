@@ -5,14 +5,15 @@ core, deps und Kerndienste (ai, claude_cli, markdown_docs, integrations, telegra
 Baustein und nie app. Ab Werk ist jeder Baustein aus (Lean-Grundversion); eingeschaltet wird im Katalog.
 """
 
+import os
 import re
 import threading
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, Request
 
 ID_PATTERN = re.compile(r"^[a-z][a-z0-9_]{1,30}$")  # zugleich Ordnername unter APP_DIR
 KINDS = ("quelle", "werkzeug", "ziel", "kontext")  # Arten laut Gesamtvision
@@ -49,3 +50,26 @@ class Feature:
 
 class ContractError(Exception):
     """Ein Baustein hält den Vertrag nicht ein; die App startet dann nicht."""
+
+
+def feature_context(request: Request) -> Context:
+    """FastAPI-Abhängigkeit für Endpunkte eines Bausteins: sein Context (gesetzt vom Wächter der Registry).
+    Nutzung: def endpunkt(ctx: FeatureContext)."""
+    return request.state.feature_context
+
+
+FeatureContext = Annotated[Context, Depends(feature_context)]
+
+
+def adopt_legacy(ctx: Context, legacy: Path, name: str) -> None:
+    """Migration: Datei vom alten Ort (vor dem Baustein) nach ctx.data_dir/name verschieben (os.replace, nie
+    löschen). Liegt dort schon eine Datei, bleibt sie; der alte Stand kommt als <name>.alt daneben."""
+    if not legacy.exists():
+        return
+    target = ctx.data_dir / name
+    if target.exists():
+        os.replace(legacy, target.with_name(f"{name}.alt"))
+        ctx.log(f"{legacy.name}: neuer Ort schon belegt, alter Stand liegt als {name}.alt daneben")
+        return
+    os.replace(legacy, target)
+    ctx.log(f"{legacy.name} in den Datenordner des Bausteins verschoben")

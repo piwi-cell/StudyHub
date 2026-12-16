@@ -1868,7 +1868,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .ist-demo .demo-band { display: flex; }
 
 /* =====================================================
-   Chat mit Claude (Panel rechts, chat.js)
+   Chat mit Claude (Panel rechts, Baustein features/chat.js)
    ===================================================== */
 .chat {
   position: sticky;

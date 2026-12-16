@@ -204,6 +204,17 @@ Schritt 3 · Oberfläche
 - [x] Ohne registrierten Baustein sieht StudyHub aus wie vorher (im Browser mit einem Probe-Baustein geprüft)
 - [ ] Am Mac: StudyHub im App-Fenster und im Browser unverändert, Dark Mode
 
+### H21 · Phase 1, PR 5: Chat als erster Baustein
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“ (Reihenfolge geändert: Chat vor Karteikarten)
+
+- [x] `server/features/chat/` (Logik aus `server/chat.py`, Endpunkte `/api/chat` aus `app.py`), URLs unverändert
+- [x] Daten über `ctx.data_dir`: `KI/chat.json` → `chat/chat.json` beim ersten Start (Konflikt: `.alt` daneben)
+- [x] `ui/studyhub/features/chat.js` registriert Panel, Topbar-Knopf, Aktionen, Tour-Schritt; fester Knopf und Aufruf in `app.js` entfallen
+- [x] Vertrag: `FeatureContext` (Context im Endpunkt), `adopt_legacy()` (Altdatei übernehmen)
+- [x] Tests: Schreibgrenze, Migration, Konflikt, ausgeschaltet 404
+- [x] Bis zum Katalog (PR 8) ab Werk an, damit nach dem Update nichts fehlt
+- [ ] Am Mac: Chat-Verlauf nach dem Update noch da, Panel auf und zu, Dark Mode
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
