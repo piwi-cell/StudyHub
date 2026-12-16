@@ -175,6 +175,18 @@ Schritt 3 · Oberfläche
 - [x] Tests legen Jobs nur im Testordner an (`STUDYHUB_JOBS_DIR`), Null-Backend merkt sich geladene Jobs
 - [ ] Am Mac: Zeitplan ein, ändern (30/60 Min.), pausieren, wieder ein; Bibliotheks-Messung ein/aus; `launchctl print gui/$UID/local.ilias-sync` zeigt den Job
 
+### H19 · Phase 1, PR 3: Bausteinvertrag im Code
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“, Doc „Bausteinvertrag“
+
+- [x] `server/features/contract.py`: `Feature` (Art, Router, Daten-Version, Hooks, `requires`, ab Werk aus) und `Context`
+- [x] Registry `server/features/__init__.py`: Prüfung beim Start (ID, Art, Token auf jeder Route, doppelte Telegram-Befehle), Router immer eingehängt
+- [x] Ein/Aus ohne Neustart: ausgeschaltet 404, kein Thread, Telegram-Befehl antwortet mit Hinweis; fehlende Fähigkeit hält aus
+- [x] Lebenszyklus: `migrate` einmal je Daten-Version (`APP_DIR/<id>/feature.json`), `start` im eigenen Thread mit Fehlerfang, Hooks Kurs umbenannt und Übersicht
+- [x] `server/deps.py`: Token-Prüfung, `mirror_path()`, `mirror_files()`, `require_course()`, KI-Wahl aus `app.py` herausgelöst
+- [x] `/api/status` liefert die eingeschalteten Bausteine
+- [x] Vertragstests: Token auf jeder `/api`-Route, keine Querimporte (AST), Schalter, Migration, Threads
+- [ ] Am Mac: App startet und verhält sich wie vorher (noch kein Baustein registriert)
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

@@ -1,0 +1,261 @@
+"""Registry der Bausteine: Ein/Aus, Einhängen der Router, Lebenszyklus, Hooks.
+
+Die Liste REGISTRY ist fest (keine automatische Erkennung). Router aller Bausteine sind immer eingehängt;
+ist ein Baustein aus, antworten seine Routen mit 404, er startet keinen Thread, seine Telegram-Befehle
+schweigen. Schalten wirkt ohne Neustart. Zustand in config.json unter features.<id>.enabled.
+"""
+
+import ast
+import threading
+from pathlib import Path
+
+from fastapi import Depends, FastAPI, HTTPException
+
+import app_platform
+import core
+import deps
+from features.contract import ID_PATTERN, KINDS, Context, ContractError, Feature
+
+REGISTRY: list[Feature] = []  # Pilot (cards, chat, libraries) folgt in eigenen PRs
+VERSION_FILE = "feature.json"
+PACKAGE_DIR = Path(__file__).resolve().parent
+
+_lock = threading.Lock()
+_stops: dict[str, threading.Event] = {}  # laufende Bausteine: id -> Stopp-Signal ihres Threads
+_app_stopping = threading.Event()
+_reported: set[str] = set()  # fehlende Fähigkeiten nur einmal protokollieren
+
+
+# --- Prüfung der Deklaration ------------------------------------------------------
+
+
+def _has_token_check(dependant) -> bool:
+    return any(d.call is deps.check_token or _has_token_check(d) for d in dependant.dependencies)
+
+
+def validate(registry: list[Feature]) -> None:
+    """Bricht ab, wenn ein Baustein den Vertrag verletzt (beim Start der App, nicht erst beim Aufruf)."""
+    seen: set[str] = set()
+    for feature in registry:
+        if not ID_PATTERN.match(feature.id):
+            raise ContractError(f"Ungültige Baustein-ID: {feature.id!r}")
+        if feature.id in seen:
+            raise ContractError(f"Baustein doppelt registriert: {feature.id}")
+        seen.add(feature.id)
+        if feature.kind not in KINDS:
+            raise ContractError(f"{feature.id}: unbekannte Art {feature.kind!r}")
+        for route in feature.router.routes if feature.router else ():
+            if not _has_token_check(route.dependant):
+                raise ContractError(f"{feature.id}: Route {route.path} prüft den Sitzungs-Token nicht")
+    telegram_commands(registry, demo=False)  # doppelte Befehle fallen hier auf
+
+
+def imported_features(feature_id: str) -> set[str]:
+    """Andere Bausteine und app, die ein Baustein importiert (AST, für den Vertragstest)."""
+    found: set[str] = set()
+    for path in (PACKAGE_DIR / feature_id).rglob("*.py"):
+        for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
+            names = ([alias.name for alias in node.names] if isinstance(node, ast.Import)
+                     else [node.module or ""] if isinstance(node, ast.ImportFrom) and not node.level else [])
+            for name in names:
+                parts = name.split(".")
+                if parts[0] == "app" or (parts[0] == "features" and len(parts) > 1 and parts[1] not in
+                                         ("contract", feature_id)):
+                    found.add(name)
+    return found
+
+
+# --- Ein/Aus ---------------------------------------------------------------------
+
+
+def get(feature_id: str, registry: list[Feature] | None = None) -> Feature:
+    for feature in REGISTRY if registry is None else registry:
+        if feature.id == feature_id:
+            return feature
+    raise KeyError(feature_id)
+
+
+def enabled(feature: Feature, config: dict | None = None) -> bool:
+    """Eingeschaltet laut config.json; fehlt der Eintrag, gilt default_enabled."""
+    entry = (config or core.load_config()).get("features", {}).get(feature.id, {})
+    return bool(entry.get("enabled", feature.default_enabled))
+
+
+def missing(feature: Feature) -> list[str]:
+    """Fähigkeiten aus requires, die diese Plattform nicht hat."""
+    have = app_platform.capabilities().as_dict()
+    return [name for name in feature.requires if not have.get(name)]
+
+
+def active(feature: Feature, config: dict | None = None) -> bool:
+    """Eingeschaltet und auf dieser Plattform lauffähig."""
+    if not enabled(feature, config):
+        return False
+    if lacking := missing(feature):
+        if feature.id not in _reported:
+            _reported.add(feature.id)
+            core.log(f"{feature.name}: bleibt aus, es fehlt {', '.join(lacking)}")
+        return False
+    return True
+
+
+def active_ids(registry: list[Feature] | None = None) -> list[str]:
+    config = core.load_config()
+    return [f.id for f in (REGISTRY if registry is None else registry) if active(f, config)]
+
+
+def set_enabled(feature: Feature, on: bool) -> None:
+    """Schaltet ohne Neustart: speichert den Schalter, startet bzw. stoppt den Hintergrund-Thread."""
+    core.update_config(lambda c: c.setdefault("features", {}).setdefault(feature.id, {}).update(enabled=on))
+    core.log(f"{feature.name}: {'eingeschaltet' if on else 'ausgeschaltet'}")
+    if on and not _app_stopping.is_set() and active(feature):
+        _launch(feature)
+    elif not on:
+        _halt(feature)
+
+
+# --- Kontext, Migration, Start ----------------------------------------------------
+
+
+def context(feature: Feature, stopping: threading.Event | None = None) -> Context:
+    data_dir = core.APP_DIR / feature.id
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return Context(data_dir=data_dir, demo=deps.DEMO, stopping=stopping or threading.Event(),
+                   log=lambda message: core.log(f"{feature.name}: {message}"))
+
+
+def data_version(feature: Feature) -> int:
+    """Stand der Daten in APP_DIR/<id>/feature.json; fehlt die Datei, 0 (Altbestand vor dem Umzug)."""
+    return int(core.load_json(core.APP_DIR / feature.id / VERSION_FILE, {"data_version": 0})["data_version"])
+
+
+def migrate(feature: Feature) -> None:
+    """Hebt die Daten einmal auf feature.data_version; danach ist ein weiterer Aufruf wirkungslos."""
+    old = data_version(feature)
+    if old >= feature.data_version:
+        return
+    ctx = context(feature)
+    if feature.migrate:
+        feature.migrate(ctx, old)
+    core.save_json(ctx.data_dir / VERSION_FILE, {"data_version": feature.data_version})
+    if feature.migrate:
+        ctx.log(f"Daten von Version {old} auf {feature.data_version} gebracht")
+
+
+def _launch(feature: Feature) -> None:
+    """Migration und Hintergrund-Thread eines aktiven Bausteins; Fehler bleiben im Baustein."""
+    try:
+        migrate(feature)
+    except Exception as error:  # ein Baustein darf die App nie mitreißen
+        core.log(f"{feature.name}: Migration fehlgeschlagen ({error})")
+        return
+    if not feature.start or (deps.DEMO and not feature.run_in_demo):
+        return
+    with _lock:
+        if feature.id in _stops:
+            return
+        stop = _stops[feature.id] = threading.Event()
+    ctx = context(feature, stop)
+
+    def run() -> None:
+        try:
+            feature.start(ctx)
+        except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
+            ctx.log(f"Hintergrundarbeit abgebrochen ({error})")
+        finally:
+            with _lock:
+                if _stops.get(feature.id) is stop:
+                    del _stops[feature.id]
+
+    threading.Thread(target=run, daemon=True, name=f"baustein-{feature.id}").start()
+
+
+def _halt(feature: Feature) -> None:
+    with _lock:
+        stop = _stops.pop(feature.id, None)
+    if stop:
+        stop.set()
+
+
+def running() -> list[str]:
+    with _lock:
+        return sorted(_stops)
+
+
+def start_all() -> None:
+    """Beim Start der App: jeden aktiven Baustein migrieren und starten."""
+    _app_stopping.clear()
+    config = core.load_config()
+    for feature in REGISTRY:
+        if active(feature, config):
+            _launch(feature)
+
+
+def stop_all() -> None:
+    _app_stopping.set()
+    for feature in REGISTRY:
+        _halt(feature)
+
+
+# --- Einhängen und Hooks -----------------------------------------------------------
+
+
+def mount(app: FastAPI, registry: list[Feature] | None = None) -> None:
+    """Hängt die Router aller Bausteine ein (immer, auch abgeschaltete: Router lassen sich zur Laufzeit
+    nicht sauber entfernen). Erst Token prüfen (403), dann Ein/Aus (404)."""
+    registry = REGISTRY if registry is None else registry
+    validate(registry)
+    for feature in registry:
+        if feature.router:
+            app.include_router(feature.router, dependencies=[Depends(_guard(feature))])
+
+
+def _guard(feature: Feature):
+    def guard(_token: None = deps.api) -> None:
+        if not active(feature):
+            raise HTTPException(404, f"{feature.name} ist ausgeschaltet")
+    return guard
+
+
+def telegram_commands(registry: list[Feature] | None = None, demo: bool | None = None) -> dict:
+    """Befehle aller Bausteine für den Telegram-Bot. Ein ausgeschalteter Baustein antwortet mit Hinweis."""
+    demo = deps.DEMO if demo is None else demo
+    commands: dict = {}
+    for feature in REGISTRY if registry is None else registry:
+        if demo and not feature.run_in_demo:
+            continue
+        for name, handler in feature.telegram.items():
+            if name in commands:
+                raise ContractError(f"Telegram-Befehl /{name} doppelt ({feature.id})")
+            commands[name] = _telegram_guard(feature, handler)
+    return commands
+
+
+def _telegram_guard(feature: Feature, handler):
+    def answer(text: str) -> str:
+        return handler(text) if active(feature) else f"{feature.name} ist in StudyHub ausgeschaltet."
+    return answer
+
+
+def course_renamed(old: str, new: str) -> None:
+    """Kursordner umbenannt: jeder Baustein mit Daten zum Kurs zieht mit (auch abgeschaltete, damit beim
+    Wiedereinschalten nichts verwaist)."""
+    for feature in REGISTRY:
+        if feature.on_course_renamed:
+            try:
+                feature.on_course_renamed(context(feature), old, new)
+            except Exception as error:  # ein Baustein darf die Umbenennung nicht abbrechen
+                core.log(f"{feature.name}: Umbenennung nicht übernommen ({error})")
+
+
+def overview(course: str) -> dict[str, dict]:
+    """Beiträge aktiver Bausteine zu /api/studyhub für einen Kurs, nach Baustein-ID."""
+    config = core.load_config()
+    result = {}
+    for feature in REGISTRY:
+        if feature.overview and active(feature, config):
+            try:
+                result[feature.id] = feature.overview(context(feature), course)
+            except Exception as error:  # die Übersicht muss auch ohne den Beitrag laden
+                core.log(f"{feature.name}: Übersicht nicht berechnet ({error})")
+    return result
