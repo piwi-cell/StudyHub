@@ -18,7 +18,6 @@ Aufruf für den Hintergrund-Job:  .venv/bin/python server/libraries.py --sample
 """
 
 import html
-import os
 import plistlib
 import re
 import sqlite3
@@ -34,6 +33,7 @@ if __name__ == "__main__":  # als Skript (launchd): Module wie in app.py finden
 
 import httpx2 as httpx  # kommt mit dem Anthropic-SDK, gleiche API wie httpx
 
+import app_platform
 import core
 import telegram_bot
 
@@ -62,7 +62,7 @@ HOURS = {
 
 LABEL = "local.ilias-lerner.bibliothek"
 PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-DOMAIN = f"gui/{os.getuid()}" if hasattr(os, "getuid") else ""
+DOMAIN = app_platform.launchd_domain()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS samples (stand REAL NOT NULL, fetched REAL NOT NULL, slug TEXT NOT NULL,

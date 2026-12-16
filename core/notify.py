@@ -1,9 +1,9 @@
 """Mitteilungen auf dem Mac und, falls eingerichtet, per Telegram."""
 
 import html
-import subprocess
 import time
 
+import app_platform
 import telegram_bot
 from core import APP_DIR, load_config, log
 
@@ -13,9 +13,7 @@ def notify(title: str, message: str, details: str = "", icon: str = "ℹ️") ->
 
     False, wenn Telegram eingerichtet ist, die Nachricht aber nicht ankam.
     """
-    script = ["on run argv", "display notification (item 2 of argv) with title (item 1 of argv)", "end run"]
-    args = [part for line in script for part in ("-e", line)]
-    subprocess.run(["osascript", *args, title, message], check=False, capture_output=True)
+    app_platform.notify(title, message)
     if not load_config()["telegram"]:
         return True
     try:

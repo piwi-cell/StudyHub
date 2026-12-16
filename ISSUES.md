@@ -131,6 +131,16 @@ D Integrationen (`int/`). Stretch-Ziele sind mit ⭐ markiert.
 - [x] `docs/mcp.md`: Einrichtung von Hand
 - [ ] Live-Test in Claude Desktop auf dem Mac
 
+### H16 · Phase 1, PR 1: Plattformschicht (Gerüst)
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“, Plattformplan Schritt 1
+
+- [x] `core/app_platform/` mit macOS-, Null- (Linux/Tests) und Windows-Backend (Gerüst)
+- [x] Sperren (`fcntl`) in `main.py`, `server/app.py`, `core/sync.py`, `core/cli.py` über `try_lock`/`is_locked`
+- [x] `open`, `open -R`, `osascript` (Mitteilung, Hinweis, Ordnerauswahl, Terminal) über die Plattformschicht
+- [x] `os.getuid()` auf Modulebene (`core/schedule.py`, `server/libraries.py`) über `launchd_domain()`
+- [x] Tests öffnen nie Finder oder Dialoge (`STUDYHUB_PLATFORM=null`), Windows-Backend lädt ohne `fcntl`
+- [ ] Am Mac: Abgleich, „Im Finder zeigen“, Mitteilung, Zweitstart-Hinweis, Claude-Anmeldung im Terminal
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

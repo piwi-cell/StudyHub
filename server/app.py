@@ -7,7 +7,6 @@ erzeugt: Andere Webseiten im Browser können die API so nicht ansprechen.
 import os
 import re
 import secrets
-import subprocess
 import sys
 import threading
 import tomllib
@@ -22,7 +21,6 @@ sys.path.insert(0, str(ROOT / "server"))
 os.environ.setdefault("ILIAS_SYNC_APP", "1")
 os.environ.setdefault("ILIAS_SYNC_PYTHON", sys.executable)
 
-import fcntl  # noqa: E402
 
 import keyring  # noqa: E402
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile  # noqa: E402
@@ -31,6 +29,7 @@ from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
 
 import ai  # noqa: E402
+import app_platform  # noqa: E402
 import cards  # noqa: E402
 import chat  # noqa: E402
 import claude_cli  # noqa: E402
@@ -144,13 +143,7 @@ def sync_running() -> bool:
         return True
     if not sync.LOCK_FILE.exists():
         return False
-    with open(sync.LOCK_FILE, "a") as lock:  # läuft ein Abgleich aus dem Hintergrund-Job?
-        try:
-            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            fcntl.flock(lock, fcntl.LOCK_UN)
-            return False
-        except BlockingIOError:
-            return True
+    return app_platform.is_locked(sync.LOCK_FILE)  # läuft ein Abgleich aus dem Hintergrund-Job?
 
 
 def mirror_path(relative: str) -> Path:
@@ -395,13 +388,13 @@ def reveal(body: dict) -> dict:
     file = mirror_path(body.get("path", ""))  # nur Dateien aus dem Spiegel, kein „../“
     target = Path(config["target_dir"]) / file.relative_to(MIRROR_DIR.resolve()) if config["target_dir"] else None
     file = target if target and target.exists() else file
-    subprocess.run(["open", "-R", str(file)], check=False)
+    app_platform.reveal(file)
     return {"ok": True}
 
 
 @app.post("/api/open", dependencies=[api])
 def open_file(body: dict) -> dict:
-    subprocess.run(["open", str(mirror_path(body.get("path", "")))], check=False)
+    app_platform.open_path(mirror_path(body.get("path", "")))
     return {"ok": True}
 
 
@@ -438,7 +431,7 @@ def ai_claude_login() -> dict:
 def markdown_reveal() -> dict:
     """Ordner mit den Markdown-Fassungen im Finder öffnen (für Claude oder andere KI-Werkzeuge)."""
     markdown_docs.MD_DIR.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["open", str(markdown_docs.MD_DIR)], check=False)
+    app_platform.open_path(markdown_docs.MD_DIR)
     return {"ok": True, "pfad": str(markdown_docs.MD_DIR)}
 
 
@@ -682,7 +675,7 @@ def telegram_connect(body: TelegramConnect) -> dict:
             telegram_bot._call(token, "sendMessage", chat_id=chat_id, text=welcome, parse_mode="HTML")
             who = ""
         else:
-            subprocess.run(["open", f"https://t.me/{bot['username']}"], check=False)
+            app_platform.open_url(f"https://t.me/{bot['username']}")
             chat = telegram_bot._wait_for_private_chat(token)
             chat_id = str(chat["id"])
             who = " ".join(filter(None, [chat.get("first_name"), chat.get("last_name")]))
@@ -938,7 +931,7 @@ def cards_export_file(body: CardsExport) -> dict:
     while path.exists():
         path, n = DOWNLOADS / f"{base} ({n}).txt", n + 1
     path.write_text(cards.to_text(found), encoding="utf-8")
-    subprocess.run(["open", "-R", str(path)], check=False)
+    app_platform.reveal(path)
     core.log(f"Karten: {len(found)} aus {body.kurs} nach {path.name} exportiert")
     return {"ok": True, "datei": path.name, "karten": len(found)}
 
@@ -1052,7 +1045,7 @@ def studyhub_open_browser(request: Request, body: StudyHubBrowser) -> dict:
     erlaubt = body.hash.startswith("#/") and all(c.isalnum() or c in "-_/" for c in body.hash[2:])
     ziel = body.hash if erlaubt else ""
     url = f"{str(request.base_url).rstrip('/')}/ui/studyhub/index.html?t={TOKEN}{ziel}"
-    subprocess.run(["open", url], check=False)
+    app_platform.open_url(url)
     return {"ok": True}
 
 

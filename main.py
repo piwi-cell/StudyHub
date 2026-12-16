@@ -6,7 +6,6 @@
 """
 
 import argparse
-import fcntl
 import os
 import secrets
 import socket
@@ -23,6 +22,15 @@ def free_port() -> int:
     with socket.socket() as sock:
         sock.bind(("127.0.0.1", 0))
         return sock.getsockname()[1]
+
+
+def platform():
+    """Plattformschicht (core/app_platform) laden; braucht core/ auf sys.path, aber nicht core selbst."""
+    if str(ROOT / "core") not in sys.path:
+        sys.path.insert(0, str(ROOT / "core"))
+    import app_platform
+
+    return app_platform
 
 
 def load_core():
@@ -42,13 +50,7 @@ def instance_lock(app_dir: Path):
     abweisen (HTTP 409) und Bibliotheken und Suche doppelt bearbeiten. None, wenn sie schon läuft;
     sonst die gesperrte Datei (offen halten, solange die App läuft; macOS gibt sie beim Beenden frei)."""
     app_dir.mkdir(parents=True, exist_ok=True)
-    lock = open(app_dir / ".app.lock", "a")  # nicht "w": würde Port und PID der laufenden App löschen
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        lock.close()
-        return None
-    return lock
+    return platform().try_lock(app_dir / ".app.lock", "a")  # nicht "w": würde Port und PID der laufenden App löschen
 
 
 class ShowListener:
@@ -129,9 +131,8 @@ def already_running() -> None:
     message = ("StudyHub ist schon geöffnet, z. B. aus „Programme“ oder aus dem Projektordner. "
                "Bitte das offene Fenster nutzen oder es zuerst beenden (⌘Q).")
     print(message, file=sys.stderr)
-    import subprocess
     try:  # Hinweis auch beim Start per Doppelklick sichtbar (ohne Terminal)
-        subprocess.run(["osascript", "-e", f'display alert "StudyHub" message "{message}"'], check=False)
+        platform().alert("StudyHub", message)
     except OSError:
         pass
 
