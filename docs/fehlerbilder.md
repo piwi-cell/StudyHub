@@ -79,6 +79,7 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Erkennung:** `Unerwarteter Fehler`
 - **Bereich:** Abgleich
 - **Ursache:** Programmfehler; der Traceback steht im Protokoll.
+  Bekannt (behoben 12/2026): Traceback in `run_pferd`, weil der Hintergrund-Job das alte `ILIAS-Sync/venv` suchte, das bei der App-Installation fehlt.
 - **Prüfung:** Die Zeilen nach „Unerwarteter Fehler“ in `ILIAS-Sync.log` lesen.
 - **Lösung:** Ursache aus dem Traceback beheben (siehe KI-Einweisung, Abschnitt Code) oder melden.
 

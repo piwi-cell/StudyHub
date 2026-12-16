@@ -18,10 +18,8 @@ Aufruf für den Hintergrund-Job:  .venv/bin/python server/libraries.py --sample
 """
 
 import html
-import plistlib
 import re
 import sqlite3
-import subprocess
 import sys
 import time
 from contextlib import closing
@@ -61,8 +59,6 @@ HOURS = {
 }
 
 LABEL = "local.ilias-lerner.bibliothek"
-PLIST = Path.home() / "Library/LaunchAgents" / f"{LABEL}.plist"
-DOMAIN = app_platform.launchd_domain()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS samples (stand REAL NOT NULL, fetched REAL NOT NULL, slug TEXT NOT NULL,
@@ -411,45 +407,24 @@ def answer_bib(query: str = "") -> str:
 # --- Messen im Hintergrund (launchd, auch wenn die App zu ist) ----------------------
 
 
-def _launchctl(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["launchctl", *args], capture_output=True, text=True, check=False)
-
-
 def background_active() -> bool:
-    return PLIST.exists() and _launchctl("print", f"{DOMAIN}/{LABEL}").returncode == 0
+    return app_platform.job_installed(LABEL) and app_platform.job_active(LABEL)
 
 
-def _job() -> dict:
-    return {
-        "Label": LABEL,
-        "ProgramArguments": [str(core.PYTHON), str(Path(__file__).resolve()), "--sample"],
-        "StartInterval": INTERVAL,
-        "RunAtLoad": True,
-        "ProcessType": "Background",
-        "StandardOutPath": str(core.LOG_FILE),
-        "StandardErrorPath": str(core.LOG_FILE),
-    }
+def _job() -> app_platform.Job:
+    return app_platform.Job(label=LABEL, program=(str(core.PYTHON), str(Path(__file__).resolve()), "--sample"),
+                            log_file=core.LOG_FILE, every_seconds=INTERVAL)
 
 
 def background_start() -> None:
-    PLIST.parent.mkdir(parents=True, exist_ok=True)
-    with open(PLIST, "wb") as file:
-        plistlib.dump(_job(), file)
-    _launchctl("bootout", f"{DOMAIN}/{LABEL}")
-    _launchctl("bootstrap", DOMAIN, str(PLIST))
+    app_platform.install_job(_job())
     core.log("Bibliotheken: Messung im Hintergrund eingeschaltet")
 
 
 def background_refresh() -> bool:
     """Eingeschalteten Job an den aktuellen Stand anpassen (Intervall nach einem Update, Pfade nach
     einem Umzug des Projektordners). True, wenn er neu geschrieben wurde."""
-    if not PLIST.exists():
-        return False
-    try:
-        current = plistlib.loads(PLIST.read_bytes())
-    except (plistlib.InvalidFileException, ValueError, OSError):
-        current = {}
-    if current == _job():
+    if not app_platform.job_installed(LABEL) or app_platform.job_current(_job()):
         return False
     background_start()
     core.log(f"Bibliotheken: Hintergrund-Job aktualisiert (alle {INTERVAL // 60} Minuten)")
@@ -457,8 +432,7 @@ def background_refresh() -> bool:
 
 
 def background_stop() -> None:
-    _launchctl("bootout", f"{DOMAIN}/{LABEL}")
-    PLIST.unlink(missing_ok=True)
+    app_platform.remove_job(LABEL)
     core.log("Bibliotheken: Messung im Hintergrund ausgeschaltet")
 
 

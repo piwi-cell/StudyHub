@@ -172,6 +172,16 @@ Schritt 3 · Oberfläche
 - [x] Tests öffnen nie Finder oder Dialoge (`STUDYHUB_PLATFORM=null`), Windows-Backend lädt ohne `fcntl`
 - [ ] Am Mac: Abgleich, „Im Finder zeigen“, Mitteilung, Zweitstart-Hinweis, Claude-Anmeldung im Terminal
 
+### H18 · Phase 1, PR 2: gemeinsamer Planer für Hintergrund-Jobs
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“, Plattformplan Schritt 2
+
+- [x] `Job` (Programm, Takt oder Uhrzeiten, Protokoll) und Planer in `core/app_platform/`: `install_job`, `reload_job`, `pause_job`, `remove_job`, `job_active`, `job_current`
+- [x] `core/schedule.py` (Abgleich) und `server/libraries.py` (Bibliotheks-Messung) nutzen den Planer, kein `launchctl` mehr außerhalb von `app_platform`
+- [x] Plist bytegleich zur bisherigen (Test), damit Updates keinen Job unnötig neu laden
+- [x] `capabilities()` und `downloads_dir()`; `/api/status` meldet Plattform und Fähigkeiten (Grundlage für `requires` der Bausteine)
+- [x] Tests legen Jobs nur im Testordner an (`STUDYHUB_JOBS_DIR`), Null-Backend merkt sich geladene Jobs
+- [ ] Am Mac: Zeitplan ein, ändern (30/60 Min.), pausieren, wieder ein; Bibliotheks-Messung ein/aus; `launchctl print gui/$UID/local.ilias-sync` zeigt den Job
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

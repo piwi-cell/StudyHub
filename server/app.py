@@ -263,6 +263,7 @@ def status() -> dict:
         "target_dir": config["target_dir"],
         "interval": config["interval_minutes"],
         "schedule_active": schedule.is_active() if not DEMO else False,
+        "platform": {"name": app_platform.NAME, **app_platform.capabilities().as_dict()},
         "last_sync": cli.last_sync_line(),
         "running": running,
         "progress": sync.read_progress() if running else None,  # {"text": "3 von 8 Kursen fertig · 1:20", …}
@@ -950,7 +951,7 @@ def cards_export(kurs: str) -> Response:
                     headers={"Content-Disposition": f"attachment; filename*=UTF-8''{name}"})
 
 
-DOWNLOADS = Path.home() / "Downloads"
+DOWNLOADS = app_platform.downloads_dir()
 
 
 class CardsExport(BaseModel):
