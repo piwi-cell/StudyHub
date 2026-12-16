@@ -114,9 +114,12 @@ def anki_export(ctx: FeatureContext, body: CourseRequest) -> dict:
     if not found:
         raise HTTPException(400, "Dieser Kurs hat noch keine Karteikarten")
     try:
-        return integrations.anki_export(body.kurs, found)
+        result = integrations.anki_export(body.kurs, found)
     except integrations.AnkiError as error:
         raise HTTPException(400, str(error)) from None
+    core.log(f"Karten: {result['neu']} aus {body.kurs} nach Anki · {result['deck']} "
+             f"({result.get('vorhanden', 0)} schon vorhanden)")
+    return result
 
 
 def migrate(ctx: Context, old: int) -> None:

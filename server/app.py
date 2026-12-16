@@ -344,7 +344,7 @@ def switch_feature(feature_id: str, body: FeatureSwitch) -> dict:
         feature = features.get(feature_id)
     except KeyError:
         raise HTTPException(404, "Baustein nicht gefunden") from None
-    features.set_enabled(feature, body.enabled)
+    features.set_enabled(feature, body.enabled, "Einstellungen › Bausteine")
     return {"features": features.catalog()}
 
 

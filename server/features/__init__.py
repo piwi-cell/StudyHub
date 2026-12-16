@@ -135,13 +135,16 @@ PACKS = {
 }
 
 
+PACK_NAMES = {"dateien": "Nur Dateien", "lernen": "Lernen", "alles": "Alles"}  # wie im Assistenten
+
+
 def apply_pack(name: str, registry: list[Feature] | None = None) -> None:
     """Schaltet die Bausteine nach einem Startpaket; nur tatsächliche Änderungen lösen Start/Stopp aus."""
     choose = PACKS[name]
     config = core.load_config()
     for feature in REGISTRY if registry is None else registry:
         if enabled(feature, config) != choose(feature):
-            set_enabled(feature, choose(feature))
+            set_enabled(feature, choose(feature), f"Startpaket „{PACK_NAMES[name]}“")
 
 
 def catalog(registry: list[Feature] | None = None) -> list[dict]:
@@ -152,10 +155,11 @@ def catalog(registry: list[Feature] | None = None) -> list[dict]:
             for f in (REGISTRY if registry is None else registry)]
 
 
-def set_enabled(feature: Feature, on: bool) -> None:
-    """Schaltet ohne Neustart: speichert den Schalter, startet bzw. stoppt den Hintergrund-Thread."""
+def set_enabled(feature: Feature, on: bool, why: str = "") -> None:
+    """Schaltet ohne Neustart: speichert den Schalter, startet bzw. stoppt den Hintergrund-Thread.
+    why nennt im Protokoll, wer geschaltet hat (z. B. „Einstellungen“), damit sich das später nachvollziehen lässt."""
     core.update_config(lambda c: c.setdefault("features", {}).setdefault(feature.id, {}).update(enabled=on))
-    core.log(f"{feature.name}: {'eingeschaltet' if on else 'ausgeschaltet'}")
+    core.log(f"{feature.name}: {'eingeschaltet' if on else 'ausgeschaltet'}" + (f" ({why})" if why else ""))
     if on and not _app_stopping.is_set() and active(feature):
         _launch(feature)
     elif not on:
