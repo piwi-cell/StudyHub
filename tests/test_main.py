@@ -29,8 +29,8 @@ def test_app_runs_pferd_and_jobs_with_its_own_python(tmp_path):
     code = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('main', sys.argv[1]); "
             "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); core = m.load_core(); "
             "sys.path.insert(0, str(m.ROOT / 'server')); import libraries, schedule; "
-            "print(core.PYTHON); print(schedule._job(30)['ProgramArguments'][0]); "
-            "print(libraries._job()['ProgramArguments'][0])")
+            "print(core.PYTHON); print(schedule._job(30).program[0]); "
+            "print(libraries._job().program[0])")
     result = subprocess.run([sys.executable, "-c", code, str(ROOT / "main.py")], env=env, capture_output=True,
                             text=True, timeout=60, check=True)
     assert result.stdout.split() == [sys.executable] * 3

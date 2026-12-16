@@ -30,6 +30,7 @@ def test_requires_token(client):
 def test_status_and_files(client):
     status = client.get("/api/status", headers=AUTH).json()
     assert status["demo"] is True and status["files"] == 1
+    assert status["platform"] == {"name": "null", "background_jobs": True, "goodnotes": False, "page_images": False}
     files = client.get("/api/files", headers=AUTH).json()["files"]
     assert files[0]["course"] == "Statistik" and files[0]["folder"] == "Vorlesung"
 

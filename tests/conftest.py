@@ -19,6 +19,7 @@ HOME = Path(tempfile.mkdtemp(prefix="ilias-sync-test-"))
 os.environ["ILIAS_SYNC_HOME"] = str(HOME)
 os.environ["ILIAS_SYNC_TOKEN"] = "test-token"
 os.environ["STUDYHUB_PLATFORM"] = "null"  # nie Finder, Mitteilungen oder Dialoge öffnen (auch auf dem Mac)
+os.environ["STUDYHUB_JOBS_DIR"] = str(HOME / "LaunchAgents")  # Jobs nie in ~/Library/LaunchAgents
 os.environ.pop("ANTHROPIC_API_KEY", None)
 sys.path[:0] = [str(ROOT / "core"), str(ROOT / "server")]
 
@@ -60,6 +61,14 @@ def platform_calls():
     null.CALLS.clear()
     yield null.CALLS
     null.CALLS.clear()
+
+
+@pytest.fixture(autouse=True)
+def no_loaded_jobs():
+    """Kein Hintergrund-Job gilt als geladen, bevor ein Test ihn einschaltet."""
+    from app_platform import null
+
+    null.ACTIVE.clear()
 
 
 @pytest.fixture(autouse=True)

@@ -13,6 +13,8 @@ import sys
 from pathlib import Path
 from typing import IO
 
+from .base import Capabilities, Job
+
 NAME = os.environ.get("STUDYHUB_PLATFORM") or {"darwin": "macos", "win32": "windows"}.get(sys.platform, "null")
 
 if NAME == "macos":
@@ -78,11 +80,70 @@ def run_in_terminal(command: str) -> None:
     backend.run_in_terminal(command)
 
 
+# --- Orte und Fähigkeiten ------------------------------------------------------
+
+
+def downloads_dir() -> Path:
+    """Download-Ordner des Nutzers (Exporte landen hier, weil das App-Fenster keine Browser-Downloads kennt)."""
+    return backend.downloads_dir()
+
+
+def capabilities() -> Capabilities:
+    """Was diese Plattform kann (Bausteine: requires; Oberfläche: Funktionen ausblenden)."""
+    return backend.capabilities()
+
+
 # --- Hintergrund-Jobs ---------------------------------------------------------
+# Gemeinsamer Planer für den Abgleich (core/schedule.py) und die Bibliotheks-Messung (server/libraries.py).
+# Die Module entscheiden, wann ein Job neu geschrieben oder geladen wird; hier steht nur, wie.
 
 
-def launchd_domain() -> str:
-    """launchd-Domäne des angemeldeten Nutzers („gui/<uid>“); leer, wo es kein launchd gibt.
-    Übergang: Der gemeinsame Planer (Plattformplan Schritt 2) ersetzt die launchd-Aufrufe in
-    core/schedule.py und server/libraries.py."""
-    return backend.launchd_domain()
+def job_file(label: str) -> Path:
+    """Wo die Job-Definition liegt (macOS: ~/Library/LaunchAgents/<label>.plist)."""
+    return backend.job_file(label)
+
+
+def job_installed(label: str) -> bool:
+    return job_file(label).exists()
+
+
+def job_definition(label: str) -> dict | None:
+    """Gespeicherte Definition, wie das System sie liest; None, wenn sie fehlt oder kaputt ist."""
+    return backend.job_definition(label)
+
+
+def job_current(job: Job) -> bool:
+    """Ist genau diese Definition gespeichert? (Sonst nach einem Update oder Umzug neu schreiben.)"""
+    from ._launchd import to_plist
+
+    return backend.job_definition(job.label) == to_plist(job)
+
+
+def write_job(job: Job) -> None:
+    """Definition schreiben, ohne den Job zu laden oder anzuhalten."""
+    backend.write_job(job)
+
+
+def install_job(job: Job) -> None:
+    """Schreiben, einschalten und sofort laden (bleibt über Neustarts aktiv)."""
+    backend.install_job(job)
+
+
+def reload_job(label: str) -> None:
+    """Geänderte Definition laden (aus- und wieder einhängen)."""
+    backend.reload_job(label)
+
+
+def job_active(label: str) -> bool:
+    """Ist der Job gerade geladen?"""
+    return backend.job_active(label)
+
+
+def pause_job(label: str) -> None:
+    """Anhalten; bleibt auch nach einem Neustart aus, die Definition bleibt liegen."""
+    backend.pause_job(label)
+
+
+def remove_job(label: str) -> None:
+    """Anhalten und Definition löschen."""
+    backend.remove_job(label)

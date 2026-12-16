@@ -39,7 +39,8 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 - Dateien immer mit `encoding="utf-8"` lesen und schreiben.
 - Protokoll über `core.log()`, nicht `print`.
 - Betriebssystem-Aufrufe (`open`, `osascript`, `fcntl`, `getuid`) nur über `app_platform`. Noch direkt und
-  als Nächstes umzustellen: `open -a`, `cupsfilter`, `mdfind`, `launchctl` (Plattformplan Schritte 2 und 4).
+  als Nächstes umzustellen: `open -a`, `cupsfilter`, `mdfind` (Plattformplan Schritt 4). Hintergrund-Jobs nur über
+  `app_platform.install_job()` und Verwandte (gemeinsamer Planer).
 - Bezeichner Englisch, Kommentare und Texte in der Oberfläche Deutsch (wie im bestehenden Code).
 - Claude-Modelle: Standard `claude-opus-5-5`, wählbar Sonnet 5.5 und Haiku 5.5. Modellnamen
   und SDK-Aufrufe nur nach aktueller Dokumentation, nie raten.
