@@ -145,6 +145,7 @@ LIVE.skillsSpeichern = async function (modulId, skills) {
 LIVE.laden = async function () {
   const studyhub = await api("/api/studyhub");
   LIVE.sync = studyhub.sync;
+  FEATURES.setzeAktive(studyhub.features || []); // eingeschaltete Bausteine (server/features/)
   LIVE.pfade = {};
 
   for (const id of Object.keys(MODUL_DETAILS)) if (id !== "fima") delete MODUL_DETAILS[id];

@@ -194,6 +194,16 @@ Schritt 3 · Oberfläche
 - [x] Vertragstests: Token auf jeder `/api`-Route, keine Querimporte (AST), Schalter, Migration, Threads
 - [ ] Am Mac: App startet und verhält sich wie vorher (noch kein Baustein registriert)
 
+### H20 · Phase 1, PR 4: Bausteine in der Oberfläche (UI-Basis)
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“, Doc „Bausteinvertrag“ (UI-Vertrag)
+
+- [x] `ui/studyhub/js/features.js`: `FEATURES.register()` mit Kurs-Tabs, Übersichts-Kacheln, Seiten, Panels, Aktionen, Tastenkürzeln, Tour-Schritten
+- [x] `app.js` liest Tabs, Kacheln, Register-Links, Routen, Klick-Aktionen und Tasten aus der Registry; Panels folgen jeder Route
+- [x] Eingeschaltete Bausteine aus `/api/studyhub` (`features`); ausgeschaltete verschwinden ohne Neuladen, ohne Server sind alle sichtbar
+- [x] Doppelte ID oder Aktion: Baustein wird nicht registriert (Konsole)
+- [x] Ohne registrierten Baustein sieht StudyHub aus wie vorher (im Browser mit einem Probe-Baustein geprüft)
+- [ ] Am Mac: StudyHub im App-Fenster und im Browser unverändert, Dark Mode
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

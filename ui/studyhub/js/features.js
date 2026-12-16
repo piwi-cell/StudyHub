@@ -1,0 +1,111 @@
+// =====================================================
+// Bausteine in der Oberfläche (Registry). Gegenstück zu server/features/.
+//
+// Ein Baustein meldet sich mit FEATURES.register({...}) an (Skript unter ui/studyhub/features/<id>.js,
+// fest in index.html nach features.js und vor app.js). Andockstellen:
+//   kursTabs: [{ id, name, icon, gruppe: "Grundlage" | "Skills", rang, zeichnen: (m, d) => html, nurLive }]
+//   widgets:  [{ id, rang, zeichnen: (m, d) => html }]          Kachel im Tab „Übersicht“ eines Kurses
+//   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
+//   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
+//   aktionen: { "<data-aktion>": (ds, event) => {} }
+//   tasten:   (event, route) => true, wenn verbraucht
+//   tour:     [{ ziel: "#selektor", text: "…" }]               Schritte der geführten Tour (später)
+// Welche Bausteine eingeschaltet sind, sagt der Server (/api/studyhub → features). Ohne Server
+// (Beispieldaten) sind alle registrierten sichtbar. Eigener Zustand eines Bausteins: zustand.features.<id>.
+// =====================================================
+
+const FEATURES = (() => {
+  const alle = []; // Registrierungen in Ladereihenfolge
+  const aktionsBesitzer = {}; // data-aktion → Baustein-ID
+  let aktiveIds = null; // null: Server hat (noch) nichts gesagt → alle zeigen
+
+  const ID_MUSTER = /^[a-z][a-z0-9_]{1,30}$/;
+
+  function register(def) {
+    if (!ID_MUSTER.test(def.id || "") || alle.some((f) => f.id === def.id)) {
+      console.error(`Baustein nicht registriert: ungültige oder doppelte ID ${def.id}`);
+      return;
+    }
+    const doppelt = Object.keys(def.aktionen || {}).filter((name) => aktionsBesitzer[name]);
+    if (doppelt.length) {
+      console.error(`Baustein ${def.id} nicht registriert: Aktion ${doppelt.join(", ")} gibt es schon`);
+      return;
+    }
+    for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
+    alle.push({ kursTabs: [], widgets: [], seiten: [], panels: [], aktionen: {}, tour: [], ...def });
+  }
+
+  function eingeschaltet(id) {
+    return aktiveIds === null || aktiveIds.includes(id);
+  }
+
+  function aktive() {
+    return alle.filter((f) => eingeschaltet(f.id));
+  }
+
+  // Liste vom Server übernehmen; Knöpfe und Panels abgeschalteter Bausteine verschwinden
+  function setzeAktive(ids) {
+    aktiveIds = Array.isArray(ids) ? ids : null;
+    knoepfeZeichnen();
+  }
+
+  const nachRang = (a, b) => (a.rang ?? 50) - (b.rang ?? 50);
+  const sammeln = (feld) => aktive().flatMap((f) => f[feld]);
+
+  function kursTabs(gruppe, live) {
+    return sammeln("kursTabs").filter((t) => t.gruppe === gruppe && (!t.nurLive || live)).sort(nachRang);
+  }
+
+  function kursTab(id) {
+    return sammeln("kursTabs").find((t) => t.id === id) || null;
+  }
+
+  function widgets() {
+    return sammeln("widgets");
+  }
+
+  function seiten() {
+    return sammeln("seiten");
+  }
+
+  function seite(id) {
+    return seiten().find((s) => s.id === id) || null;
+  }
+
+  // Klick auf data-aktion: true, wenn ein eingeschalteter Baustein ihn bearbeitet hat
+  function aktion(name, ds, event) {
+    const besitzer = aktionsBesitzer[name];
+    if (!besitzer || !eingeschaltet(besitzer)) return false;
+    alle.find((f) => f.id === besitzer).aktionen[name](ds, event);
+    return true;
+  }
+
+  function tasten(event, route) {
+    return aktive().some((f) => typeof f.tasten === "function" && f.tasten(event, route) === true);
+  }
+
+  // Nach jedem Zeichnen der Seite (route() in app.js)
+  function beiRoute(route) {
+    for (const p of sammeln("panels")) p.beiRoute?.(route);
+  }
+
+  function tour() {
+    return sammeln("tour");
+  }
+
+  // Topbar-Knöpfe der Panels; Panels abgeschalteter Bausteine bleiben verborgen
+  function knoepfeZeichnen() {
+    const ort = document.getElementById("feature-knoepfe");
+    if (!ort) return;
+    ort.innerHTML = sammeln("panels").filter((p) => p.knopf).map((p) => `
+      <button class="icon-knopf" id="${p.knopf.id}" data-aktion="${p.knopf.aktion}" aria-label="${p.knopf.label}"
+        title="${p.knopf.label}" aria-expanded="false" aria-controls="${p.element.replace(/^#/, "")}">${icon(p.knopf.icon)}</button>`).join("");
+    for (const f of alle) {
+      if (eingeschaltet(f.id)) continue;
+      for (const p of f.panels) document.querySelector(p.element)?.setAttribute("hidden", "");
+    }
+  }
+
+  return { register, eingeschaltet, aktive, setzeAktive, kursTabs, kursTab, widgets, seiten, seite, aktion, tasten,
+           beiRoute, tour, knoepfeZeichnen };
+})();

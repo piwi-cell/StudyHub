@@ -28,6 +28,8 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 - `server/ai.py` – KI-Anbieter hinter einer Schnittstelle (`run()`), Ergebnis-Cache pro Dateiinhalt.
 - `server/integrations.py` – Weitergabe (Telegram, reMarkable, Text→PDF).
 - `ui/` – Oberfläche: HTML/CSS/JS ohne Framework und ohne Build-Schritt, macOS-Optik, Dark Mode.
+  Bausteine melden sich in `ui/studyhub/features/<id>.js` mit `FEATURES.register()` an (`js/features.js`:
+  Kurs-Tabs, Übersichts-Kacheln, Seiten, Panels, Aktionen); feste `<script>`-Zeile in `index.html` vor `app.js`.
 - `main.py` – startet Server und natives Fenster (pywebview).
 - `legacy/` – Originalskript. **Nie verändern.**
 - `tests/` – pytest.
