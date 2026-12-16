@@ -13,7 +13,7 @@ Ergebnisse an.
 | Werkzeug | Was es tut |
 |---|---|
 | `list_courses` | Kurse mit Anzahl der Dateien, Lernthemen und Lernkarten |
-| `list_files` | Dateien mit KI-Status (wie `/api/files`) und Zahl der Tutor-Fragen (`tutor_fragen`), Filter nach Kurs oder Namensteil, höchstens 500 |
+| `list_files` | Dateien mit KI-Status (wie `/api/files`), Filter nach Kurs oder Namensteil, höchstens 500 |
 | `read_file` | Text einer PDF- oder Textdatei mit `[Seite n]`; lange Dokumente in Teilen (`start_page`) |
 | `view_pages` | Seiten einer PDF als Bilder (höchstens 4 pro Aufruf), für Inhalte ohne Text: gescannte Folien, Grafiken, Kästen als Bild; nur in der Mac-App |
 | `read_ai_results` | schon gespeicherte Ergebnisse einer Datei (Lernthema, Lernkarten, Zusammenfassung) |
@@ -21,7 +21,12 @@ Ergebnisse an.
 | `save_thema` | speichert ein Lernthema (Felder wie `THEMA_SCHEMA` in `server/ai.py`), dazu eine Markdown-Zusammenfassung daraus (siehe unten) |
 | `save_summary` | speichert eine eigene Markdown-Zusammenfassung (Abschnitte „Worum es geht“, „Kernaussagen“, „Wichtige Begriffe“, „Prüfungsrelevant“, weitere erlaubt; höchstens 30.000 Zeichen); ersetzt eine aus dem Lernthema erzeugte, eine eigene nur mit `overwrite` |
 | `save_flashcards` | speichert Lernkarten (wie `FLASHCARD_SCHEMA`, 1–40 Karten) |
-| `save_tutor_questions` | speichert Prüfungsfragen mit Musterlösung und Seite für den Sprachtutor (`tutor.sqlite3`), 1–20 pro Aufruf |
+| `studyhub_guide` | KI-Einweisung (`docs/ki-einweisung.md`) mit den echten Pfaden dieser Installation und den letzten Änderungen |
+| `studyhub_status` | Version, letzter Abgleich, Kurse, Markdown-Abdeckung, eingerichtete Funktionen (nur ja/nein) |
+| `studyhub_diagnose` | Prüfungen (Einrichtung, Zielordner, Spiegel, Abgleich, Hintergrund-Job) und Abgleich der Protokolle mit `docs/fehlerbilder.md` |
+| `read_learning_profile` | Lernprofil der Person (`projektpaket/lernprofil.md` im Datenordner), ganz oder ein Abschnitt |
+| `update_learning_profile` | Abschnitt des Lernprofils ersetzen oder ergänzen; vorige Fassung wird gesichert (`projektpaket/versionen/`) |
+| `log_change` | Anpassung der Installation im Änderungsprotokoll festhalten (`projektpaket/aenderungen.md`) |
 
 **Zusammenfassung zum Lernthema:** `save_thema` legt aus dem Lernthema zusätzlich eine Markdown-
 Zusammenfassung an (Abschnitte „Worum es geht“, „Kernaussagen“, „Wichtige Begriffe“, „Prüfungsrelevant“).
@@ -30,10 +35,8 @@ Eine vorhandene Zusammenfassung von Claude, ChatGPT oder Gemma bleibt dabei unan
 Grenzen, die der Server selbst durchsetzt:
 
 - Lesen nur aus dem Spiegel-Ordner, Pfade laufen über `mirror_path()` (kein `../`, keine Dateien außerhalb).
-- Schreiben nur in den KI-Cache der jeweiligen Datei. Ein vorhandenes Ergebnis wird nur mit
+- Schreiben nur in den KI-Cache der jeweiligen Datei, ins Lernprofil und ins Änderungsprotokoll. Ein vorhandenes Ergebnis wird nur mit
   `overwrite=true` ersetzt.
-- Tutor-Fragen werden nie gelöscht oder ersetzt: Hat eine Datei schon Fragen, kommen neue nur
-  mit `add=true` dazu. Bisherige Antworten und Bewertungen bleiben erhalten.
 - Keine Werkzeuge zum Löschen, Senden (Telegram, reMarkable), für Einstellungen oder Zugangsdaten.
   Rückgaben enthalten keine Secrets.
 - Claude Desktop fragt vor jedem Werkzeugaufruf nach deiner Erlaubnis (lässt sich pro Werkzeug freigeben).
@@ -88,34 +91,25 @@ Weitere Beispiele:
 
 > Mach mir 15 Lernkarten aus der Mikroökonomik-Vorlesung 05 und speichere sie.
 
-### Fragen für den Sprachtutor
-
-Der Study-Tutor (Abfragen per Text oder Sprache und der Gesprächsmodus mit dem ElevenLabs Agent)
-fragt aus einem Pool von Prüfungsfragen ab. Ohne Gemma, Claude-API-Key oder ChatGPT-Key kann die
-App diese Fragen nicht selbst erzeugen („0 neue Fragen vorbereitet“). Claude Desktop übernimmt das:
-
-> Bereite für alle Dateien in Statistik I je 6 Tutor-Fragen vor und speichere sie mit save_tutor_questions.
-
-Danach StudyHub neu laden: Unter **Sprachtutor** zählt der Kurs die neuen Fragen, und auch der
-ElevenLabs Agent holt sich seine Fragen und Musterlösungen aus diesem Pool (`get_next_question`).
-
 **Gescannte Folien und Inhalte als Bild** (z. B. ausgedruckte Webseiten, bei denen der Text nur
 Kopf- und Fußzeilen enthält): `read_file` meldet „kaum Text gefunden“, oder der Text passt erkennbar
 nicht zum Dateinamen. Dann sieht Claude die Seiten mit `view_pages` als Bilder an (gerendert mit
 Quartz von macOS, längste Kante 1568 Pixel) und speichert das Ergebnis wie gewohnt mit `save_thema`.
 
-### Lerncoach direkt aus der App
+### Lerncoach und Einweisung
 
-In StudyHub oben rechts auf **✦ Claude** klicken. Die App öffnet Claude Desktop über den offiziellen
-Link `claude://claude.ai/new?q=…` mit einem neuen Chat, in dem der Auftrag schon im Eingabefeld
-steht (abschicken mit ↩). Der Auftrag sagt Claude, woher die Unterlagen kommen (App StudyHub,
-MCP-Server `studyhub` auf diesem Mac), welche Werkzeuge es gibt und dass es als Coach arbeiten
-soll: erst Überblick mit `studyhub_overview`, dann eine Frage auf einmal, Hinweis vor Lösung,
-Speichern nur nach Rückfrage. Auf einer Modulseite steht der Kurs gleich mit drin.
+In Claude Desktop **+ › studyhub › Lerncoach** wählen (MCP-Prompt `lerncoach`, Kurs optional). Der Auftrag
+sagt Claude, woher die Unterlagen kommen, dass es zuerst das Lernprofil liest, sich mit `studyhub_overview`
+einen Überblick verschafft und als Coach arbeitet (eine Frage auf einmal, Hinweis vor Lösung, Speichern nur
+nach Rückfrage).
 
-Ist der Server noch nicht in `claude_desktop_config.json` eingetragen, öffnet sich Claude trotzdem
-und StudyHub meldet „MCP-Server „studyhub“ fehlt noch“. Denselben Auftrag gibt es in Claude
-Desktop auch ohne die App: **+ › studyhub › Lerncoach** (MCP-Prompt `lerncoach`, Kurs optional).
+Eine neue Claude-Instanz, die StudyHub nicht kennt, ruft zuerst `studyhub_guide` auf (steht in den
+Anweisungen des Servers): Danach weiß sie, wo was liegt, wie der Abgleich funktioniert, was sie ändern darf
+und wie Änderungen ein Update überstehen (Patch unter `projektpaket/patches/`). Bei Problemen:
+
+> StudyHub lädt seit gestern nichts mehr. Woran liegt das?
+
+Claude ruft `studyhub_diagnose` auf und nennt Ursache und Lösung aus dem Fehlerkatalog.
 
 ## Testen ohne Claude Desktop
 
@@ -138,5 +132,4 @@ Server dabei auch einmal über stdio wie Claude Desktop).
 | Server startet nicht | Protokoll: `~/Library/Logs/Claude/mcp-server-studyhub.log`; meist stimmt ein Pfad nicht (in der App „Aktualisieren“) oder im Projektordner fehlt `.tools/uv sync` |
 | „Datei nicht gefunden“ | Pfad genau wie in `list_files` angeben (mit Kurs- und Ordnername) |
 | „gibt es schon ein Ergebnis“ | Claude bitten, mit `overwrite` zu ersetzen |
-| „hat schon … Tutor-Fragen“ | Claude bitten, mit `add` weitere Fragen dazuzunehmen |
 | Thema fehlt in StudyHub | StudyHub neu laden (⌘R); App und Claude Desktop müssen denselben Datenordner nutzen (beide mit oder beide ohne Demo) |

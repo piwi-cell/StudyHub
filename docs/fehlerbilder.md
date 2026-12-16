@@ -1,0 +1,147 @@
+# Fehlerbilder
+
+Katalog wiederkehrender Probleme: Symptom, Ursache, Prüfung, Lösung. `studyhub_diagnose` (MCP) liest diese
+Datei und vergleicht die Zeile **Erkennung** (regulärer Ausdruck, Python-Syntax, ohne Groß-/Kleinschreibung)
+mit den letzten Zeilen von `ILIAS-Sync.log` und `ILIAS-Sync-pferd.log`. Einträge ohne Erkennung gelten nur
+als Nachschlagewerk.
+
+Format je Eintrag: Überschrift `### F<nr> · Titel`, darunter die Zeilen `- **Symptom:**`, `- **Erkennung:**`
+(optional, Ausdruck in Backticks), `- **Ursache:**`, `- **Prüfung:**`, `- **Lösung:**`. Neue Fehlerbilder
+bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
+
+### F01 · ILIAS-Anmeldung abgelehnt
+- **Symptom:** Mitteilung „ILIAS-Anmeldung fehlgeschlagen“, keine neuen Dateien.
+- **Erkennung:** `Anmeldung abgelehnt|Uni-ID oder Passwort falsch`
+- **Ursache:** Uni-Passwort geändert oder falsch gespeichert.
+- **Prüfung:** `studyhub_status` → `passwort_gespeichert`; Protokoll `ILIAS-Sync-pferd.log`.
+- **Lösung:** In StudyHub unter Einstellungen › ILIAS-Zugang neu anmelden.
+
+### F02 · Kein Passwort im Schlüsselbund
+- **Symptom:** Abgleich bricht sofort ab.
+- **Erkennung:** `Kein Passwort im Schlüsselbund`
+- **Ursache:** Eintrag im Schlüsselbund fehlt (neu eingerichtet, gelöscht, Uni-ID gewechselt).
+- **Prüfung:** `studyhub_status` → `passwort_gespeichert`.
+- **Lösung:** Einstellungen › ILIAS-Zugang neu anmelden.
+
+### F03 · Zweiter Faktor verlangt
+- **Symptom:** Abgleich scheitert trotz richtigem Passwort.
+- **Erkennung:** `zweiten Faktor`
+- **Ursache:** Das ILIAS-Konto verlangt eine Zwei-Faktor-Anmeldung; PFERD unterstützt das hier nicht.
+- **Prüfung:** Im Browser bei ILIAS anmelden und schauen, ob ein zweiter Faktor kommt.
+- **Lösung:** Derzeit keine automatische; Problem an den Maintainer melden.
+
+### F04 · ILIAS nicht erreichbar
+- **Symptom:** „ILIAS nicht erreichbar“ nach etwa einer Stunde Fehlversuchen.
+- **Erkennung:** `keine Verbindung zu ILIAS|ClientConnector`
+- **Ursache:** Kein Internet, VPN/Proxy, ILIAS-Wartung.
+- **Prüfung:** `studyhub_status` → `abgleich_fehlversuche`; ilias.uni-mannheim.de im Browser öffnen.
+- **Lösung:** Netz prüfen, später erneut synchronisieren. Bei Wartung abwarten.
+
+### F05 · Kursübersicht nicht gelesen
+- **Symptom:** Abgleich endet ohne neue Dateien, Meldung „Kursübersicht nicht gelesen“.
+- **Erkennung:** `Kursübersicht nicht gelesen`
+- **Ursache:** ILIAS hat die Seite geändert oder PFERD ist abgestürzt.
+- **Prüfung:** `ILIAS-Sync-pferd.log` vollständig lesen (Traceback).
+- **Lösung:** Erneut versuchen; bleibt es, mit Ausschnitt aus dem PFERD-Protokoll an den Maintainer melden.
+
+### F06 · Abgleich nach 45 Minuten abgebrochen
+- **Symptom:** Abgleich hängt lange und bricht ab.
+- **Erkennung:** `Abbruch nach 45 Minuten`
+- **Ursache:** Sehr große Kurse (Videos) oder langsame Verbindung.
+- **Prüfung:** Welche Kurse aktiv sind (`list_courses`), Größe neuer Dateien.
+- **Lösung:** Kurse mit großen Videos in Einstellungen › Kurse abwählen oder später erneut starten.
+
+### F07 · Noch nicht eingerichtet
+- **Symptom:** Abgleich macht nichts.
+- **Erkennung:** `Noch nicht eingerichtet`
+- **Ursache:** Uni-ID oder Zielordner fehlen in den Einstellungen.
+- **Prüfung:** `studyhub_status` → `eingerichtet`, `zielordner`.
+- **Lösung:** StudyHub öffnen und die Einrichtung abschließen.
+
+### F08 · Abgleich läuft bereits
+- **Symptom:** „Ein Abgleich läuft bereits“, obwohl nichts passiert.
+- **Erkennung:** `Ein Abgleich läuft bereits`
+- **Ursache:** Hintergrund-Job und App starten gleichzeitig; selten ein hängender PFERD-Prozess.
+- **Prüfung:** Aktivitätsanzeige nach `pferd_runner` suchen.
+- **Lösung:** Einige Minuten warten. Hängt ein Prozess über 45 Minuten, beenden und erneut synchronisieren.
+
+### F09 · Unerwarteter Fehler im Abgleich
+- **Symptom:** Mitteilung „StudyHub: unerwarteter Fehler“.
+- **Erkennung:** `Unerwarteter Fehler`
+- **Ursache:** Programmfehler; der Traceback steht im Protokoll.
+- **Prüfung:** Die Zeilen nach „Unerwarteter Fehler“ in `ILIAS-Sync.log` lesen.
+- **Lösung:** Ursache aus dem Traceback beheben (siehe KI-Einweisung, Abschnitt Code) oder melden.
+
+### F10 · Datei nicht in den Zielordner kopiert
+- **Symptom:** Datei ist in StudyHub, aber nicht im Finder.
+- **Erkennung:** `Zielordner: .* nicht kopiert`
+- **Ursache:** Zielordner nicht erreichbar (iCloud nicht synchronisiert, externes Laufwerk fehlt) oder Rechte.
+- **Prüfung:** `studyhub_diagnose` → Prüfung „Zielordner“; Ordner im Finder öffnen.
+- **Lösung:** Laufwerk bzw. iCloud Drive verfügbar machen, erneut synchronisieren. Gelöschte Dateien kopiert
+  StudyHub absichtlich nicht erneut.
+
+### F11 · GoodNotes-Import fehlgeschlagen
+- **Symptom:** Mitteilung „GoodNotes-Import fehlgeschlagen“.
+- **Erkennung:** `GoodNotes: (?!\d+ Dateien)`
+- **Ursache:** GoodNotes für Mac fehlt oder ist nicht angemeldet.
+- **Prüfung:** GoodNotes öffnen; Einstellungen › GoodNotes in StudyHub.
+- **Lösung:** GoodNotes installieren/öffnen oder die Weitergabe abschalten.
+
+### F12 · Notion-Liste wird nicht aktualisiert
+- **Symptom:** Keine neuen Einträge in Notion.
+- **Erkennung:** `Notion: (?!\d+ Einträge)`
+- **Ursache:** Token abgelaufen oder Datenbank nicht mehr freigegeben.
+- **Prüfung:** Notion-Integration in Notion prüfen.
+- **Lösung:** In StudyHub Notion neu verbinden.
+
+### F13 · Telegram-Bot reagiert nicht oder doppelt
+- **Symptom:** Befehle an den Bot bleiben ohne Antwort.
+- **Erkennung:** `Telegram-Bot: .*(409|woanders abgefragt)`
+- **Ursache:** Ein zweites Programm (zweite StudyHub-Installation, altes Skript) fragt denselben Bot ab.
+- **Prüfung:** Laufen zwei StudyHub-Apps oder ein anderes Bot-Programm?
+- **Lösung:** Jedem Programm einen eigenen Bot geben bzw. das andere beenden.
+
+### F14 · Schlüsselbund nicht lesbar
+- **Symptom:** Telegram oder Abgleich arbeitet nach einem Update nicht; macOS fragt nach dem Schlüsselbund-Passwort.
+- **Erkennung:** `Schlüsselbund nicht lesbar`
+- **Ursache:** Neues Programm greift zum ersten Mal auf gespeicherte Zugangsdaten zu; Dialog abgelehnt.
+- **Prüfung:** Ob ein Schlüsselbund-Dialog offen oder abgelehnt wurde.
+- **Lösung:** App neu starten und im Dialog „Immer erlauben“ wählen.
+
+### F15 · Markdown-Fassung fehlt (gescannte PDF)
+- **Symptom:** `read_file` liefert kaum Text, Hinweis „gescannte Folien“.
+- **Ursache:** Die PDF enthält die Inhalte nur als Bild.
+- **Prüfung:** `studyhub_status` → `markdown.gescannt`.
+- **Lösung:** Seiten mit `view_pages` ansehen. Erzeugt StudyHub ein Ergebnis für die Datei mit Claude über das Abo,
+  überträgt Claude die Seiten dabei einmal in Markdown (verbraucht Abo-Kontingent).
+
+### F16 · Markdown übersprungen
+- **Symptom:** Für eine Datei gibt es keine Textfassung.
+- **Erkennung:** `Markdown: .* übersprungen`
+- **Ursache:** Datei beschädigt, verschlüsselt oder Dateityp nicht unterstützt.
+- **Prüfung:** Datei im Finder öffnen.
+- **Lösung:** Unverschlüsselte Fassung besorgen; unterstützt sind PDF, PowerPoint, Word, Text, Markdown.
+
+### F17 · MCP-Server „studyhub“ fehlt in Claude Desktop
+- **Symptom:** Claude kennt die StudyHub-Werkzeuge nicht.
+- **Ursache:** Eintrag in `claude_desktop_config.json` fehlt oder Pfad falsch; Claude Desktop nicht neu gestartet.
+- **Prüfung:** Claude Desktop › Einstellungen › Entwickler; Pfad zum Programmordner (siehe `docs/mcp.md`).
+- **Lösung:** Eintrag nach `docs/mcp.md` setzen, Claude Desktop mit ⌘Q beenden und neu öffnen.
+
+### F18 · Seiten als Bild nicht verfügbar
+- **Symptom:** `view_pages` meldet „nur in der Mac-App“.
+- **Ursache:** Der Server läuft ohne macOS-Quartz (nicht am Mac oder ohne pywebview-Umgebung).
+- **Prüfung:** Wird der MCP-Server mit dem Python aus `.venv` des Programmordners gestartet?
+- **Lösung:** Pfad in `claude_desktop_config.json` auf `.venv/bin/python` des Programmordners setzen.
+
+### F19 · Gemma antwortet nicht
+- **Symptom:** KI-Aufträge mit Gemma scheitern.
+- **Ursache:** Ollama nicht installiert, nicht gestartet oder Modell nicht geladen.
+- **Prüfung:** `ollama list` im Terminal.
+- **Lösung:** Ollama installieren und öffnen, `ollama pull gemma3:4b`; alternativ Google-AI-Key für Gemma.
+
+### F20 · Office-Sperrdateien im Spiegel
+- **Symptom:** (behoben am 30.11.2026) StudyHub-Seite lädt nicht, während PowerPoint/Word eine Datei offen hat.
+- **Ursache:** `~$…`-Sperrdateien verschwinden zwischen Auflisten und Lesen.
+- **Prüfung:** Installation älter als 30.11.2026?
+- **Lösung:** Aktualisieren. Tritt es in neuer Version auf: Fehler melden.
