@@ -235,6 +235,16 @@ Schritt 3 · Oberfläche
 - [x] Chat und Bibliotheken ab Werk aus; Bestandsübernahme beim ersten Start: eingerichtete Installationen (Uni-ID) behalten, was vorher fester Teil war (`existed_before`), danach entscheidet nur der Schalter
 - [ ] Am Mac: nach dem Update sind Chat und Bibliotheken weiter da; Ausschalten in den Einstellungen blendet Knopf bzw. Seite sofort aus, Einschalten holt sie zurück
 
+### H24 · Phase 1, PR 8: Karteikarten als Baustein (Server)
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“, Entscheidung 16.12.: Karteikarten einzeln umziehen
+
+- [x] `server/features/cards/` (Logik aus `server/cards.py`, Endpunkte `/api/cards/*` und `/api/anki/*` aus `app.py`), URLs unverändert
+- [x] `karten.json` → `cards/karten.json` (einmalig beim ersten Start)
+- [x] Stapel je Kurs über den Hook `overview` (Vertrag: bekommt jetzt `CourseView` mit Dateien und KI-Cache); Karte verweist auf die Datei, nicht auf die Themennummer
+- [x] Übergang: `/api/studyhub` liefert `karten` im bisherigen Format, bis die Oberfläche umzieht (PR 9); ausgeschaltet leerer Stapel, keine Karten-Chips
+- [x] Bestandsinstallationen behalten Karteikarten eingeschaltet (`existed_before`)
+- [ ] Am Mac: nach dem Update Lernstand vollständig (fällige Karten wie vorher), Anki-Import/-Export geht
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

@@ -12,10 +12,10 @@ import html
 import re
 import time
 import unicodedata
+from collections.abc import Callable
 from pathlib import PurePosixPath
 
 import ai
-import cards as cardstore
 import core
 import uploads
 
@@ -30,6 +30,7 @@ SEMESTER = re.compile(r"\((HWS|FSS|HS|FS|WS|SS|WT|ST)\s*(\d{2,4})\)")
 HERBST = {"HWS", "HS", "WS", "WT"}  # zweite Jahreshälfte
 UEBUNG = re.compile(r"tutori|übung|uebung|aufgabe|exercise|tutorial|blatt", re.IGNORECASE)
 VORLESUNG = re.compile(r"vorlesung|folien|skript|lecture|slides", re.IGNORECASE)
+Contribute = Callable[[str, list[dict], dict[str, dict]], dict[str, dict]]  # (Kurs, Dateien, KI-Cache) → Beiträge
 
 esc = html.escape
 
@@ -288,12 +289,12 @@ def _group_order(folder: str) -> tuple[int, str]:
 
 
 def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state: dict, now: float | None = None,
-             karten: dict | None = None, exams: dict | None = None, hidden: list[dict] | None = None) -> dict:
-    """files: wie /api/files; ai_entries: Pfad → KI-Cache-Eintrag;
-    karten: Lernstand und eigene Karten (cards.load()); exams: Kursordner → Klausurdatum;
-    hidden: ausgeblendete Dateien (wie files), nur zum Wieder-Einblenden im Tab „Dokumente“."""
+             exams: dict | None = None, hidden: list[dict] | None = None, contribute: Contribute | None = None) -> dict:
+    """files: wie /api/files; ai_entries: Pfad → KI-Cache-Eintrag; exams: Kursordner → Klausurdatum;
+    hidden: ausgeblendete Dateien (wie files), nur zum Wieder-Einblenden im Tab „Dokumente“;
+    contribute(kurs, dateien, ai_entries): Beiträge der Bausteine je Kurs (features.overview), landen in
+    detail["features"]."""
     now = now or time.time()
-    karten = karten or {"reviews": {}, "imported": {}}
     exams = exams or {}
 
     # Module = Kursordner (Übungsgruppen liegen als Unterordner darin), Semester aus dem ILIAS-Titel
@@ -322,8 +323,8 @@ def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state
             module_id, n = f"{base}-{n}", n + 1
         ids[name] = module_id
         details[module_id], module_rows[name] = _module(name, module_id, modules[name], ai_entries,
-                                                        state, now, karten,
-                                                        _exam(exams.get(core.nfc(name)), now))
+                                                        state, now, _exam(exams.get(core.nfc(name)), now),
+                                                        contribute)
         details[module_id]["ausgeblendet"] = []
     for f in sorted(hidden or [], key=lambda f: f["name"].casefold()):
         if f["course"] in ids:
@@ -354,13 +355,22 @@ def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state
     return {"daten": daten, "details": details}
 
 
-def _card(cid: str, source: str, front: str, back: str, karten: dict, now: float, **extra) -> dict:
-    return {"id": cid, "frage": esc(front), "antwort": esc(back), "formel": {"text": ""}, "quelle": esc(source),
-            **cardstore.state_of(karten["reviews"].get(cid), now), **extra}
+def _cards_view(stack: dict | None, themen: list[dict]) -> dict:
+    """Übergang bis die Oberfläche den Baustein „Karteikarten“ selbst liest (Phase 1, PR 9): Stapel aus
+    detail["features"]["cards"] im bisherigen Format von detail["karten"], mit Themennummer je Karte."""
+    stack = stack or {"liste": [], "faellig": 0, "gesamt": 0, "naechste": None}
+    nr = {t["pfad"]: t["nr"] for t in themen}
+    liste = [{**k, "thema": nr.get(k["pfad"], 0)} for k in stack["liste"]]
+    first = liste[0] if liste else None
+    return {"faellig": stack["faellig"], "gesamt": stack["gesamt"],
+            "beispielFrage": first["frage"] if first else "Noch keine Karten",
+            "beispielThema": (f"Thema {first['thema']} · {themen[first['thema'] - 1]['titel']}"
+                              if first and first["thema"] else first["quelle"] if first else ""),
+            "runde": {"gewusst": 0, "nochmal": 0}, "liste": liste, "naechste": stack["naechste"]}
 
 
 def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, state: dict,
-            now: float, karten: dict, klausur: dict | None) -> tuple[dict, dict]:
+            now: float, klausur: dict | None, contribute: Contribute | None) -> tuple[dict, dict]:
     files = sorted(files, key=lambda f: (_group_order(f["folder"]), f["name"].casefold()))
     status = {f["path"]: state.get(f["path"], {}) for f in files}
 
@@ -400,8 +410,8 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
     basis = {"erledigt": count["erledigt"], "gesamt": gesamt, "nochmal": count["nochmal"],
              "offen": gesamt - count["erledigt"] - count["nochmal"]}
 
-    # Themen (Zusammenfassung) und Karten aus den KI-Ergebnissen, in Lernplan-Reihenfolge
-    themen, stapel, glossar = [], [], []
+    # Themen (Zusammenfassung) aus den KI-Ergebnissen, in Lernplan-Reihenfolge
+    themen, glossar = [], []
     for f in files:
         ai = ai_entries.get(f["path"]) or {}
         thema = (ai.get("thema") or {}).get("output")
@@ -429,8 +439,6 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
                 "einfacher": "", "formeln": [], "falle": "", "quelle": f"Meine Zusammenfassung · {esc(f['name'])}",
                 "pfad": f["path"], "strukturiert": False, "zusammenfassung": True, "fragen": _questions(ai),
             })
-            stapel += [_card(cardstore.card_id(f["path"], c["front"]), f["name"], c["front"], c["back"], karten,
-                             now, thema=nr, lernplan=None, pfad=f["path"]) for c in cards]
             continue
         themen.append({
             "nr": nr, "titel": esc(thema["titel"]) if thema else stem, "stand": stand,
@@ -444,17 +452,10 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
             "fragen": _questions(ai),
         })
         glossar += [{"begriff": esc(t["name"]), "text": esc(t["text"])} for t in fallback["terms"]]
-        stapel += [_card(cardstore.card_id(f["path"], c["front"]), f["name"], c["front"], c["back"], karten, now,
-                         thema=nr, lernplan=f["path"], pfad=f["path"]) for c in cards]
 
-    # Eigene Karten (Anki-Import, Textdatei) ohne Thema und ohne Lernplan-Eintrag
-    stapel += [_card(c["id"], c["quelle"], c["front"], c["back"], karten, now, thema=0, lernplan=None, pfad=None)
-               for c in cardstore.course_cards(name, karten)]
-    # Fällige zuerst (wiederholte vor neuen), danach nach nächstem Termin
-    stapel.sort(key=lambda k: (not k["faellig"], k["neu"], k["inTagen"]))
-    faellig = sum(1 for k in stapel if k["faellig"])
-
-    first = stapel[0] if stapel else None
+    beitraege = contribute(name, files, ai_entries) if contribute else {}  # Bausteine, z. B. Karteikarten
+    karten = _cards_view(beitraege.get("cards"), themen)
+    faellig = karten["faellig"]
     fortschritt = round(100 * basis["erledigt"] / gesamt) if gesamt else None
     neu = sum(1 for g in dokumente for d in g["dateien"] if d["neu"])
     info = (f"{faellig} Karten fällig" if faellig else "Zusammenfassung bereit" if themen
@@ -467,12 +468,8 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
         "lernplan": {"basis": basis, "kapitel": kapitel, "bereiche": bereiche},
         "dokumente": dokumente,
         "themen": themen,
-        "karten": {"faellig": faellig, "gesamt": len(stapel),
-                   "beispielFrage": first["frage"] if first else "Noch keine Karten",
-                   "beispielThema": (f"Thema {first['thema']} · {themen[first['thema'] - 1]['titel']}"
-                                     if first and first["thema"] else first["quelle"] if first else ""),
-                   "runde": {"gewusst": 0, "nochmal": 0}, "liste": stapel,
-                   "naechste": min((k["inTagen"] for k in stapel if not k["faellig"]), default=None)},
+        "karten": karten,
+        "features": beitraege,
         "kurs": name,
         "glossar": sorted({g["begriff"]: g for g in glossar}.values(), key=lambda g: g["begriff"].casefold()),
         "probeklausur": [],

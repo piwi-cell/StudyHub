@@ -1,4 +1,4 @@
-"""Karteikarten: Lernstand nach SM-2 und eigene Karten (Anki-Import, Textdateien).
+"""Karteikarten: Lernstand nach SM-2, eigene Karten (Anki-Import, Textdateien) und Stapel je Kurs.
 
 KI-Karten stehen im KI-Cache der jeweiligen Datei; hier liegt nur ihr Lernstand. Importierte
 Karten (Anki, Textdatei) gehören zu einem Kurs und liegen komplett hier. Jede Karte hat eine
@@ -15,10 +15,13 @@ import hashlib
 import html
 import re
 import time
+from pathlib import Path
 
 import core
+import uploads
 
-STATE_FILE = core.APP_DIR / "karten.json"
+STORE_NAME = "karten.json"  # in ctx.data_dir (APP_DIR/cards/)
+LEGACY_STORE = Path("karten.json")  # bis Phase 1 direkt im Datenordner
 RATINGS = {"nochmal": 1, "schwer": 3, "gewusst": 5}
 START_EASE = 2.5
 MIN_EASE = 1.3
@@ -37,13 +40,13 @@ def card_id(source: str, front: str) -> str:
     return hashlib.sha1(f"{core.nfc(source)}\x00{front.strip()}".encode()).hexdigest()[:16]
 
 
-def load() -> dict:
-    return core.load_json(STATE_FILE, {"reviews": {}, "imported": {}})
+def load(data_dir: Path) -> dict:
+    return core.load_json(data_dir / STORE_NAME, {"reviews": {}, "imported": {}})
 
 
-def save(data: dict) -> None:
-    STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
-    core.save_json(STATE_FILE, data)
+def save(data_dir: Path, data: dict) -> None:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    core.save_json(data_dir / STORE_NAME, data)
 
 
 # --- SM-2 -----------------------------------------------------------------------
@@ -65,12 +68,12 @@ def schedule(review: dict | None, rating: str, now: float) -> dict:
     return r
 
 
-def review(cid: str, rating: str, now: float | None = None) -> dict:
+def review(data_dir: Path, cid: str, rating: str, now: float | None = None) -> dict:
     if not re.fullmatch(r"[0-9a-f]{16}", cid or ""):
         raise CardError("Ungültige Karten-ID")
-    data = load()
+    data = load(data_dir)
     data["reviews"][cid] = schedule(data["reviews"].get(cid), rating, now or time.time())
-    save(data)
+    save(data_dir, data)
     return data["reviews"][cid]
 
 
@@ -85,10 +88,10 @@ def state_of(review: dict | None, now: float) -> dict:
 # --- Eigene Karten ----------------------------------------------------------------
 
 
-def add_cards(course: str, cards: list[tuple[str, str]], origin: str) -> dict:
+def add_cards(data_dir: Path, course: str, cards: list[tuple[str, str]], origin: str) -> dict:
     """Fügt Karten (Vorder-, Rückseite) einem Kurs hinzu. Doppelte Vorderseiten werden übersprungen."""
     course = core.nfc(course)
-    data = load()
+    data = load(data_dir)
     added = 0
     for front, back in cards[:MAX_IMPORT]:
         front, back = front.strip()[:MAX_FIELD], back.strip()[:MAX_FIELD]
@@ -100,15 +103,15 @@ def add_cards(course: str, cards: list[tuple[str, str]], origin: str) -> dict:
         data["imported"][cid] = {"kurs": course, "front": front, "back": back, "quelle": origin,
                                  "created": time.time(), "nr": len(data["imported"])}  # nr: Reihenfolge
         added += 1
-    save(data)
+    save(data_dir, data)
     core.log(f"Karten: {added} aus {origin} in {course} übernommen")
     return {"neu": added, "doppelt": len(cards[:MAX_IMPORT]) - added, "gekuerzt": len(cards) > MAX_IMPORT}
 
 
-def rename_folder(old: str, new: str, ai_entries: dict[str, dict]) -> None:
+def rename_folder(data_dir: Path, old: str, new: str, ai_entries: dict[str, dict]) -> None:
     """Kursordner umbenannt: Der Lernstand der KI-Karten hängt an Dateipfad und Vorderseite, eigene Karten
     am Kursnamen. ai_entries: Pfad → KI-Cache-Eintrag, schon mit den neuen Pfaden."""
-    data, old, new = load(), core.nfc(old), core.nfc(new)
+    data, old, new = load(data_dir), core.nfc(old), core.nfc(new)
     for path, entry in ai_entries.items():
         before = core.moved_path(path, new, old)
         if before is None:
@@ -119,18 +122,18 @@ def rename_folder(old: str, new: str, ai_entries: dict[str, dict]) -> None:
                 data["reviews"][card_id(path, card["front"])] = review
     for card in data["imported"].values():
         card["kurs"] = core.moved_path(card["kurs"], old, new) or card["kurs"]
-    save(data)
+    save(data_dir, data)
 
 
-def course_cards(course: str, data: dict | None = None) -> list[dict]:
+def course_cards(data_dir: Path, course: str, data: dict | None = None) -> list[dict]:
     """Eigene Karten eines Kurses: [{id, front, back, quelle}]."""
-    data = data or load()
+    data = data or load(data_dir)
     course = core.nfc(course)
     own = [{"id": cid, **c} for cid, c in data["imported"].items() if c["kurs"] == course]
     return sorted(own, key=lambda c: c.get("nr", 0))
 
 
-def all_for_course(course: str, ai_entries: dict[str, dict]) -> list[tuple[str, str]]:
+def all_for_course(data_dir: Path, course: str, ai_entries: dict[str, dict]) -> list[tuple[str, str]]:
     """Alle Karten eines Kurses für den Export: KI-Karten aus dem KI-Cache und eigene Karten."""
     course = core.nfc(course)
     result = []
@@ -138,7 +141,39 @@ def all_for_course(course: str, ai_entries: dict[str, dict]) -> list[tuple[str, 
         if core.nfc(path).split("/", 1)[0] == course:
             result += [(c["front"], c["back"])
                        for c in ((entry.get("flashcards") or {}).get("output") or {}).get("cards", [])]
-    return result + [(c["front"], c["back"]) for c in course_cards(course)]
+    return result + [(c["front"], c["back"]) for c in course_cards(data_dir, course)]
+
+
+# --- Stapel je Kurs (für /api/studyhub) ---------------------------------------------
+
+
+def _ai_cards(entry: dict | None) -> list[dict]:
+    return (((entry or {}).get("flashcards") or {}).get("output") or {}).get("cards", [])
+
+
+def stack(data_dir: Path, course: str, files: list[dict], ai_entries: dict[str, dict],
+          now: float | None = None) -> dict:
+    """Lernstapel eines Kurses: KI-Karten der sichtbaren Dateien (files wie /api/files) und eigene Karten.
+    Fällige zuerst (wiederholte vor neuen), danach nach nächstem Termin. Texte HTML-maskiert.
+    pfad: Datei der Karte (None bei eigenen Karten); lernplan: wie pfad, aber None bei eigenen
+    Zusammenfassungen (die keinen Lernplan-Eintrag haben)."""
+    now = now or time.time()
+    data = load(data_dir)
+
+    def card(cid: str, source: str, front: str, back: str, **extra) -> dict:
+        return {"id": cid, "frage": html.escape(front), "antwort": html.escape(back), "formel": {"text": ""},
+                "quelle": html.escape(source), **state_of(data["reviews"].get(cid), now), **extra}
+
+    liste = []
+    for f in files:
+        own = f["folder"] == uploads.SUMMARY_FOLDER
+        liste += [card(card_id(f["path"], c["front"]), f["name"], c["front"], c["back"], pfad=f["path"],
+                       lernplan=None if own else f["path"]) for c in _ai_cards(ai_entries.get(f["path"]))]
+    liste += [card(c["id"], c["quelle"], c["front"], c["back"], pfad=None, lernplan=None)
+              for c in course_cards(data_dir, course, data)]
+    liste.sort(key=lambda k: (not k["faellig"], k["neu"], k["inTagen"]))
+    return {"liste": liste, "faellig": sum(1 for k in liste if k["faellig"]), "gesamt": len(liste),
+            "naechste": min((k["inTagen"] for k in liste if not k["faellig"]), default=None)}
 
 
 # --- Textdateien (Anki: „Notizen als Text“) -----------------------------------------
