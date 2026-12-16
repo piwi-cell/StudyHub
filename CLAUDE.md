@@ -61,3 +61,5 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 1. Neue Sitzung pro Aufgabe bzw. Branch.
 2. Bei Änderungen über mehrere Dateien zuerst einen Plan vorlegen.
 3. Abnahmekriterien des Issues am Ende einzeln prüfen und im PR abhaken.
+4. Ändern sich Orte, Abläufe oder typische Fehler, `docs/ki-einweisung.md` und `docs/fehlerbilder.md`
+   mitpflegen: Daraus lernen KI-Instanzen auf den Installationen der Nutzer (MCP `studyhub_guide`).

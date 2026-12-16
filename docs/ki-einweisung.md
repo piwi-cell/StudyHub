@@ -1,0 +1,105 @@
+# KI-Einweisung: StudyHub für Claude und andere KI-Instanzen
+
+Diese Datei bringt eine neue KI-Instanz (Claude Desktop über MCP, Claude Code im Programmordner, ein
+Claude-Projekt) in wenigen Minuten auf Stand: was StudyHub ist, wo was liegt, woran Fehler meist liegen und
+was du auf der Installation der Person ändern darfst. Über MCP liefert `studyhub_guide` diesen Text plus die
+echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeigen den aktuellen Zustand.
+
+## 1. Was StudyHub ist
+
+- Mac-App für Studierende der Uni Mannheim. Kern: Abgleich der ILIAS-Kurse (PFERD) in einen lokalen
+  **Spiegel**, Kopie neuer Dateien in den **Zielordner** der Person (z. B. iCloud Drive › ILIAS).
+- Darauf: Lernplan je Kurs (StudyHub-Oberfläche), KI-Ergebnisse je Datei (Lernthema, Zusammenfassung,
+  Lernkarten), Suche, Chat, Kurs-Skills, Bibliotheken, Weitergabe an Telegram, reMarkable, GoodNotes, Notion.
+- KI-Anbieter: Claude (Abo über Claude Code oder API-Key), ChatGPT, Gemini, Gemma (lokal über Ollama oder
+  Google AI Studio). Über den MCP-Server arbeitet Claude Desktop mit dem normalen Claude-Abo.
+- Nur macOS. Windows ist zurückgestellt.
+
+## 2. Wo was liegt
+
+Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter „Diese Installation“.
+
+| Was | Ort |
+|---|---|
+| Programm (Code, Python-Umgebung `.venv`) | `~/Library/Application Support/StudyHub/app` |
+| App | `~/Applications/StudyHub.app` |
+| Datenordner (`core.APP_DIR`) | `~/Library/Application Support/ILIAS-Sync` (mit `ILIAS_SYNC_HOME` bzw. `--demo` ein anderer) |
+| Einstellungen, Abgleich-Zustand | `config.json`, `state.json` im Datenordner |
+| Spiegel der Kursdateien (`core.MIRROR_DIR`) | `Spiegel/<Kurs>/<Ordner>/<Datei>` im Datenordner, Arbeitskopie von PFERD |
+| Zielordner | `target_dir` in `config.json`; was die Person im Finder sieht. Wird nie überschrieben oder geleert |
+| Markdown-Fassung je Dokument | `Markdown/<Kurs>/…/<Datei>.md` im Datenordner, Seiten als „## Seite n“ |
+| KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Chat `KI/chat.json`; Kurs-Skills `KI/kurs-skills.json` |
+| Lernstand | `studyhub.json` (Status je Datei), `karten.json` (Lernkarten-Wiederholung), `klausuren.json` |
+| Suche, Bibliotheken | `suchindex.sqlite3`, `bibliothek.sqlite3` |
+| Lernprofil, Änderungsprotokoll, Patches | `projektpaket/lernprofil.md`, `projektpaket/aenderungen.md`, `projektpaket/patches/` |
+| Zugangsdaten | macOS-Schlüsselbund, Dienst „ILIAS-Sync“ (Uni-ID, API-Keys, Telegram, Notion). Nie auslesen oder ausgeben |
+| Hintergrund-Jobs | `~/Library/LaunchAgents/local.ilias-sync.plist` (Abgleich), `local.ilias-lerner.bibliothek.plist` |
+| Protokolle | `~/Library/Logs/ILIAS-Sync.log` (Abgleich), `ILIAS-Sync-pferd.log` (letzter PFERD-Lauf), `StudyHub.log` (App) |
+
+## 3. Wie es zusammenhängt
+
+```
+ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iCloud, GoodNotes)
+                    │
+                    ├─▶ Markdown/ (Textfassung) ─▶ Suche, Chat, MCP read_file
+                    ├─▶ KI/ (Lernthema, Zusammenfassung, Karten je Dateiinhalt)
+                    └─▶ StudyHub-Oberfläche (Lernplan, Karten, Weitergabe)
+```
+
+- `core/`: Abgleich (`sync.py`, `pferd_runner.py`), Kurse, Telegram, GoodNotes, Notion, launchd (`schedule.py`).
+- `server/app.py`: lokale API (FastAPI, nur `127.0.0.1`, Sitzungs-Token). `server/ai.py`: KI-Anbieter und Cache.
+  `server/mcp_server.py`: MCP-Server (stdio) für Claude Desktop. `server/ki_kontext.py`: Einweisung, Status,
+  Diagnose, Lernprofil, Änderungsprotokoll.
+- `ui/studyhub/`: Oberfläche ohne Framework. `main.py`: startet Server und Fenster. `legacy/`: Originalskript, nie ändern.
+- In der Oberfläche heißt ein Kurs „Modul“ (`#/modul/<id>`). Erweiterungen heißen künftig „Bausteine“.
+
+## 4. Werkzeuge (MCP)
+
+| Werkzeug | Wofür |
+|---|---|
+| `studyhub_guide` | diese Einweisung plus echte Pfade und letzte Änderungen; zuerst aufrufen |
+| `studyhub_status` | Version, Abgleich, Kurse, Markdown-Abdeckung, eingerichtete Funktionen (nur ja/nein) |
+| `studyhub_diagnose` | Prüfungen plus Abgleich der Protokolle mit `docs/fehlerbilder.md` |
+| `list_courses`, `list_files`, `read_file`, `view_pages` | Unterlagen finden und lesen (Seiten als Bild nur am Mac) |
+| `read_ai_results`, `studyhub_overview` | vorhandene Ergebnisse, Lernplan-Stand |
+| `save_thema`, `save_summary`, `save_flashcards` | Ergebnisse in StudyHub speichern |
+| `read_learning_profile`, `update_learning_profile` | Lernprofil der Person lesen und (nach Rückfrage) pflegen |
+| `log_change` | jede Anpassung an der Installation protokollieren |
+
+Grenzen: kein Löschen, kein Senden, keine Einstellungen, keine Zugangsdaten. Pfade nur innerhalb des Spiegels.
+
+## 5. So arbeitest du
+
+1. **Erst orientieren:** `studyhub_guide`, bei Problemen `studyhub_diagnose`. Nicht raten, wo etwas liegt.
+2. **Lernprofil beachten:** `read_learning_profile` lesen und danach handeln (Format, Tempo, Lernzeiten,
+   Schwächen). Neue Beobachtungen nach kurzer Rückfrage mit `update_learning_profile` festhalten.
+3. **Inhalte belegen:** nur aus den Unterlagen, mit Datei und Seite. Steht etwas nicht drin, sag das.
+4. **Proaktiv sein:** Fällt dir auf, dass ein Ablauf nicht zu den Lerngewohnheiten passt, etwas fehlt oder
+   wiederholt klemmt, schlag eine konkrete Änderung vor (was, warum, Aufwand, wie rückgängig) und setze sie
+   nach Zustimmung um.
+
+## 6. Was du ändern darfst
+
+Die Person darf ihre Installation frei anpassen, auch den Kern. Du setzt Änderungen nur nach Zustimmung um
+und hältst sie rückgängig machbar.
+
+- **Ohne Code:** Lernprofil, eigene Dateien im Zielordner, KI-Ergebnisse (über die `save_*`-Werkzeuge).
+- **Code (nur mit Claude Code im Programmordner):**
+  - Wichtig: Ein Update (`scripts/install.sh`) **ersetzt den Programmordner vollständig** (nur `.venv` und
+    `.tools` bleiben). Lokale Code-Änderungen gehen dabei verloren.
+  - Deshalb vor der ersten Änderung im Programmordner `git init && git add -A && git commit -m Ausgangsstand`
+    (falls noch kein Repo), dann ändern, Tests laufen lassen (`.tools/uv run pytest`, `.tools/uv run ruff check .`),
+    danach den Unterschied als Patch sichern:
+    `git diff Ausgangsstand > "<Datenordner>/projektpaket/patches/<datum>-<thema>.patch"` (bzw. `git diff <commit>`).
+    Nach einem Update mit `git apply` wieder einspielen.
+  - Jede Änderung mit `log_change` (oder einem Eintrag in `aenderungen.md`) festhalten: was, warum, welche
+    Dateien, wie rückgängig.
+  - `legacy/` nie ändern. Secrets nie in Dateien, Logs oder Ausgaben. Keine neuen Abhängigkeiten ohne Rückfrage.
+- **Für alle nützlich?** Dann schlag vor, die Änderung an das Projekt zu schicken: als Pull Request an
+  `github.com/piwi-cell/StudyHub` (falls die Person Zugriff hat) oder als Patch-Datei mit kurzer Beschreibung
+  an den Maintainer. Nichts ohne Zustimmung senden.
+
+## 7. Häufige Fehler
+
+Siehe `docs/fehlerbilder.md` (Symptom, Ursache, Prüfung, Lösung). `studyhub_diagnose` gleicht die Protokolle
+automatisch damit ab. Neue, wiederkehrende Fehler dort ergänzen (per Patch bzw. Pull Request).

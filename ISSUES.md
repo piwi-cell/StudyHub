@@ -131,6 +131,20 @@ D Integrationen (`int/`). Stretch-Ziele sind mit ⭐ markiert.
 - [x] `docs/mcp.md`: Einrichtung von Hand
 - [ ] Live-Test in Claude Desktop auf dem Mac
 
+### H16 · Projektpaket und KI-Einweisung für Claude
+**Branch:** `ki/projektpaket`
+
+Schritt 1 · KI-Einweisung
+- [x] `docs/ki-einweisung.md`: was StudyHub ist, Orte, Zusammenhang, Werkzeuge, was eine KI ändern darf (inkl. Patch-Sicherung, weil Updates den Programmordner ersetzen)
+- [x] `docs/fehlerbilder.md`: Katalog F01–F20 mit Erkennungsmustern für die Diagnose
+- [x] `server/ki_kontext.py` + MCP-Werkzeuge `studyhub_guide`, `studyhub_status`, `studyhub_diagnose`, `read_learning_profile`, `update_learning_profile`, `log_change`
+- [x] Daten unter `<Datenordner>/projektpaket/` (künftiger Baustein „projektpaket“), kein Zugriff auf den Schlüsselbund
+- [x] Tests `tests/test_ki_kontext.py`, `tests/test_mcp_server.py`
+- [ ] Live-Test in Claude Desktop auf dem Mac (neue Instanz: Einweisung, Diagnose, Lernprofil)
+
+Schritt 2 · Projektpaket je Kurs (vollständig, feste Anker wie `[VL03 · F12]`, `get_slide`, `get_task`)
+Schritt 3 · Oberfläche (Knopf im Kurs, Anker im Lernplan)
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
