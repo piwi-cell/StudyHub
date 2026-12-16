@@ -2,33 +2,23 @@
 
 from fastapi.testclient import TestClient
 
-import app as app_module
 from app import app
 
 AUTH = {"x-app-token": "test-token"}
 
 
-def _geoeffnet(monkeypatch) -> list[list[str]]:
-    aufrufe = []
-    monkeypatch.setattr(app_module.subprocess, "run", lambda args, check=False: aufrufe.append(args))
-    return aufrufe
-
-
-def test_open_browser_behaelt_studyhub_adresse(monkeypatch):
-    aufrufe = _geoeffnet(monkeypatch)
+def test_open_browser_behaelt_studyhub_adresse(platform_calls):
     antwort = TestClient(app).post("/api/studyhub/open-browser", headers=AUTH,
                                    json={"hash": "#/modul/statistik-i/dokumente"})
     assert antwort.status_code == 200
-    assert aufrufe == [["open", "http://testserver/ui/studyhub/index.html?t=test-token#/modul/statistik-i/dokumente"]]
+    assert platform_calls == [("open_url", "http://testserver/ui/studyhub/index.html?t=test-token#/modul/statistik-i/dokumente")]
 
 
-def test_open_browser_verwirft_fremde_adressen(monkeypatch):
-    aufrufe = _geoeffnet(monkeypatch)
+def test_open_browser_verwirft_fremde_adressen(platform_calls):
     TestClient(app).post("/api/studyhub/open-browser", headers=AUTH, json={"hash": "#/x?y=<script>"})
-    assert aufrufe == [["open", "http://testserver/ui/studyhub/index.html?t=test-token"]]
+    assert platform_calls == [("open_url", "http://testserver/ui/studyhub/index.html?t=test-token")]
 
 
-def test_open_browser_braucht_token(monkeypatch):
-    aufrufe = _geoeffnet(monkeypatch)
+def test_open_browser_braucht_token(platform_calls):
     assert TestClient(app).post("/api/studyhub/open-browser", json={"hash": ""}).status_code == 403
-    assert aufrufe == []
+    assert platform_calls == []

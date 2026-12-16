@@ -163,12 +163,10 @@ def test_skills_are_saved_per_course(client):
         "skills": []}
 
 
-def test_reveal_only_shows_files_from_the_mirror(client, monkeypatch):
-    calls = []
-    monkeypatch.setattr(app_module.subprocess, "run", lambda args, **_: calls.append(args))
+def test_reveal_only_shows_files_from_the_mirror(client, platform_calls):
     assert client.post("/api/reveal", json={"path": "../../etc/passwd"}, headers=AUTH).status_code == 404
     assert client.post("/api/reveal", json={"path": "Statistik/Vorlesung/07 Tests.txt"}, headers=AUTH).json()["ok"]
-    assert calls == [["open", "-R", str((core.MIRROR_DIR / "Statistik/Vorlesung/07 Tests.txt").resolve())]]
+    assert platform_calls == [("reveal", str((core.MIRROR_DIR / "Statistik/Vorlesung/07 Tests.txt").resolve()))]
 
 
 def test_ui_files_are_revalidated_after_updates(client):

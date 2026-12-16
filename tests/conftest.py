@@ -18,6 +18,7 @@ ROOT = Path(__file__).resolve().parent.parent
 HOME = Path(tempfile.mkdtemp(prefix="ilias-sync-test-"))
 os.environ["ILIAS_SYNC_HOME"] = str(HOME)
 os.environ["ILIAS_SYNC_TOKEN"] = "test-token"
+os.environ["STUDYHUB_PLATFORM"] = "null"  # nie Finder, Mitteilungen oder Dialoge öffnen (auch auf dem Mac)
 os.environ.pop("ANTHROPIC_API_KEY", None)
 sys.path[:0] = [str(ROOT / "core"), str(ROOT / "server")]
 
@@ -49,6 +50,16 @@ def clean_home():
     for child in HOME.iterdir():
         shutil.rmtree(child) if child.is_dir() else child.unlink()
     yield HOME
+
+
+@pytest.fixture
+def platform_calls():
+    """Aufrufe an die Plattformschicht (Null-Backend), z. B. ("reveal", "/pfad")."""
+    from app_platform import null
+
+    null.CALLS.clear()
+    yield null.CALLS
+    null.CALLS.clear()
 
 
 @pytest.fixture(autouse=True)

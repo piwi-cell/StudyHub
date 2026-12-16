@@ -5,7 +5,6 @@ die App startet ihn sofort („Synchronisieren“). Meldungen verweisen auf die 
 """
 
 import argparse
-import fcntl
 import html
 import json
 import os
@@ -16,6 +15,7 @@ import traceback
 from datetime import datetime
 from pathlib import Path, PurePosixPath
 
+import app_platform
 import core
 import goodnotes
 import notion_todo
@@ -215,10 +215,8 @@ def run(scheduled: bool = False) -> None:
     now = datetime.now().hour
     if scheduled and (now >= QUIET_HOURS[0] or now < QUIET_HOURS[1]):
         return
-    lock = open(LOCK_FILE, "w")
-    try:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
+    lock = app_platform.try_lock(LOCK_FILE, "w")  # offen halten, solange der Abgleich läuft
+    if lock is None:
         log("Ein Abgleich läuft bereits.")
         return
     core.trim_log()

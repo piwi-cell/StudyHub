@@ -5,7 +5,6 @@ Bot-Token und Chat-ID liegen im macOS-Schlüsselbund.
 
 import getpass
 import json
-import subprocess
 import time
 import urllib.error
 import urllib.request
@@ -13,6 +12,7 @@ import urllib.request
 import keyring
 from keyring.errors import PasswordDeleteError
 
+import app_platform
 from core import KEYCHAIN_SERVICE
 
 MAX_LENGTH = 4000  # Telegram erlaubt 4096 Zeichen pro Nachricht
@@ -78,7 +78,7 @@ def setup() -> bool:
         bot = _call(token, "getMe")
         print(f"     Bot gefunden: @{bot['username']}")
         print(f"  3. Schicke deinem Bot jetzt eine beliebige Nachricht, z. B. /start (https://t.me/{bot['username']}).")
-        subprocess.run(["open", f"https://t.me/{bot['username']}"], check=False)
+        app_platform.open_url(f"https://t.me/{bot['username']}")
         chat = _wait_for_private_chat(token)
     except TelegramError as error:
         print(f"     Telegram: {error}")
