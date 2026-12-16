@@ -82,8 +82,8 @@ def test_invalid_declaration_is_rejected(change, message):
 def test_duplicate_ids_and_telegram_commands_are_rejected():
     with pytest.raises(ContractError, match="doppelt"):
         features.validate([_feature(), _feature()])
-    one = _feature(id="eins", telegram={"bib": lambda text: "1"})
-    two = _feature(id="zwei", telegram={"bib": lambda text: "2"})
+    one = _feature(id="eins", telegram={"bib": lambda ctx, text: "1"})
+    two = _feature(id="zwei", telegram={"bib": lambda ctx, text: "2"})
     with pytest.raises(ContractError, match="/bib"):
         features.validate([one, two])
 
@@ -128,6 +128,16 @@ def test_start_runs_in_thread_and_stops_when_switched_off(registry):
     assert stopped.wait(2)
 
 
+def test_on_disable_runs_when_switched_off(registry):
+    calls = []
+    feature = _feature(on_disable=lambda ctx: calls.append(ctx.data_dir.name), default_enabled=True)
+    registry.append(feature)
+    features.set_enabled(feature, True)
+    assert calls == []
+    features.set_enabled(feature, False)
+    assert calls == ["probe"]
+
+
 def test_crash_in_start_stays_in_the_feature(registry):
     def start(ctx):
         raise RuntimeError("kaputt")
@@ -145,7 +155,7 @@ def test_crash_in_start_stays_in_the_feature(registry):
 def test_no_start_in_demo_when_not_allowed(registry, monkeypatch):
     calls = []
     feature = _feature(start=calls.append, run_in_demo=False, default_enabled=True,
-                       telegram={"probe": lambda text: "x"})
+                       telegram={"probe": lambda ctx, text: "x"})
     registry.append(feature)
     monkeypatch.setattr(deps, "DEMO", True)
     features.start_all()
@@ -176,12 +186,12 @@ def test_failed_migration_does_not_start_or_record(registry):
 
 
 def test_telegram_command_answers_only_when_active(registry):
-    feature = _feature(telegram={"probe": lambda text: f"Antwort {text}"})
+    feature = _feature(telegram={"probe": lambda ctx, text: f"Antwort {text} in {ctx.data_dir.name}"})
     registry.append(feature)
     answer = features.telegram_commands()["probe"]
     assert answer("x") == "Probe ist in StudyHub ausgeschaltet."
     features.set_enabled(feature, True)
-    assert answer("x") == "Antwort x"
+    assert answer("x") == "Antwort x in probe"
 
 
 def test_course_rename_and_overview_reach_features(registry):

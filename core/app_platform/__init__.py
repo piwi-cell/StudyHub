@@ -94,7 +94,8 @@ def capabilities() -> Capabilities:
 
 
 # --- Hintergrund-Jobs ---------------------------------------------------------
-# Gemeinsamer Planer für den Abgleich (core/schedule.py) und die Bibliotheks-Messung (server/libraries.py).
+# Gemeinsamer Planer für den Abgleich (core/schedule.py) und die Bibliotheks-Messung
+# (server/features/libraries/logic.py).
 # Die Module entscheiden, wann ein Job neu geschrieben oder geladen wird; hier steht nur, wie.
 
 

@@ -6,15 +6,16 @@ Je Bereich nennt sie Belegung in Prozent, Zahl der Arbeitsplätze und eine Ampel
 des Personals; es sind Schätzwerte, keine exakten Platzzahlen.
 
 Die App misst selbst (während sie läuft, auf Wunsch auch im Hintergrund über launchd) und
-speichert jede neue Messung in bibliothek.sqlite3. Daraus entsteht der Verlauf je Wochentag und
-Stunde, ähnlich den Stoßzeiten bei Google Maps. Eine Messung wird nur gespeichert, wenn die Seite
-einen neuen Stand hat.
+speichert jede neue Messung in bibliothek.sqlite3 im Datenordner des Bausteins (APP_DIR/libraries/,
+bis Phase 1 direkt in APP_DIR). Jede Funktion mit Datenzugriff bekommt diesen Ordner (data_dir).
+Daraus entsteht der Verlauf je Wochentag und Stunde, ähnlich den Stoßzeiten bei Google Maps.
+Eine Messung wird nur gespeichert, wenn die Seite einen neuen Stand hat.
 
 Telegram (eigener Bot, Einrichtung in StudyHub): /bib beantwortet die App mit dem aktuellen Stand;
 auf Wunsch meldet sie, wenn ein Bereich voll wird und wenn dort wieder Platz ist (Schwelle mit
 Abstand nach unten, damit Schwankungen um die Grenze nicht ständig Nachrichten auslösen).
 
-Aufruf für den Hintergrund-Job:  .venv/bin/python server/libraries.py --sample
+Aufruf für den Hintergrund-Job:  .venv/bin/python server/features/libraries/logic.py --sample
 """
 
 import html
@@ -27,7 +28,8 @@ from datetime import date, timedelta
 from pathlib import Path
 
 if __name__ == "__main__":  # als Skript (launchd): Module wie in app.py finden
-    sys.path[:0] = [str(Path(__file__).resolve().parent.parent / "core"), str(Path(__file__).resolve().parent)]
+    _ROOT = Path(__file__).resolve().parents[3]
+    sys.path[:0] = [str(_ROOT / "core"), str(_ROOT / "server")]
 
 import httpx2 as httpx  # kommt mit dem Anthropic-SDK, gleiche API wie httpx
 
@@ -37,7 +39,9 @@ import telegram_bot
 
 URL = "https://www.bib.uni-mannheim.de/standorte/freie-sitzplaetze/"
 SITE = "https://www.bib.uni-mannheim.de"
-DB_FILE = core.APP_DIR / "bibliothek.sqlite3"
+FEATURE_ID = "libraries"
+DB_NAME = "bibliothek.sqlite3"
+LEGACY_DB = DB_NAME  # relativ zu APP_DIR, Ort vor dem Baustein (data_version 0), dazu -wal, -shm, -journal
 USER_AGENT = "StudyHub/1.0 (Lern-App von Studierenden der Uni Mannheim)"
 INTERVAL = 300  # Sekunden zwischen zwei Abrufen (die UB aktualisiert alle 5 Minuten)
 LEVELS = {"ampel_gruen": "gering", "ampel_gelb": "mittel", "ampel_rot": "hoch"}
@@ -125,18 +129,18 @@ def fetch() -> dict:
 # --- Speichern ------------------------------------------------------------------
 
 
-def connect() -> sqlite3.Connection:
-    DB_FILE.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_FILE)
+def connect(data_dir: Path) -> sqlite3.Connection:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    db = sqlite3.connect(data_dir / DB_NAME)
     db.row_factory = sqlite3.Row
     db.executescript(SCHEMA)
     return db
 
 
-def store(data: dict, fetched: float) -> bool:
+def store(data_dir: Path, data: dict, fetched: float) -> bool:
     """Speichert eine Messung; False, wenn dieser Stand schon gespeichert ist."""
     stand = data["stand"] or fetched
-    with closing(connect()) as db, db:
+    with closing(connect(data_dir)) as db, db:
         if db.execute("SELECT 1 FROM samples WHERE stand = ? LIMIT 1", (stand,)).fetchone():
             return False
         for a in data["bereiche"]:
@@ -147,13 +151,13 @@ def store(data: dict, fetched: float) -> bool:
     return True
 
 
-def sample(now: float | None = None) -> dict:
+def sample(data_dir: Path, now: float | None = None) -> dict:
     """Abrufen und speichern; bei neuem Stand Voll/Frei-Meldungen prüfen. Liefert {"neu": bool, "stand": …}."""
     data = fetch()
-    new = store(data, now or time.time())
+    new = store(data_dir, data, now or time.time())
     if new:
         try:
-            send_alerts(data["bereiche"], data["stand"])
+            send_alerts(data_dir, data["bereiche"], data["stand"])
         except Exception as error:  # eine Meldung darf die Messung nie abbrechen
             core.log(f"Bibliotheken: Telegram-Meldung fehlgeschlagen ({type(error).__name__}: {error})")
     return {"neu": new, "stand": data["stand"]}
@@ -230,10 +234,10 @@ def _hour_key(ts: float) -> tuple[int, int]:
     return t.tm_wday, t.tm_hour
 
 
-def overview(now: float | None = None) -> dict:
+def overview(data_dir: Path, now: float | None = None) -> dict:
     """Aktueller Stand je Bereich und Verlauf (Mittel je Wochentag und Stunde) für StudyHub."""
     now = now or time.time()
-    with closing(connect()) as db:
+    with closing(connect(data_dir)) as db:
         latest = db.execute("SELECT MAX(stand) FROM samples").fetchone()[0]
         libraries = {r["slug"]: dict(r) for r in db.execute("SELECT * FROM libraries")}
         current = {r["slug"]: dict(r) for r in db.execute("SELECT * FROM samples WHERE stand = ?", (latest,))}
@@ -286,16 +290,21 @@ def short_name(name: str) -> str:
     return html.escape(name.removeprefix("Bibliotheksbereich "))
 
 
+def _stored_alert(config: dict) -> dict:
+    """Meldungs-Einstellungen in config.json → features.libraries.alarm (bis Phase 1: bib_alarm)."""
+    return config.get("features", {}).get(FEATURE_ID, {}).get("alarm", {})
+
+
 def alert_settings() -> dict:
-    return {**ALERT_DEFAULT, **core.load_config().get("bib_alarm", {})}
+    return {**ALERT_DEFAULT, **_stored_alert(core.load_config())}
 
 
-def save_alert_settings(aktiv: bool | None = None, schwelle: int | None = None,
+def save_alert_settings(data_dir: Path, aktiv: bool | None = None, schwelle: int | None = None,
                         bereiche: list[str] | None = None) -> dict:
     """Ändert die Meldungs-Einstellungen. Neue Schwelle oder Auswahl: Zustand neu erfassen, damit
     die erste Messung danach keine Meldung für einen längst vollen Bereich auslöst."""
     config = core.load_config()
-    settings = {**ALERT_DEFAULT, **config.get("bib_alarm", {})}
+    settings = {**ALERT_DEFAULT, **_stored_alert(config)}
     changed = False
     if aktiv is not None:
         changed |= aktiv and not settings["aktiv"]
@@ -306,10 +315,10 @@ def save_alert_settings(aktiv: bool | None = None, schwelle: int | None = None,
     if bereiche is not None:
         changed |= sorted(bereiche) != sorted(settings["bereiche"])
         settings["bereiche"] = sorted(set(bereiche))
-    config["bib_alarm"] = settings
+    config.setdefault("features", {}).setdefault(FEATURE_ID, {})["alarm"] = settings
     core.save_config(config)
     if changed:
-        with closing(connect()) as db, db:
+        with closing(connect(data_dir)) as db, db:
             db.execute("DELETE FROM alert_state")
     return settings
 
@@ -319,7 +328,7 @@ def telegram_status() -> dict:
     return {"verbunden": bool(config["telegram"]), "bot": config.get("telegram_bot", ""), "alarm": alert_settings()}
 
 
-def alerts(areas: list[dict], now: float | None = None) -> list[str]:
+def alerts(data_dir: Path, areas: list[dict], now: float | None = None) -> list[str]:
     """Vergleicht die neue Messung mit dem gespeicherten Zustand (voll/nicht voll) und liefert die
     Meldungen (Telegram-HTML). Voll ab der Schwelle, wieder Platz erst ALERT_GAP Punkte darunter.
     Geschlossene Bereiche melden nichts."""
@@ -329,7 +338,7 @@ def alerts(areas: list[dict], now: float | None = None) -> list[str]:
         return []
     limit, chosen = settings["schwelle"], set(settings["bereiche"])
     messages = []
-    with closing(connect()) as db, db:
+    with closing(connect(data_dir)) as db, db:
         state = {r["slug"]: bool(r["full"]) for r in db.execute("SELECT * FROM alert_state")}
         for a in areas:
             if chosen and a["slug"] not in chosen:
@@ -348,16 +357,16 @@ def alerts(areas: list[dict], now: float | None = None) -> list[str]:
     return messages
 
 
-def send_alerts(areas: list[dict], stand: float | None = None) -> None:
+def send_alerts(data_dir: Path, areas: list[dict], stand: float | None = None) -> None:
     if not core.load_config()["telegram"]:
         return
-    if messages := alerts(areas, stand):
+    if messages := alerts(data_dir, areas, stand):
         telegram_bot.send("\n".join(messages) + "\n\n/bib für alle Bereiche")
 
 
-def status_text(query: str = "", now: float | None = None) -> str:
+def status_text(data_dir: Path, query: str = "", now: float | None = None) -> str:
     """Antwort auf /bib (Telegram-HTML): Stand aller Bereiche oder der Bereiche, deren Name query enthält."""
-    data = overview(now)
+    data = overview(data_dir, now)
     if not data["stand"]:
         return "Noch keine Messung. Die App misst, sobald sie läuft."
     areas = [b for b in data["bereiche"] if b["aktuell"] or not b["offen"]]
@@ -390,18 +399,18 @@ def status_text(query: str = "", now: float | None = None) -> str:
 _last_fetch = 0.0
 
 
-def answer_bib(query: str = "") -> str:
+def answer_bib(data_dir: Path, query: str = "") -> str:
     """/bib: vorher neu messen, wenn der letzte Stand älter als ein Takt ist (höchstens einmal pro Minute)."""
     global _last_fetch
-    data = overview()
+    data = overview(data_dir)
     stale = not data["stand"] or (data["alterMinuten"] or 0) >= INTERVAL // 60
     if stale and time.time() - _last_fetch > 60:
         _last_fetch = time.time()
         try:
-            sample()
+            sample(data_dir)
         except LibraryError as error:
-            return f"⚠️ {html.escape(str(error))}\n\n" + status_text(query)
-    return status_text(query)
+            return f"⚠️ {html.escape(str(error))}\n\n" + status_text(data_dir, query)
+    return status_text(data_dir, query)
 
 
 # --- Messen im Hintergrund (launchd, auch wenn die App zu ist) ----------------------
@@ -437,7 +446,9 @@ def background_stop() -> None:
 
 
 if __name__ == "__main__" and "--sample" in sys.argv[1:]:
+    # launchd ruft das Skript ohne App und ohne Registry auf; der Datenordner ist derselbe wie ctx.data_dir.
+    # Ist der Baustein ausgeschaltet, hält die Registry den Job an (on_disable), dann läuft dies nicht.
     try:
-        sample()
+        sample(core.APP_DIR / FEATURE_ID)
     except LibraryError as error:
         core.log(f"Bibliotheken: {error}")
