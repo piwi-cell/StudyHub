@@ -12,6 +12,7 @@ const KARTEN = {
   runde: null, // laufende Lernrunde { modul, filter, stapel, index, aufgedeckt, gewusst, nochmal, … }
   anki: null, // { ready, decks, hinweis } von /api/anki/status, erst nach Klick geladen
   ankiLaeuft: false,
+  ankiDeck: "", // zuletzt gewähltes Deck, bleibt nach dem Neuzeichnen ausgewählt
 };
 
 // Stapel eines Kurses im Format der Oberfläche (d.karten); bei echten Kursen einmal je Laden berechnet
@@ -274,7 +275,7 @@ function kartenWerkzeuge(m, d) {
     : !a.ready
       ? `<p class="klein">${esc(a.hinweis)}. Danach Anki geöffnet lassen.</p>
          <button class="knopf-hell" data-aktion="karten-anki-verbinden" data-modul="${m.id}">${icon("sync", 16)} Erneut versuchen</button>`
-      : `<select id="anki-deck" class="eingabe auswahl" aria-label="Anki-Deck">${a.decks.map((x) => `<option>${esc(x)}</option>`).join("")}</select>
+      : `<select id="anki-deck" class="eingabe auswahl" aria-label="Anki-Deck">${a.decks.map((x) => `<option ${x === KARTEN.ankiDeck ? "selected" : ""}>${esc(x)}</option>`).join("")}</select>
          <button class="knopf-hell" data-aktion="karten-anki-import" data-modul="${m.id}" ${KARTEN.ankiLaeuft ? "disabled" : ""}>${icon("plus", 16)} Deck übernehmen</button>
          <button class="knopf-hell" data-aktion="karten-anki-export" data-modul="${m.id}" ${KARTEN.ankiLaeuft || !d.karten.gesamt ? "disabled" : ""}>${icon("pfeil", 16)} Alle Karten nach Anki</button>`;
   return `
@@ -434,6 +435,7 @@ FEATURES.register({
 async function ankiAustausch(ds, importieren) {
   const d = MODUL_DETAILS[ds.modul];
   const deck = $("#anki-deck")?.value;
+  if (deck) KARTEN.ankiDeck = deck;
   KARTEN.ankiLaeuft = true;
   neuZeichnen();
   try {
@@ -441,6 +443,9 @@ async function ankiAustausch(ds, importieren) {
       ? await api("/api/anki/import", { method: "POST", body: { kurs: d.kurs, deck } })
       : await api("/api/anki/export", { method: "POST", body: { kurs: d.kurs } });
     if (importieren) await LIVE.laden();
+    else if (KARTEN.anki?.decks && !KARTEN.anki.decks.includes(r.deck)) {  // neues Deck „StudyHub::<Kurs>“ gleich anbieten
+      KARTEN.anki = await api("/api/anki/status").catch(() => KARTEN.anki);
+    }
     zeigeToast(importieren ? `${r.neu} Karten aus „${deck}“ übernommen${r.doppelt ? `, ${r.doppelt} schon vorhanden` : ""}`
       : `${r.neu} Karten nach Anki (${r.deck})${r.vorhanden ? `, ${r.vorhanden} waren schon da` : ""}`);
   } catch (fehler) {

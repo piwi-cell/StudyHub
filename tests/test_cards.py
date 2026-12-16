@@ -182,7 +182,7 @@ def course():
     return TestClient(app)
 
 
-def test_anki_import_and_export(course, monkeypatch):
+def test_anki_import_and_export(course, monkeypatch, capsys):
     import ai
     import integrations
     fake = FakeAnki(models=("Cloze", "Einfach"))
@@ -204,6 +204,7 @@ def test_anki_import_and_export(course, monkeypatch):
     ai.save_entry(entry, "Accounting/Vorlesung/01.txt")
     r = course.post("/api/anki/export", headers=AUTH, json={"kurs": "Accounting"}).json()
     assert r == {"deck": "StudyHub::Accounting", "neu": 2, "vorhanden": 1}  # „Bilanz“ kennt Anki schon
+    assert "Karten: 2 aus Accounting nach Anki · StudyHub::Accounting (1 schon vorhanden)" in capsys.readouterr().out
     assert fake.added[0] == {"deckName": "StudyHub::Accounting", "modelName": "Einfach", "tags": ["StudyHub"],
                              "fields": {"Vorderseite": "GuV", "Rückseite": "Erfolg<br>rechnung"}}
 

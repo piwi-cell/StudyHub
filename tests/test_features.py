@@ -279,7 +279,7 @@ def test_pack_only_touches_changed_features(registry):
     assert calls == []
 
 
-def test_catalog_endpoints(registry):
+def test_catalog_endpoints(registry, capsys):
     registry.append(_feature(requires=("goodnotes",)))  # Null-Backend hat kein GoodNotes
     client = TestClient(app)
     entry = client.get("/api/features", headers=AUTH).json()["features"][0]
@@ -289,6 +289,9 @@ def test_catalog_endpoints(registry):
     assert answer["features"][0]["enabled"] is True and answer["features"][0]["active"] is False
     assert client.post("/api/features/pack", json={"pack": "dateien"}, headers=AUTH).json()["features"][0][
         "enabled"] is False
+    log = capsys.readouterr().out  # wer geschaltet hat, steht im Protokoll
+    assert "Probe: eingeschaltet (Einstellungen › Bausteine)" in log
+    assert "Probe: ausgeschaltet (Startpaket „Nur Dateien“)" in log
     assert client.patch("/api/features/fehlt", json={"enabled": True}, headers=AUTH).status_code == 404
     assert client.post("/api/features/pack", json={"pack": "mehr"}, headers=AUTH).status_code == 422
     assert client.get("/api/features").status_code == 403
