@@ -170,6 +170,15 @@ Kostenschätzung für den Monat (nach Listenpreisen, ohne Gewähr; die echte Abr
 Gemini gelten Einführungspreise, die sich zum 1.12.2026 bzw. 1.1.2027 verdoppeln. Anfragen über das Claude-Abo kosten nichts extra und sind in der Schätzung nicht enthalten. Setze beim Anbieter ein
 Ausgabenlimit, wenn du sicher gehen willst.
 
+## Projektpaket für Claude
+
+Im Kurs unter **Dokumente** erstellt **Projektpaket für Claude** im Kursordner deines Zielordners den Ordner
+`Projektpaket`: ein Inhaltsverzeichnis (`INHALT.md`), eine Einweisung für Claude (`STUDYHUB.md`), deinen
+Lernstand (`KURS.md`) und jedes Dokument vollständig als Markdown. Jede Datei hat einen festen Anker (z. B.
+`VL03`, `Ü04`, steht auch in der Dateiliste), jede Seite und erkannte Aufgabe ebenfalls, etwa `[VL03 · F12]`
+oder `[Ü04 · A2b]`. Lade den ganzen Kursordner in ein Claude-Projekt: Claude findet dann jede Folie und zitiert
+sie mit diesen Ankern. Neue Dateien aus ILIAS kommen nach dem Abgleich automatisch ins Paket.
+
 ## Häufige Fragen
 
 **„StudyHub ist schon geöffnet“ erscheint.**

@@ -228,6 +228,7 @@ button { font: inherit; color: inherit; }
   box-shadow: var(--schatten-1);
   white-space: nowrap;
 }
+.anker { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--ink); }
 .badge-neu { background: var(--gruen-hell); color: var(--gruen-dunkel); box-shadow: none; }
 
 /* Fortschrittsring */

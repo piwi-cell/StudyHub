@@ -673,7 +673,7 @@ function dokumentZeile(m, f) {
           <span class="datei-icon">${icon("dokument", 18)}</span>
           <span class="zeile-text">
             <span class="zeile-titel">${f.name}</span>
-            <span class="klein">${f.art || "PDF"} · ${f.groesse} · ${datumKurz(f.datum)}</span>
+            <span class="klein">${f.anker ? `<span class="anker" title="Fester Anker für Claude, z. B. [${f.anker} · S1]">${f.anker}</span> · ` : ""}${f.art || "PDF"} · ${f.groesse} · ${datumKurz(f.datum)}</span>
           </span>
         </button>
         ${f.zusammengefasst ? `<span class="dok-status">${icon("haken", 14)} In Zusammenfassung</span>` : ""}
@@ -795,6 +795,12 @@ function tabDokumenteLernplan(m, d) {
       <div class="hochladen-zeile">
         <button class="knopf-hell" data-aktion="live-hochladen" data-modul="${m.id}">${icon("plus", 18)} Eigene Dateien hinzufügen</button>
         <span class="klein">oder Dateien ins Fenster ziehen · landen unter „Eigene Dateien“</span>
+      </div>
+      <div class="hochladen-zeile">
+        <button class="knopf-hell" data-aktion="live-projektpaket" data-modul="${m.id}" ${zustand.projektpaketLaeuft ? "disabled" : ""}>
+          ${icon("funken", 18)} ${zustand.projektpaketLaeuft ? "Projektpaket wird erstellt …" : "Projektpaket für Claude"}</button>
+        <button class="knopf-hell" data-aktion="live-projektpaket-zeigen" data-modul="${m.id}">Im Finder zeigen</button>
+        <span class="klein">alle Unterlagen vollständig als Markdown mit Ankern wie [VL03 · F12] · den Kursordner in ein Claude-Projekt laden</span>
       </div>
       ${gruppen}${leer}${ausgeblendet}
     </div>`;
