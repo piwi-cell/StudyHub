@@ -41,6 +41,7 @@ import app  # noqa: E402  (Hilfen wie in der API: mirror_path, file_info, StudyH
 import claude_cli  # noqa: E402
 import core  # noqa: E402
 import ki_kontext  # noqa: E402
+import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 
 PROVIDER = "claude-desktop"
@@ -62,6 +63,8 @@ mcp = MCPServer(
         "Zugriff auf die ILIAS-Kursunterlagen der Uni Mannheim aus der App StudyHub. "
         "Neu in dieser Installation oder unklar, wo etwas liegt: zuerst studyhub_guide (Einweisung, Orte, Regeln "
         "für Änderungen); bei Problemen studyhub_diagnose. Vor dem Coachen read_learning_profile lesen. "
+        "Für einen Kurs zuerst get_course_index: feste Anker je Datei; Folien und Aufgaben mit get_slide und "
+        "get_task holen und so zitieren, z. B. [VL03 · F12] oder [Ü04 · A2b]. "
         "Ablauf: list_courses → list_files (Pfad suchen) → read_file (Text lesen) → save_thema, "
         "save_summary bzw. save_flashcards. Steht der Inhalt einer PDF nicht im Text (gescannte Folien, "
         "Grafiken, Kästen als Bild), die Seiten mit view_pages als Bilder ansehen. Arbeite nur mit dem Inhalt "
@@ -430,6 +433,67 @@ def log_change(
     """Hält eine Anpassung dieser Installation im Änderungsprotokoll fest (Code, Einstellungen, Kurs-Apps).
     Nach jeder Änderung aufrufen, die über das Speichern von Lernergebnissen hinausgeht."""
     return ki_kontext.log_change(title, description, undo, files)
+
+
+# --- Projektpaket: Inhaltsverzeichnis, Folien und Aufgaben per Anker -----------
+
+
+def _course_name(course: str) -> str:
+    """Kursordner wie im Spiegel (Groß-/Kleinschreibung egal)."""
+    wanted = core.nfc(course.strip()).casefold()
+    for name in projektpaket.courses():
+        if name.casefold() == wanted:
+            return name
+    raise ToolError(f"Kurs „{course}“ nicht gefunden (Namen wie in list_courses)")
+
+
+def _package_call(function, *args):
+    try:
+        return function(*args)
+    except projektpaket.PackageError as error:
+        raise ToolError(str(error)) from None
+    except ai.AIError as error:
+        raise ToolError(str(error)) from None
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_course_index(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> str:
+    """Inhaltsverzeichnis eines Kurses (INHALT.md des Projektpakets): jede Datei mit festem Anker (VL03, Ü04,
+    D01, E01), Seitenzahl, erkannten Aufgaben. Mit den Ankern liefern get_slide und get_task genau die Stelle.
+    Zitiere Inhalte mit diesen Ankern, z. B. [VL03 · F12] oder [Ü04 · A2b]."""
+    return _package_call(projektpaket.course_index, _course_name(course), core.load_config())
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_slide(
+    anchor: Annotated[str, Field(description="Anker wie [VL03 · F12] (Folie) oder [D01 · S3] (Seite)")],
+    course: Annotated[str | None, Field(description="Kursname; nötig, wenn der Anker in mehreren Kursen "
+                                       "vorkommt")] = None,
+    context: Annotated[int, Field(ge=0, le=3, description="Nachbarseiten davor und danach")] = 0,
+) -> dict:
+    """Vollständiger Text einer Folie bzw. Seite per Anker (aus dem Inhaltsverzeichnis). Ohne Text auf der Seite
+    (Grafik, Scan) die Seite mit view_pages ansehen."""
+    return _package_call(projektpaket.get_slide, anchor, _course_name(course) if course else None, context)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_task(
+    anchor: Annotated[str, Field(description="Anker wie [Ü04 · A2] (ganze Aufgabe) oder [Ü04 · A2b] (Teilaufgabe)")],
+    course: Annotated[str | None, Field(description="Kursname; nötig, wenn der Anker in mehreren Kursen "
+                                       "vorkommt")] = None,
+) -> dict:
+    """Vollständiger Text einer Aufgabe oder Teilaufgabe per Anker, auch über Seitengrenzen. Aufgaben werden im
+    Text erkannt („Aufgabe 2“, „b)“); welche es gibt, steht im Inhaltsverzeichnis."""
+    return _package_call(projektpaket.get_task, anchor, _course_name(course) if course else None)
+
+
+@mcp.tool(annotations=WRITE)
+def build_project_package(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
+    """Legt das Projektpaket eines Kurses an oder frischt es auf: <Zielordner>/<Kurs>/Projektpaket mit
+    INHALT.md, STUDYHUB.md, KURS.md und jedem Dokument vollständig als Markdown (Seiten und Aufgaben unter ihren
+    Ankern). Den ganzen Kursordner kann die Person dann in ein Claude-Projekt laden. Schreibt nur in diesen
+    Projektpaket-Ordner; vorhandene Pakete frischt StudyHub nach jedem Abgleich selbst auf."""
+    return _package_call(projektpaket.build, _course_name(course), core.load_config())
 
 
 # --- Schreiben (nur KI-Cache der jeweiligen Datei) ----------------------------
