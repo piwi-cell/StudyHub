@@ -28,7 +28,8 @@ def test_app_runs_pferd_and_jobs_with_its_own_python(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "ILIAS_SYNC_PYTHON"} | {"ILIAS_SYNC_HOME": str(tmp_path)}
     code = ("import importlib.util, sys; spec = importlib.util.spec_from_file_location('main', sys.argv[1]); "
             "m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m); core = m.load_core(); "
-            "sys.path.insert(0, str(m.ROOT / 'server')); import libraries, schedule; "
+            "sys.path.insert(0, str(m.ROOT / 'server')); import schedule; "
+            "from features.libraries import logic as libraries; "
             "print(core.PYTHON); print(schedule._job(30).program[0]); "
             "print(libraries._job().program[0])")
     result = subprocess.run([sys.executable, "-c", code, str(ROOT / "main.py")], env=env, capture_output=True,

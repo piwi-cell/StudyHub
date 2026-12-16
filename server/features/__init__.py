@@ -14,10 +14,10 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 import app_platform
 import core
 import deps
-from features import chat
+from features import chat, libraries
 from features.contract import ID_PATTERN, KINDS, Context, ContractError, Feature
 
-REGISTRY: list[Feature] = [chat.FEATURE]  # cards und libraries folgen in eigenen PRs
+REGISTRY: list[Feature] = [chat.FEATURE, libraries.FEATURE]  # cards folgt in eigenen PRs
 VERSION_FILE = "feature.json"
 PACKAGE_DIR = Path(__file__).resolve().parent
 
@@ -113,6 +113,11 @@ def set_enabled(feature: Feature, on: bool) -> None:
         _launch(feature)
     elif not on:
         _halt(feature)
+        if feature.on_disable:
+            try:
+                feature.on_disable(context(feature))
+            except Exception as error:  # Ausschalten muss immer gelingen
+                core.log(f"{feature.name}: Abschalten unvollständig ({error})")
 
 
 # --- Kontext, Migration, Start ----------------------------------------------------
@@ -235,7 +240,7 @@ def telegram_commands(registry: list[Feature] | None = None, demo: bool | None =
 
 def _telegram_guard(feature: Feature, handler):
     def answer(text: str) -> str:
-        return handler(text) if active(feature) else f"{feature.name} ist in StudyHub ausgeschaltet."
+        return handler(context(feature), text) if active(feature) else f"{feature.name} ist in StudyHub ausgeschaltet."
     return answer
 
 

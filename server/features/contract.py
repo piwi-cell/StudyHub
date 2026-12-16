@@ -41,9 +41,10 @@ class Feature:
     default_enabled: bool = False  # Lean-Grundversion: Bausteine sind ab Werk aus
     migrate: Callable[[Context, int], None] | None = None  # (ctx, alte Version) -> Daten auf data_version
     start: Callable[[Context], None] | None = None  # Hintergrundarbeit im eigenen Thread, endet bei ctx.stopping
+    on_disable: Callable[[Context], None] | None = None  # beim Ausschalten, z. B. Hintergrund-Job anhalten
     on_course_renamed: Callable[[Context, str, str], None] | None = None  # (ctx, alt, neu)
     overview: Callable[[Context, str], dict] | None = None  # Beitrag zu /api/studyhub je Kurs
-    telegram: Mapping[str, Callable[[str], str]] = field(default_factory=dict)  # Befehl -> Antwort
+    telegram: Mapping[str, Callable[[Context, str], str]] = field(default_factory=dict)  # Befehl -> (ctx, Text)
     requires: tuple[str, ...] = ()  # Fähigkeiten aus app_platform.capabilities(), z. B. "goodnotes"
     run_in_demo: bool = True  # False: start() und telegram entfallen im Demo-Modus
 

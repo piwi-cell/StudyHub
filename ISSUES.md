@@ -215,6 +215,17 @@ Schritt 3 · Oberfläche
 - [x] Bis zum Katalog (PR 8) ab Werk an, damit nach dem Update nichts fehlt
 - [ ] Am Mac: Chat-Verlauf nach dem Update noch da, Panel auf und zu, Dark Mode
 
+### H22 · Phase 1, PR 6: Bibliotheken als Baustein
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `server/features/libraries/` (Logik aus `server/libraries.py`, Endpunkte `/api/libraries*` aus `app.py`, Messschleife als `start`, `/bib` als Telegram-Befehl des Bausteins), URLs unverändert
+- [x] Daten über `ctx.data_dir`: `bibliothek.sqlite3` (+ `-wal`, `-shm`, `-journal`) → `libraries/`, `bib_alarm` → `features.libraries.alarm`
+- [x] Migration hält einen laufenden launchd-Job vorher an und trägt ihn mit dem neuen Skriptpfad wieder ein; im Demo-Modus kein Eingriff in den echten Job
+- [x] Ausschalten hält den Job an (`on_disable`, neu im Vertrag), Einschalten nimmt ihn wieder auf; Telegram-Befehle bekommen den Context
+- [x] `ui/studyhub/features/libraries.js`: Seite und Aktionen über die Registry; feste Stellen in `app.js` entfallen
+- [x] Bis zum Katalog (PR 8) ab Werk an
+- [ ] Am Mac: Verlauf nach dem Update vollständig, Hintergrund-Messung läuft weiter (`launchctl print gui/$UID/local.ilias-lerner.bibliothek` zeigt `logic.py`), `/bib` antwortet
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

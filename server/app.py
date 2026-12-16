@@ -41,7 +41,6 @@ import ecoreps.store  # noqa: E402
 import features  # noqa: E402
 import goodnotes  # noqa: E402
 import integrations  # noqa: E402
-import libraries  # noqa: E402
 import markdown_docs  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
@@ -93,28 +92,6 @@ def search_index_worker() -> None:
         _index_wake.wait(INDEX_INTERVAL)
 
 
-def library_worker() -> None:
-    """Misst die Auslastung der Bibliotheken, solange die App läuft (außer der launchd-Job misst schon)."""
-    _stopping.wait(10)
-    try:
-        libraries.background_refresh()
-    except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
-        core.log(f"Bibliotheken: Hintergrund-Job nicht aktualisiert ({error})")
-    last_error = ""
-    while not _stopping.is_set():
-        try:
-            if not libraries.background_active():
-                libraries.sample()
-            last_error = ""
-        except libraries.LibraryError as error:
-            if str(error) != last_error:  # nicht alle zehn Minuten dieselbe Meldung
-                core.log(f"Bibliotheken: {error}")
-            last_error = str(error)
-        except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
-            core.log(f"Bibliotheken: Messung fehlgeschlagen ({error})")
-        _stopping.wait(libraries.INTERVAL)
-
-
 def schedule_refresh() -> None:
     """Abgleich-Job der App auf diese Installation umstellen (nach einem Update oder Umzug)."""
     try:
@@ -130,8 +107,7 @@ async def lifespan(_app: FastAPI):
     threading.Thread(target=search_index_worker, daemon=True, name="suchindex").start()
     if not DEMO:  # Demo-Modus und Tests rufen die Seite der UB und Telegram nie ab
         threading.Thread(target=schedule_refresh, daemon=True, name="abgleich-job").start()
-        threading.Thread(target=library_worker, daemon=True, name="bibliotheken").start()
-        commands = {"bib": libraries.answer_bib, **features.telegram_commands()}
+        commands = features.telegram_commands()  # z. B. /bib aus dem Baustein Bibliotheken
         threading.Thread(target=integrations.run_telegram_bot, args=(_stopping, commands),
                          daemon=True, name="telegram-bot").start()
     features.start_all()
@@ -924,65 +900,6 @@ def anki_export(body: AnkiExport) -> dict:
         return integrations.anki_export(body.kurs, found)
     except integrations.AnkiError as error:
         raise HTTPException(400, str(error)) from None
-
-
-@app.get("/api/libraries", dependencies=[api])
-def libraries_overview() -> dict:
-    """Auslastung der Bibliotheksbereiche: aktueller Stand und Verlauf je Wochentag/Stunde."""
-    return {**libraries.overview(), "demo": DEMO}
-
-
-@app.post("/api/libraries/refresh", dependencies=[api])
-def libraries_refresh() -> dict:
-    """Jetzt messen (höchstens einmal pro Minute, die UB aktualisiert seltener)."""
-    data = libraries.overview()
-    if data["stand"] and data["alterMinuten"] is not None and data["alterMinuten"] < 1:
-        return {"neu": False, **data, "demo": DEMO}
-    try:
-        result = libraries.sample()
-    except libraries.LibraryError as error:
-        raise HTTPException(502, str(error)) from None
-    return {"neu": result["neu"], **libraries.overview(), "demo": DEMO}
-
-
-class LibraryBackground(BaseModel):
-    aktiv: bool
-
-
-@app.patch("/api/libraries/background", dependencies=[api])
-def libraries_background(body: LibraryBackground) -> dict:
-    """Messen auch bei geschlossener App (launchd-Job alle fünf Minuten)."""
-    if DEMO:
-        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
-    libraries.background_start() if body.aktiv else libraries.background_stop()
-    return {"aktiv": libraries.background_active()}
-
-
-class LibraryAlerts(BaseModel):
-    aktiv: bool | None = None
-    schwelle: int | None = Field(None, ge=50, le=100)
-    bereiche: list[str] | None = None
-
-
-@app.patch("/api/libraries/alerts", dependencies=[api])
-def libraries_alerts(body: LibraryAlerts) -> dict:
-    """Telegram-Meldung, wenn ein Bereich voll wird und wenn dort wieder Platz ist."""
-    if body.aktiv and not core.load_config()["telegram"]:
-        raise HTTPException(400, "Erst Telegram verbinden")
-    libraries.save_alert_settings(body.aktiv, body.schwelle, body.bereiche)
-    return libraries.telegram_status()
-
-
-@app.post("/api/libraries/telegram", dependencies=[api])
-def libraries_telegram() -> dict:
-    """Den aktuellen Stand an Telegram schicken (wie die Antwort auf /bib)."""
-    if not core.load_config()["telegram"]:
-        raise HTTPException(400, "Erst Telegram verbinden")
-    try:
-        telegram_bot.send(libraries.status_text())
-    except telegram_bot.TelegramError as error:
-        raise HTTPException(400, f"Telegram: {error}") from None
-    return {"ok": True}
 
 
 class StudyHubBrowser(BaseModel):
