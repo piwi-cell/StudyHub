@@ -6,7 +6,6 @@ erzeugt: Andere Webseiten im Browser können die API so nicht ansprechen.
 
 import os
 import re
-import secrets
 import sys
 import threading
 import tomllib
@@ -23,7 +22,7 @@ os.environ.setdefault("ILIAS_SYNC_PYTHON", sys.executable)
 
 
 import keyring  # noqa: E402
-from fastapi import Depends, FastAPI, File, Form, HTTPException, Query, Request, UploadFile  # noqa: E402
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, RedirectResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 from pydantic import BaseModel, Field  # noqa: E402
@@ -37,8 +36,10 @@ import cli  # noqa: E402
 import core  # noqa: E402
 import course_skills  # noqa: E402
 import courses  # noqa: E402
+import deps  # noqa: E402
 import ecoreps.jobs  # noqa: E402
 import ecoreps.store  # noqa: E402
+import features  # noqa: E402
 import goodnotes  # noqa: E402
 import integrations  # noqa: E402
 import libraries  # noqa: E402
@@ -51,9 +52,17 @@ import sync  # noqa: E402
 import telegram_bot  # noqa: E402
 import uploads  # noqa: E402
 from core import APP_DIR, KEYCHAIN_SERVICE, MIRROR_DIR  # noqa: E402
+from deps import (  # noqa: E402  (für Bausteine ausgelagert, hier unter den alten Namen)
+    DEMO,
+    TOKEN,
+    ai_provider,
+    api,
+    cached_by_path,
+    mirror_files,
+    mirror_path,
+    provider_model,
+)
 
-TOKEN = os.environ.get("ILIAS_SYNC_TOKEN") or secrets.token_urlsafe(24)
-DEMO = bool(os.environ.get("ILIAS_SYNC_HOME"))
 UI_DIR = ROOT / "ui"
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
 
@@ -123,22 +132,18 @@ async def lifespan(_app: FastAPI):
     if not DEMO:  # Demo-Modus und Tests rufen die Seite der UB und Telegram nie ab
         threading.Thread(target=schedule_refresh, daemon=True, name="abgleich-job").start()
         threading.Thread(target=library_worker, daemon=True, name="bibliotheken").start()
-        threading.Thread(target=integrations.run_telegram_bot, args=(_stopping, {"bib": libraries.answer_bib}),
+        commands = {"bib": libraries.answer_bib, **features.telegram_commands()}
+        threading.Thread(target=integrations.run_telegram_bot, args=(_stopping, commands),
                          daemon=True, name="telegram-bot").start()
+    features.start_all()
     yield
+    features.stop_all()
     _stopping.set()
     _index_wake.set()
 
 
 app = FastAPI(title="StudyHub", lifespan=lifespan)
-
-
-def check_token(request: Request, t: str | None = Query(None)) -> None:
-    if not secrets.compare_digest(request.headers.get("x-app-token") or t or "", TOKEN):
-        raise HTTPException(403, "Ungültiger Sitzungs-Token")
-
-
-api = Depends(check_token)
+features.mount(app)  # Bausteine (server/features/): Router immer eingehängt, ausgeschaltet 404
 
 
 # --- Hilfen -------------------------------------------------------------------
@@ -152,23 +157,6 @@ def sync_running() -> bool:
     return app_platform.is_locked(sync.LOCK_FILE)  # läuft ein Abgleich aus dem Hintergrund-Job?
 
 
-def mirror_path(relative: str) -> Path:
-    path = (MIRROR_DIR / relative).resolve()
-    if MIRROR_DIR.resolve() not in path.parents or not path.is_file():
-        raise HTTPException(404, "Datei nicht gefunden")
-    return path
-
-
-def mirror_files(hidden: bool = False) -> list[Path]:
-    """Dateien im Spiegel. In StudyHub ausgeblendete Dateien fehlen (überall in der App: Dokumente,
-    Lernplan, Suche, MCP); hidden=True liefert nur diese."""
-    if not MIRROR_DIR.exists():
-        return []
-    skip = studyhub.hidden_files()
-    return [p for p in MIRROR_DIR.rglob("*")
-            if p.is_file() and not p.name.startswith("~$")  # Office-Sperrdateien verschwinden jederzeit
-            and not any(part.startswith(".") for part in p.relative_to(MIRROR_DIR).parts)
-            and (core.nfc(p.relative_to(MIRROR_DIR).as_posix()) in skip) == hidden]
 
 
 def file_infos(paths: list[Path], cached: dict[str, dict]) -> list[dict]:
@@ -199,22 +187,7 @@ def file_info(path: Path, cached: dict[str, dict]) -> dict:
     }
 
 
-def provider_model(config: dict, provider: str) -> str | None:
-    """In den Einstellungen gewähltes Modell eines Anbieters (Gemma wählt sein Modell selbst)."""
-    return {ai.CLAUDE_ABO: config.get("claude_model"), "claude": config.get("claude_model"),
-            "openai": config.get("openai_model"), "gemini": config.get("gemini_model")}.get(provider)
 
-
-def ai_provider(config: dict) -> str:
-    """Gewählter KI-Anbieter. Einmalige Umstellung: das Claude-Abo (headless) wird Standard."""
-    if not config.get("abo_standard"):
-        config["ai_provider"], config["abo_standard"] = ai.DEFAULT_PROVIDER, True
-        core.save_config(config)
-    return config.get("ai_provider", ai.DEFAULT_PROVIDER)
-
-
-def cached_by_path() -> dict[str, dict]:
-    return {e["path"]: e for e in ai.all_entries() if "path" in e}
 
 
 def log_tail(lines: int = 60) -> list[str]:
@@ -264,6 +237,7 @@ def status() -> dict:
         "interval": config["interval_minutes"],
         "schedule_active": schedule.is_active() if not DEMO else False,
         "platform": {"name": app_platform.NAME, **app_platform.capabilities().as_dict()},
+        "features": features.active_ids(),  # eingeschaltete Bausteine (UI blendet die übrigen aus)
         "last_sync": cli.last_sync_line(),
         "running": running,
         "progress": sync.read_progress() if running else None,  # {"text": "3 von 8 Kursen fertig · 1:20", …}
@@ -358,6 +332,7 @@ def rename_app_data(old: str, new: str) -> None:
     projektpaket.rename_folder(old, new)
     course_skills.rename_folder(old, new)
     chat.rename_folder(old, new)
+    features.course_renamed(old, new)
     core.log(f"Kurs umbenannt: {old} → {new} (Lernstand und KI-Ergebnisse übernommen)")
 
 
@@ -864,11 +839,7 @@ def cards_review(body: CardReview) -> dict:
     return {"ok": True, "inTagen": result["interval"], "faellig": result["due"]}
 
 
-def _course(name: str) -> str:
-    """Nur Kurse mit Dateien im Spiegel (wie in StudyHub)."""
-    if name not in {f["course"] for f in list_files()["files"]}:
-        raise HTTPException(404, "Kurs nicht gefunden")
-    return name
+_course = deps.require_course
 
 
 # --- Chat mit Claude zum Dokument oder Kurs -----------------------------------

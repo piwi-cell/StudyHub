@@ -55,6 +55,10 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 - `server/app.py`: lokale API (FastAPI, nur `127.0.0.1`, Sitzungs-Token). `server/ai.py`: KI-Anbieter und Cache.
   `server/mcp_server.py`: MCP-Server (stdio) für Claude Desktop. `server/ki_kontext.py`: Einweisung, Status,
   Diagnose, Lernprofil, Änderungsprotokoll. `server/projektpaket.py`: Anker und Projektpaket je Kurs.
+  `server/deps.py`: Sitzungs-Token, `mirror_path()`, KI-Wahl (gemeinsam für `app.py` und Bausteine).
+- `server/features/`: Bausteine (abschaltbare Funktionen). Je Baustein ein Paket `<id>/` mit einem `FEATURE`
+  (Vertrag in `contract.py`), Daten nur unter `APP_DIR/<id>/`, Schalter in `config.json` → `features.<id>.enabled`,
+  ab Werk aus. Ein ausgeschalteter Baustein antwortet mit 404 („… ist ausgeschaltet“), das ist kein Fehler.
 - `ui/studyhub/`: Oberfläche ohne Framework. `main.py`: startet Server und Fenster. `legacy/`: Originalskript, nie ändern.
 - In der Oberfläche heißt ein Kurs „Modul“ (`#/modul/<id>`). Erweiterungen heißen künftig „Bausteine“.
 

@@ -21,6 +21,10 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
   `osascript`, launchd). Backends `macos`, `null` (Linux/Tests), `windows` (Gerüst).
 - `server/app.py` – lokale API (FastAPI). Ruft nur Funktionen aus `core/`, `ai.py` und
   `integrations.py` auf, enthält keine eigene Fachlogik.
+- `server/deps.py` – gemeinsame Hilfen für `app.py` und Bausteine (Token-Prüfung `api`, `mirror_path()`, KI-Wahl).
+- `server/features/` – Bausteine: je Paket `<id>/` ein `FEATURE` nach `contract.py`, eingetragen in `REGISTRY`.
+  Router mit `dependencies=[deps.api]`, Daten nur unter `APP_DIR/<id>/` (über `ctx.data_dir`), keine Importe
+  anderer Bausteine oder von `app`, ab Werk aus. Vertragstests in `tests/test_features.py`.
 - `server/ai.py` – KI-Anbieter hinter einer Schnittstelle (`run()`), Ergebnis-Cache pro Dateiinhalt.
 - `server/integrations.py` – Weitergabe (Telegram, reMarkable, Text→PDF).
 - `ui/` – Oberfläche: HTML/CSS/JS ohne Framework und ohne Build-Schritt, macOS-Optik, Dark Mode.

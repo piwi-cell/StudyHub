@@ -1,0 +1,206 @@
+"""Bausteinvertrag (server/features/): Prüfung der Deklaration, Ein/Aus ohne Neustart, Lebenszyklus."""
+
+import threading
+
+import pytest
+from fastapi import APIRouter, FastAPI
+from fastapi.testclient import TestClient
+
+import core
+import deps
+import features
+from app import app
+from features.contract import ContractError, Feature
+
+AUTH = {"x-app-token": "test-token"}
+
+
+def _feature(**changes) -> Feature:
+    router = APIRouter(dependencies=[deps.api])
+
+    @router.get("/api/probe")
+    def probe() -> dict:
+        return {"ok": True}
+
+    return Feature(**{"id": "probe", "name": "Probe", "kind": "werkzeug", "description": "Test.", "router": router,
+                      **changes})
+
+
+@pytest.fixture
+def registry(monkeypatch):
+    """Eigene Registry für den Test; laufende Threads werden danach gestoppt."""
+    items: list[Feature] = []
+    monkeypatch.setattr(features, "REGISTRY", items)
+    yield items
+    features.stop_all()
+
+
+def _client(feature: Feature) -> TestClient:
+    test_app = FastAPI()
+    features.mount(test_app, [feature])
+    return TestClient(test_app)
+
+
+def test_every_api_route_checks_the_token():
+    """Kern und Bausteine: jede /api-Route trägt check_token."""
+    routes = [r for r in app.routes if getattr(r, "path", "").startswith("/api/")]
+    assert routes and all(features._has_token_check(r.dependant) for r in routes)
+
+
+def test_registered_features_keep_the_contract():
+    features.validate(features.REGISTRY)
+    for feature in features.REGISTRY:
+        assert features.imported_features(feature.id) == set(), feature.id  # keine Querimporte, kein app
+
+
+def test_import_check_finds_other_features_and_app(tmp_path, monkeypatch):
+    package = tmp_path / "probe"
+    package.mkdir()
+    (package / "__init__.py").write_text("import app\nfrom features.cards import x\nfrom features.contract import "
+                                         "Feature\nfrom features.probe import y\nfrom . import z\n", encoding="utf-8")
+    monkeypatch.setattr(features, "PACKAGE_DIR", tmp_path)
+    assert features.imported_features("probe") == {"app", "features.cards"}
+
+
+def test_route_without_token_is_rejected_at_start():
+    router = APIRouter()
+
+    @router.get("/api/offen")
+    def offen() -> dict:
+        return {}
+
+    with pytest.raises(ContractError, match="Sitzungs-Token"):
+        features.validate([_feature(router=router)])
+
+
+@pytest.mark.parametrize("change, message", [({"id": "Probe-1"}, "ID"), ({"kind": "sonstiges"}, "Art")])
+def test_invalid_declaration_is_rejected(change, message):
+    with pytest.raises(ContractError, match=message):
+        features.validate([_feature(**change)])
+
+
+def test_duplicate_ids_and_telegram_commands_are_rejected():
+    with pytest.raises(ContractError, match="doppelt"):
+        features.validate([_feature(), _feature()])
+    one = _feature(id="eins", telegram={"bib": lambda text: "1"})
+    two = _feature(id="zwei", telegram={"bib": lambda text: "2"})
+    with pytest.raises(ContractError, match="/bib"):
+        features.validate([one, two])
+
+
+def test_switch_takes_effect_without_restart(registry):
+    feature = _feature()
+    registry.append(feature)
+    client = _client(feature)
+    assert client.get("/api/probe").status_code == 403  # Token zuerst, auch wenn aus
+    assert client.get("/api/probe", headers=AUTH).status_code == 404  # ab Werk aus
+    features.set_enabled(feature, True)
+    assert client.get("/api/probe", headers=AUTH).json() == {"ok": True}
+    assert core.load_config()["features"]["probe"] == {"enabled": True}
+    features.set_enabled(feature, False)
+    assert client.get("/api/probe", headers=AUTH).status_code == 404
+
+
+def test_missing_capability_keeps_feature_off(registry):
+    feature = _feature(requires=("goodnotes",), default_enabled=True)  # Null-Backend hat kein GoodNotes
+    registry.append(feature)
+    assert features.enabled(feature) and not features.active(feature)
+    assert features.active_ids() == []
+    assert _client(feature).get("/api/probe", headers=AUTH).status_code == 404
+
+
+def test_start_runs_in_thread_and_stops_when_switched_off(registry):
+    started, stopped = threading.Event(), threading.Event()
+
+    def start(ctx):
+        assert ctx.data_dir == core.APP_DIR / "probe" and ctx.data_dir.is_dir()
+        started.set()
+        ctx.stopping.wait(5)
+        stopped.set()
+
+    feature = _feature(start=start)
+    registry.append(feature)
+    features.start_all()
+    assert features.running() == []  # aus: kein Thread
+    features.set_enabled(feature, True)
+    assert started.wait(2) and features.running() == ["probe"]
+    features.set_enabled(feature, False)
+    assert stopped.wait(2)
+
+
+def test_crash_in_start_stays_in_the_feature(registry):
+    def start(ctx):
+        raise RuntimeError("kaputt")
+
+    feature = _feature(start=start, default_enabled=True)
+    registry.append(feature)
+    features.start_all()
+    for thread in threading.enumerate():
+        if thread.name == "baustein-probe":
+            thread.join(2)
+    assert "Probe: Hintergrundarbeit abgebrochen (kaputt)" in core.LOG_FILE.read_text(encoding="utf-8")
+    assert features.running() == []
+
+
+def test_no_start_in_demo_when_not_allowed(registry, monkeypatch):
+    calls = []
+    feature = _feature(start=calls.append, run_in_demo=False, default_enabled=True,
+                       telegram={"probe": lambda text: "x"})
+    registry.append(feature)
+    monkeypatch.setattr(deps, "DEMO", True)
+    features.start_all()
+    assert features.running() == [] and calls == []
+    assert features.telegram_commands() == {}
+
+
+def test_migrate_runs_once_and_records_version(registry):
+    calls = []
+    feature = _feature(data_version=2, migrate=lambda ctx, old: calls.append(old), default_enabled=True)
+    registry.append(feature)
+    features.start_all()
+    features.start_all()
+    assert calls == [0]
+    assert core.load_json(core.APP_DIR / "probe" / "feature.json", {}) == {"data_version": 2}
+
+
+def test_failed_migration_does_not_start_or_record(registry):
+    calls = []
+
+    def migrate(ctx, old):
+        raise OSError("voll")
+
+    feature = _feature(migrate=migrate, start=calls.append, default_enabled=True)
+    registry.append(feature)
+    features.start_all()
+    assert calls == [] and features.data_version(feature) == 0
+
+
+def test_telegram_command_answers_only_when_active(registry):
+    feature = _feature(telegram={"probe": lambda text: f"Antwort {text}"})
+    registry.append(feature)
+    answer = features.telegram_commands()["probe"]
+    assert answer("x") == "Probe ist in StudyHub ausgeschaltet."
+    features.set_enabled(feature, True)
+    assert answer("x") == "Antwort x"
+
+
+def test_course_rename_and_overview_reach_features(registry):
+    renamed = []
+    feature = _feature(on_course_renamed=lambda ctx, old, new: renamed.append((old, new)),
+                       overview=lambda ctx, course: {"faellig": 3, "kurs": course})
+    registry.append(feature)
+    import app as app_module
+    app_module.rename_app_data("Alt", "Neu")
+    assert renamed == [("Alt", "Neu")]  # auch ausgeschaltet: Daten ziehen mit
+    assert features.overview("Statistik") == {}
+    features.set_enabled(feature, True)
+    assert features.overview("Statistik") == {"probe": {"faellig": 3, "kurs": "Statistik"}}
+
+
+def test_status_lists_active_features(registry):
+    feature = _feature()
+    registry.append(feature)
+    client = TestClient(app)
+    assert client.get("/api/status", headers=AUTH).json()["features"] == []
+    features.set_enabled(feature, True)
+    assert client.get("/api/status", headers=AUTH).json()["features"] == ["probe"]
