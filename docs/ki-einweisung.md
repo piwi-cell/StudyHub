@@ -10,7 +10,7 @@ echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeig
 - Mac-App für Studierende der Uni Mannheim. Kern: Abgleich der ILIAS-Kurse (PFERD) in einen lokalen
   **Spiegel**, Kopie neuer Dateien in den **Zielordner** der Person (z. B. iCloud Drive › ILIAS).
 - Darauf: Lernplan je Kurs (StudyHub-Oberfläche), KI-Ergebnisse je Datei (Lernthema, Zusammenfassung,
-  Lernkarten), Suche, Chat, Kurs-Skills, Bibliotheken, Weitergabe an Telegram, reMarkable, GoodNotes, Notion.
+  Lernkarten), Suche, Chat, Lernseiten je Kurs, Bibliotheken, Weitergabe an Telegram, reMarkable, GoodNotes, Notion.
 - KI-Anbieter: Claude (Abo über Claude Code oder API-Key), ChatGPT, Gemini, Gemma (lokal über Ollama oder
   Google AI Studio). Über den MCP-Server arbeitet Claude Desktop mit dem normalen Claude-Abo.
 - Nur macOS. Windows ist zurückgestellt.
@@ -29,7 +29,8 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | Zielordner (Kursbibliothek) | `target_dir` in `config.json`, im Code nur über `library.library_dir()`; was die Person im Finder sieht. Vorschlag für Neuinstallationen `~/StudyHub`, bestehende Installationen behalten ihren Ordner. Wird nie überschrieben oder geleert |
 | Verzeichnis der Kursbibliothek | `kursbibliothek.sqlite3` im Datenordner, Tabelle `files`: je Datei im Spiegel Pfad, Kurs, Quelle (`ilias`, `upload`, `ecoreps`), Art, Größe, Hash (wie KI-Cache), erstmals gesehen, geändert, entfernt seit. Nachgezogen nach jedem Abgleich (`core/library.py` `scan()`), beim Start der App und nach Uploads; gelöschte Dateien bleiben als „entfernt“ stehen. Nicht verwechseln mit `libraries/bibliothek.sqlite3` (Uni-Bibliotheken) |
 | Markdown-Fassung je Dokument | `Markdown/<Kurs>/…/<Datei>.md` im Datenordner, Seiten als „## Seite n“ |
-| KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json`; Kurs-Skills `KI/kurs-skills.json` |
+| KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json` (`KI/kurs-skills.json` = frühere Kurs-Skills, nur noch Quelle der Übernahme) |
+| Lernseiten (Baustein `lernseiten`) | `lernseiten/seiten.json` im Datenordner: je Kursordner Seiten `{ id, titel, beschreibung, quelle, bloecke }`, Blocktypen `abschnitt`, `text`, `formel`, `begriff`, `aufgabe` (mit `stand`: `gekonnt`/`nochmal`), `mindmap`, `liste`. Jede Seite ist ein eigener Tab im Kurs (Gruppe „Lernen“), „+“ öffnet „Neue Lernseite“ (freier Wunsch an die KI). Beim ersten Start übernimmt der Baustein frühere Kurs-Skills (`KI/kurs-skills.json` bleibt liegen). Anlegen über MCP `save_learning_page` |
 | Chat (Baustein `chat`) | `chat/chat.json` im Datenordner (bis Phase 1 `KI/chat.json`, beim ersten Start verschoben); `chat/feature.json` = Datenstand |
 | Lernstand | `studyhub.json` (Status je Datei), `klausuren.json` |
 | Karteikarten (Baustein `cards`) | `cards/karten.json` im Datenordner (Wiederholung nach SM-2 und eigene Karten aus Anki/Textdateien; bis Phase 1 `karten.json`, beim ersten Start verschoben). KI-Karten selbst stehen im KI-Cache (`flashcards`); ist der Baustein aus, bleiben sie dort, erscheinen aber nirgends |
@@ -86,8 +87,9 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 | `log_change` | jede Anpassung an der Installation protokollieren |
 | `get_course_index`, `get_slide`, `get_task` | Inhaltsverzeichnis mit festen Ankern; Folie/Seite bzw. Aufgabe per Anker |
 | `build_project_package` | Projektpaket eines Kurses für Claude-Projekte anlegen oder auffrischen |
+| `list_learning_pages`, `read_learning_page`, `save_learning_page`, `delete_learning_page` | Lernseiten je Kurs (eigene Tabs): Formelsammlung, Glossar, Übungsaufgaben, Mindmap, Checklisten … frei aufgebaut; Lernstand der Aufgaben lesen |
 
-Grenzen: kein Löschen, kein Senden, keine Einstellungen, keine Zugangsdaten. Pfade nur innerhalb des Spiegels.
+Grenzen: Löschen nur von Lernseiten (`delete_learning_page`, nur auf Wunsch der Person), kein Senden, keine Einstellungen, keine Zugangsdaten. Pfade nur innerhalb des Spiegels.
 
 ## 5. So arbeitest du
 

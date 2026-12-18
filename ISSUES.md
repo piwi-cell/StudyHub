@@ -263,6 +263,17 @@ Schritt 3 · Oberfläche
 - [x] Erstbefüllung beim ersten Start der App, danach nach jedem Abgleich und Upload; Kurs umbenennen zieht mit
 - [ ] Am Mac: nach einem Abgleich `sqlite3 ~/Library/Application\ Support/ILIAS-Sync/kursbibliothek.sqlite3 "select source, count(*) from files group by source"` zeigt plausible Zahlen
 
+### H27 · Lernseiten statt Plus-Knopf (offen, von Claude angelegt)
+**Branch:** `claude/project-thread-u8s6vy` · Wunsch Michael 17.12.
+
+- [x] Baustein `lernseiten`: Seiten je Kurs aus Blöcken (`abschnitt`, `text`, `formel`, `begriff`, `aufgabe`, `mindmap`, `liste`), je Seite ein Tab
+- [x] Fester Katalog (Plus-Knopf mit Formelsammlung, Mindmap, Glossar, Übungsaufgaben), `course_skills.py` und `/api/studyhub/skills|skill-erstellen` entfernt; frühere Ergebnisse werden einmal als Lernseiten übernommen
+- [x] MCP: `list_learning_pages`, `read_learning_page`, `save_learning_page`, `delete_learning_page`; Einweisung ergänzt
+- [x] „+“ = Neue Lernseite aus freiem Wunsch (KI über alle Kursunterlagen); umbenennen, löschen
+- [x] Aufgaben „Konnte ich“/„Nochmal“; offene unter „Heute dran“
+- [x] Einrichtung: angemeldet → Start bei „Kurse“, Link „Einrichtung erneut durchlaufen“
+- [ ] Am Mac: Claude Desktop legt eine Seite an, sie erscheint als Tab; „Seite erstellen“ mit Claude-Abo; frühere Skills sind als Seiten da
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

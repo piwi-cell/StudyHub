@@ -3,8 +3,10 @@
 //
 // Ein Baustein meldet sich mit FEATURES.register({...}) an (Skript unter ui/studyhub/features/<id>.js,
 // fest in index.html nach features.js und vor app.js). Andockstellen:
-//   kursTabs: [{ id, name, icon, gruppe: "Grundlage" | "Skills", rang, zeichnen: (m, d) => html, nurLive,
-//               fuer: (d) => bool }]                             fuer: Tab nur bei passenden Kursen (optional)
+//   kursTabs: [{ id, name, icon, gruppe: "Grundlage" | "Lernen", rang, zeichnen: (m, d, tab) => html, nurLive,
+//               fuer: (d) => bool,                              fuer: Tab nur bei passenden Kursen (optional)
+//               liste: (d) => [{ id, name, icon, nurIcon, … }] }] liste: mehrere Tabs je Kurs (z. B. je Lernseite);
+//                                                                 jeder bekommt zeichnen und gruppe des Eintrags
 //   widgets:  [{ id, rang, zeichnen: (m, d) => html }]          Kachel im Tab „Übersicht“ eines Kurses
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
@@ -56,7 +58,8 @@ const FEATURES = (() => {
 
   function kursTabs(gruppe, live, d) {
     return sammeln("kursTabs").filter((t) => t.gruppe === gruppe && (!t.nurLive || live) && (!t.fuer || t.fuer(d)))
-      .sort(nachRang);
+      .sort(nachRang)
+      .flatMap((t) => (t.liste ? (d ? t.liste(d) : []).map((x) => ({ gruppe: t.gruppe, zeichnen: t.zeichnen, ...x })) : [t]));
   }
 
   function kursTab(id) {

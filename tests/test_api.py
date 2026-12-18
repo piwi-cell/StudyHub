@@ -125,7 +125,6 @@ def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(clie
     studyhub.set_hidden(old, True)
     studyhub.set_hidden(old, False)
     studyhub.set_exam("Statistik", "2099-02-01")
-    studyhub.set_skills("Statistik", ["glossar"])
     assert search_index.index_all([(file, old)]) == 1
 
     answer = client.patch("/api/courses", json={"title": "Statistik [V] (HWS 2026)", "name": "Statistik I"},
@@ -136,13 +135,10 @@ def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(clie
     assert client.get(f"/api/ai/result?path={new}", headers=AUTH).json()["flashcards"]
     assert studyhub.load_state()[new]["status"] == "erledigt"
     assert studyhub.load_exams() == {"Statistik I": "2099-02-01"}
-    assert studyhub.load_skills() == {"Statistik I": ["glossar"]}
     data = cards.load(data_dir)
     assert data["reviews"][cards.card_id(new, "Was ist H0?")]["reps"] == 1
     assert [c["kurs"] for c in data["imported"].values()] == ["Statistik I"]
     assert [h["path"] for h in search_index.search_material("Nullhypothese")] == [new]
-    detail = client.get("/api/studyhub", headers=AUTH).json()
-    assert detail["skills"] == {"Statistik I": ["glossar"]}
 
 
 def test_target_folder_must_be_a_full_path(client, monkeypatch):
@@ -154,18 +150,6 @@ def test_target_folder_must_be_a_full_path(client, monkeypatch):
     monkeypatch.setattr(app_module, "sync_running", lambda: True)
     answer = client.patch("/api/settings", json={"target_dir": str(core.APP_DIR / "Ziel")}, headers=AUTH)
     assert answer.status_code == 409 and not (core.APP_DIR / "Ziel").exists()
-
-
-def test_skills_are_saved_per_course(client):
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Statistik", "skills": ["glossar", "mindmap", "glossar"]},
-                        headers=AUTH).json() == {"skills": ["glossar", "mindmap"]}
-    assert client.get("/api/studyhub", headers=AUTH).json()["skills"] == {"Statistik": ["glossar", "mindmap"]}
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Statistik", "skills": ["probeklausur"]},
-                        headers=AUTH).status_code == 400
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Gibt es nicht", "skills": []},
-                        headers=AUTH).status_code == 404
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Statistik", "skills": []}, headers=AUTH).json() == {
-        "skills": []}
 
 
 def test_reveal_only_shows_files_from_the_mirror(client, platform_calls):

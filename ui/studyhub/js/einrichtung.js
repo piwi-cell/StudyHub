@@ -15,6 +15,7 @@ const EINRICHTUNG = {
   schritt: 1,
   busy: "", // "anmelden" | "abgleich"
   abgleich: null, // { start, dateien, neue: [...], fertig }
+  geoeffnet: false, // schon angemeldet: beim ersten Öffnen gleich zu „Kurse“ (Anmelden bleibt über „Zurück“)
 };
 
 const SCHRITTE = ["Anmelden", "Kurse", "Umfang", "KI", "Erster Abgleich"];
@@ -41,6 +42,10 @@ EINSTELLUNGEN.seiteEinrichtung = function () {
           <h2>Im Demo-Modus nicht möglich</h2>
           <p>Die Demo arbeitet mit Beispielkursen und fragt ILIAS nie ab. Starte StudyHub.app ohne „--demo“, um dich mit deiner Uni-ID anzumelden.</p>
         </div>`;
+    }
+    if (!EINRICHTUNG.geoeffnet) {
+      EINRICHTUNG.geoeffnet = true;
+      if (EINRICHTUNG.schritt === 1 && s.uni_id && s.has_password) EINRICHTUNG.schritt = 2;
     }
     const inhalt = { 1: schrittAnmelden, 2: schrittKurse, 3: schrittUmfang, 4: schrittKi, 5: schrittAbgleich }[EINRICHTUNG.schritt](s);
     return `<div class="einrichtung mit-aura"><div class="aura" aria-hidden="true"></div>${schrittLeiste()}${inhalt}</div>`;
