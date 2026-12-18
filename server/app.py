@@ -346,6 +346,25 @@ def switch_feature(feature_id: str, body: FeatureSwitch) -> dict:
     return {"features": features.catalog()}
 
 
+class FeatureCourse(BaseModel):
+    kurs: str  # Kursordner
+    enabled: bool
+
+
+@app.patch("/api/features/{feature_id}/kurse", dependencies=[api])
+def switch_feature_course(feature_id: str, body: FeatureCourse) -> dict:
+    """Baustein in einem einzelnen Kurs ein- oder ausblenden."""
+    try:
+        feature = features.get(feature_id)
+    except KeyError:
+        raise HTTPException(404, "Baustein nicht gefunden") from None
+    known = {c["name"].split("/")[0] for c in core.load_config()["courses"].values()}
+    if body.kurs not in known and not (body.kurs and (core.MIRROR_DIR / courses.safe_folder_name(body.kurs)).is_dir()):
+        raise HTTPException(404, "Kurs nicht gefunden")
+    features.set_course(feature, body.kurs, body.enabled)
+    return {"aus": features.off_by_course().get(body.kurs, [])}
+
+
 @app.post("/api/features/pack", dependencies=[api])
 def feature_pack(body: FeaturePack) -> dict:
     features.apply_pack(body.pack)
@@ -723,6 +742,9 @@ def studyhub_data() -> dict:
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
     data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus
+    off = features.off_by_course()
+    for detail in data["details"].values():
+        detail["bausteineAus"] = off.get(detail["kurs"], [])  # in diesem Kurs ausgeblendet
     return data
 
 

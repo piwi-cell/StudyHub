@@ -66,6 +66,7 @@ function tabGruppen(modulId) {
       tabs: [
         { id: "zusammenfassung", name: "Zusammenfassung", icon: "zusammenfassung" },
         ...FEATURES.kursTabs("Lernen", live, MODUL_DETAILS[modulId]), // Tabs der Bausteine (features.js)
+        { id: "bausteine", name: "Bausteine in diesem Fach", icon: "plus", nurIcon: true },
       ],
     },
   ];
@@ -460,7 +461,7 @@ function tabUebersicht(m, d) {
     { rang: 10, zeichnen: widgetLernplan },
     { rang: 30, zeichnen: widgetZusammenfassung },
     { rang: 40, zeichnen: widgetDokumente },
-    ...FEATURES.widgets(),
+    ...FEATURES.widgets(d),
   ].sort((a, b) => (a.rang ?? 50) - (b.rang ?? 50));
   return `
     <div class="widget-raster mit-aura">
@@ -965,6 +966,32 @@ function tabZusammenfassung(m, d) {
     </div>`;
 }
 
+// ---------- 6g) Tab „+“: Abschnitte der Bausteine (z. B. neue Lernseite) und Bausteine in diesem Fach ----------
+
+function tabBausteine(m, d) {
+  return `
+    <div class="tab-inhalt">
+      ${FEATURES.plusAbschnitte(d).map((a) => a.zeichnen(m, d)).join("")}
+      ${d.live ? bausteineImFach(m, d) : '<p class="klein">Bausteine je Fach ein- und ausblenden geht nur mit echten Kursen.</p>'}
+    </div>`;
+}
+
+// Bausteine (Einstellungen › Bausteine) in diesem Kurs ein- und ausblenden; Schalter: einstellungen.js
+function bausteineImFach(m, d) {
+  const zeilen = FEATURES.fuerKurse().map((f) => {
+    const an = FEATURES.imKurs(f.id, d);
+    const fehlt = an && f.fehltImKurs?.(d);
+    return zeile(f.name || f.id, fehlt || "", schalter(`baustein-kurs:${f.id}:${encodeURIComponent(d.kurs)}`, an, `${f.name || f.id} in ${m.name}`));
+  }).join("");
+  return `
+    <section class="einst-karte glas fach-bausteine">
+      <div class="einst-kopf"><h2>Bausteine in diesem Fach</h2>
+        <p class="klein">Ausgeblendete Bausteine verschwinden nur hier, ihre Daten bleiben.</p></div>
+      ${zeilen || '<p class="klein">Noch kein Baustein eingeschaltet.</p>'}
+      <a class="link-alle" href="#/einstellungen">Alle Bausteine in den Einstellungen ${icon("pfeil", 16)}</a>
+    </section>`;
+}
+
 // ---------- 6i) Platzhalter & Hinweise ----------
 
 function hinweisKeineDaten(m) {
@@ -992,6 +1019,7 @@ const TAB_INHALT = {
   dokumente: tabDokumente,
   lernplan: tabLernplan,
   zusammenfassung: tabZusammenfassung,
+  bausteine: tabBausteine,
 };
 
 // ---------- 7) Router & Klicks ----------

@@ -7,7 +7,8 @@
 //               fuer: (d) => bool,                              fuer: Tab nur bei passenden Kursen (optional)
 //               liste: (d) => [{ id, name, icon, nurIcon, … }] }] liste: mehrere Tabs je Kurs (z. B. je Lernseite);
 //                                                                 jeder bekommt zeichnen und gruppe des Eintrags
-//   widgets:  [{ id, rang, zeichnen: (m, d) => html }]          Kachel im Tab „Übersicht“ eines Kurses
+//   widgets:  [{ id, rang, zeichnen: (m, d) => html, fuer }]    Kachel im Tab „Übersicht“ eines Kurses
+//   plusAbschnitte: [{ rang, zeichnen: (m, d) => html }]       Abschnitt im Tab „+“ eines Kurses (über „Bausteine in diesem Fach“)
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
@@ -36,7 +37,7 @@ const FEATURES = (() => {
       return;
     }
     for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
-    alle.push({ kursTabs: [], widgets: [], seiten: [], panels: [], themaKnoepfe: [], aktionen: {}, tour: [], ...def });
+    alle.push({ kursTabs: [], widgets: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], aktionen: {}, tour: [], ...def });
   }
 
   function eingeschaltet(id) {
@@ -56,8 +57,17 @@ const FEATURES = (() => {
   const nachRang = (a, b) => (a.rang ?? 50) - (b.rang ?? 50);
   const sammeln = (feld) => aktive().flatMap((f) => f[feld]);
 
+  // In diesem Kurs sichtbar? (Schalter „Bausteine in diesem Fach“, d.bausteineAus vom Server)
+  const imKurs = (id, d) => !d?.bausteineAus?.includes(id);
+  const sammelnImKurs = (feld, d) => aktive().filter((f) => imKurs(f.id, d)).flatMap((f) => f[feld]);
+
+  // Bausteine, die in einem Kurs etwas zeigen (Tab oder Kachel)
+  function fuerKurse() {
+    return aktive().filter((f) => f.kursTabs.length || f.widgets.length || f.plusAbschnitte.length);
+  }
+
   function kursTabs(gruppe, live, d) {
-    return sammeln("kursTabs").filter((t) => t.gruppe === gruppe && (!t.nurLive || live) && (!t.fuer || t.fuer(d)))
+    return sammelnImKurs("kursTabs", d).filter((t) => t.gruppe === gruppe && (!t.nurLive || live) && (!t.fuer || t.fuer(d)))
       .sort(nachRang)
       .flatMap((t) => (t.liste ? (d ? t.liste(d) : []).map((x) => ({ gruppe: t.gruppe, zeichnen: t.zeichnen, ...x })) : [t]));
   }
@@ -66,13 +76,17 @@ const FEATURES = (() => {
     return sammeln("kursTabs").find((t) => t.id === id) || null;
   }
 
-  function widgets() {
-    return sammeln("widgets");
+  function plusAbschnitte(d) {
+    return sammelnImKurs("plusAbschnitte", d).sort(nachRang);
+  }
+
+  function widgets(d) {
+    return sammelnImKurs("widgets", d).filter((w) => !w.fuer || w.fuer(d));
   }
 
   // Knöpfe der Bausteine zu einem Thema im Tab „Zusammenfassung“ (ort: "aktionen" oder "weitergabe")
   function themaKnoepfe(ort, m, d, t) {
-    return sammeln("themaKnoepfe").filter((k) => k.ort === ort).map((k) => k.zeichnen(m, d, t)).join("");
+    return sammelnImKurs("themaKnoepfe", d).filter((k) => k.ort === ort).map((k) => k.zeichnen(m, d, t)).join("");
   }
 
   function seiten() {
@@ -118,6 +132,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, kursTabs, kursTab, widgets, themaKnoepfe, seiten, seite, aktion, tasten,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, plusAbschnitte, themaKnoepfe, seiten, seite, aktion, tasten,
            beiRoute, tour, knoepfeZeichnen };
 })();

@@ -4,7 +4,7 @@
 // Daten: /api/studyhub → details[<Modul>].features.lernseiten = { seiten: [{ id, titel, beschreibung, quelle,
 // bloecke: [{ id, typ, titel, text, formel, loesung, schwierigkeit, punkte, quelle, stand }] }] }
 // (server/features/lernseiten/, Texte HTML-maskiert). Beispieldaten: d.lernseiten in daten.js.
-// Seiten legt Claude Desktop über MCP an (save_learning_page) oder die Person mit einem Satz im Tab „+“
+// Seiten legt Claude Desktop über MCP an (save_learning_page) oder die Person mit einem Satz im Tab „+“ (plusAbschnitte)
 // (POST /api/lernseiten/erstellen). Umbenennen: PATCH, Löschen: DELETE /api/lernseiten/<id>,
 // Lernstand einer Aufgabe: POST /api/lernseiten/<id>/stand.
 // =====================================================
@@ -115,7 +115,7 @@ function lsBloecke(m, d, seite) {
 
 function tabLernseite(m, d, tab) {
   const seite = lsSeiten(d).find((s) => `seite-${s.id}` === tab.id);
-  if (!seite) return tabNeueLernseite(m, d);
+  if (!seite) return `<div class="tab-inhalt">${abschnittNeueLernseite(m, d)}</div>`;
   const schluessel = `${m.id}/${seite.id}`;
   const aufgaben = seite.bloecke.filter((b) => b.typ === "aufgabe");
   const gekonnt = aufgaben.filter((b) => b.stand === "gekonnt").length;
@@ -146,13 +146,14 @@ function tabLernseite(m, d, tab) {
     </div>`;
 }
 
-function tabNeueLernseite(m, d) {
+// Abschnitt im Tab „+“ des Kurses (FEATURES.plusAbschnitte)
+function abschnittNeueLernseite(m, d) {
   const laeuft = LERNSEITEN.laeuft === m.id;
   const seiten = lsSeiten(d);
   const vorschlaege = LS_VORSCHLAEGE.map((v) => `
     <button class="chip chip-klein" data-aktion="ls-vorschlag" data-modul="${m.id}" data-wert="${esc(v)}">${esc(v)}</button>`).join("");
   return `
-    <div class="tab-inhalt ls-neu">
+    <div class="ls-neu">
       <section class="glas ls-wunsch">
         <h2>${icon("funken", 22)} Neue Lernseite</h2>
         <p>Beschreib in einem Satz, was dir beim Lernen für ${m.name} helfen würde. Claude liest dafür alle Unterlagen des Kurses und baut daraus eine Seite mit eigenem Tab.</p>
@@ -187,9 +188,10 @@ FEATURES.register({
     id: "lernseiten", gruppe: "Lernen", rang: 60, zeichnen: tabLernseite,
     liste: (d) => [
       ...lsSeiten(d).map((s) => ({ id: `seite-${s.id}`, name: s.titel, icon: lsIcon(s) })),
-      { id: "lernseite-neu", name: "Neue Lernseite", icon: "plus", nurIcon: true },
     ],
   }],
+  name: "Lernseiten",
+  plusAbschnitte: [{ rang: 10, zeichnen: abschnittNeueLernseite }], // Tab „+“ des Kurses (app.js)
   aktionen: {
     "ls-vorschlag": (ds) => {
       LERNSEITEN.wunsch[ds.modul] = ds.wert;
@@ -238,7 +240,7 @@ FEATURES.register({
         d.lernseiten = d.lernseiten.filter((s) => s.id !== ds.seite);
       }
       zeigeToast(`„${lsRoh(seite?.titel)}“ gelöscht`);
-      location.hash = `#/modul/${ds.modul}/lernseite-neu`;
+      location.hash = `#/modul/${ds.modul}/bausteine`;
       await lsNeuLaden();
     },
   },

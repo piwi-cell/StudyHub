@@ -21,6 +21,10 @@ def open_path(path: Path) -> None:
     CALLS.append(("open_path", str(path)))
 
 
+def play_video(path: Path) -> None:
+    CALLS.append(("play_video", str(path)))
+
+
 def reveal(path: Path) -> None:
     CALLS.append(("reveal", str(path)))
 

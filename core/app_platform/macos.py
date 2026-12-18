@@ -19,6 +19,12 @@ def open_path(path: Path) -> None:
     subprocess.run(["open", str(path)], check=False)
 
 
+def play_video(path: Path) -> None:
+    done = subprocess.run(["open", "-a", "QuickTime Player", str(path)], check=False)
+    if done.returncode != 0:  # QuickTime fehlt oder startet nicht: Standard-App
+        open_path(path)
+
+
 def reveal(path: Path) -> None:
     subprocess.run(["open", "-R", str(path)], check=False)
 
