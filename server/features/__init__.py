@@ -14,10 +14,11 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 import app_platform
 import core
 import deps
-from features import cards, chat, ecoreps, lernseiten, libraries
+from features import cards, chat, ecoreps, eingang, lernseiten, libraries
 from features.contract import ID_PATTERN, KINDS, Context, ContractError, CourseView, Feature
 
-REGISTRY: list[Feature] = [cards.FEATURE, chat.FEATURE, ecoreps.FEATURE, lernseiten.FEATURE, libraries.FEATURE]
+REGISTRY: list[Feature] = [cards.FEATURE, chat.FEATURE, ecoreps.FEATURE, eingang.FEATURE, lernseiten.FEATURE,
+                           libraries.FEATURE]
 VERSION_FILE = "feature.json"
 PACKAGE_DIR = Path(__file__).resolve().parent
 

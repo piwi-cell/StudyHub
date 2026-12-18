@@ -18,6 +18,7 @@ from pathlib import Path, PurePosixPath
 import core
 
 FOLDER = "Eigene Dateien"
+GENERAL = "Allgemein"  # kursübergreifender Bereich (Lernstrategien, Uni-Material); im Spiegel wie ein Kursordner
 SUMMARY_FOLDER = "Eigene Zusammenfassungen"  # StudyHub zeigt sie im Tab „Zusammenfassung“
 MAX_TEXT = 200_000  # Zeichen für eine in StudyHub geschriebene Zusammenfassung
 MAX_BYTES = 100_000_000
@@ -106,6 +107,28 @@ def save_summary_text(config: dict, course: str, title: str, text: str) -> str:
     if len(text) > MAX_TEXT:
         raise UploadError("Die Zusammenfassung ist zu lang (höchstens 200.000 Zeichen)")
     return save(config, course, f"{title}.md", [text.encode("utf-8")], SUMMARY_FOLDER)
+
+
+def place(config: dict, course: str, category: str, source: Path) -> str:
+    """Datei aus dem Eingang nach <Kurs>/Eigene Dateien/<Kategorie>/ verschieben (Baustein „Eingang“). „Allgemein“
+    ist immer erlaubt und entsteht beim ersten Ablegen. Nie überschreiben; liefert den relativen Pfad im Spiegel."""
+    course, category = core.nfc(course), _clean_part(category)
+    if course != GENERAL and course not in course_folders(config):
+        raise UploadError(f"Unbekannter Kurs: {course}")
+    if not category:
+        raise UploadError("Ungültige Kategorie")
+    name = clean_name(source.name)
+    folder = (core.MIRROR_DIR / course / FOLDER / category).resolve()
+    if core.MIRROR_DIR.resolve() not in folder.parents:
+        raise UploadError("Ungültiger Kurs")
+    path, n = folder / name, 2
+    while path.exists():
+        path, n = folder / f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.move(source, path)
+    relative = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+    core.log(f"Eingang: {relative}")
+    return relative
 
 
 def _clean_part(part: str) -> str:
