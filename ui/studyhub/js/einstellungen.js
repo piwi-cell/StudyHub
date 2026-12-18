@@ -244,16 +244,67 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
           <button class="knopf-hell" ${busy("telegram") ? "disabled" : ""}>${busy("telegram") ? "Schreib deinem Bot in Telegram …" : "Verbinden"}</button>
         </form>`}
       ${zeile("reMarkable", s.remarkable.usb ? "per USB verbunden" : s.remarkable.app ? "über die reMarkable-App" : "Tablet per USB anschließen oder reMarkable-App installieren", bereit(s.remarkable.usb || s.remarkable.app, "bereit"))}
-      ${s.goodnotes_available ? zeile("GoodNotes", "neue PDFs automatisch importieren", schalter("goodnotes", s.goodnotes, "GoodNotes-Import")) : ""}`);
+      ${s.goodnotes_available
+        ? zeile("GoodNotes", "einzelne PDFs und Zusammenfassungen im Thema unter „an GoodNotes“; hier zusätzlich jede neue PDF aus ILIAS automatisch",
+          schalter("goodnotes", s.goodnotes, "Neue PDFs automatisch an GoodNotes"))
+        : zeile("GoodNotes", "Goodnotes für Mac nicht gefunden: aus dem App Store installieren (ab macOS 15.7), dann StudyHub neu öffnen. Ohne Mac-App: Zielordner in iCloud Drive legen und in GoodNotes über „Importieren“ holen",
+          bereit(false))}`);
+
+    const darstellung = karte("Darstellung", "einstellungen", `
+      ${zeile("Erscheinungsbild", "„Wie macOS“ folgt der Systemeinstellung", auswahl("theme", s.theme || "system", { system: "Wie macOS", hell: "Hell", dunkel: "Dunkel" }))}`);
 
     const info = karte("Über die App", "uebersicht", `
       ${zeile("Version", esc(s.version), "")}
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}`);
 
-    return `<div class="einst-raster">${zugang}${abgleich}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${info}</div>`;
+    return `<div class="einst-raster">${zugang}${abgleich}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}</div>`;
   });
 };
+
+// Eigene Downloads (Ordner oder ZIP, z. B. selbst geladene ecoreps-Kapitel und -Videos) in einen Kurs übernehmen
+function importKarte() {
+  const kurse = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
+  const nativ = Boolean(window.pywebview?.api?.pick_folder);
+  const laeuft = EINSTELLUNGEN.busy === "import";
+  const r = EINSTELLUNGEN.importErgebnis;
+  const ergebnis = !r ? "" : `<p class="klein">Übernommen nach ${esc(r.ordner)}: ${anzahl(r.dokumente, "Unterlage", "Unterlagen")}`
+    + (r.videos ? `, ${anzahl(r.videos, "Video", "Videos")} (im Zielordner unter Videos)` : "")
+    + (r.vorhanden ? `, ${r.vorhanden} schon vorhanden` : "")
+    + (r.fehler.length ? `. Übersprungen: ${r.fehler.slice(0, 3).map(esc).join("; ")}${r.fehler.length > 3 ? ` und ${r.fehler.length - 3} weitere` : ""}` : "")
+    + "</p>";
+  return karte("Eigene Downloads importieren", "plus", `
+    <form class="einst-form" data-form="einst-import">
+      <input class="tutor-feld" name="kurs" list="import-kurse" placeholder="Kursordner" aria-label="Kursordner" value="${esc(EINSTELLUNGEN.importKurs || "")}">
+      <datalist id="import-kurse">${kurse}</datalist>
+      <input class="tutor-feld" name="wert" placeholder="Ordner oder ZIP, z. B. ~/Downloads/ecoreps-FIMA" aria-label="Ordner oder ZIP" value="${esc(EINSTELLUNGEN.importPfad || "")}">
+    </form>
+    <div class="einst-chips">
+      ${nativ ? `<button class="knopf-hell" data-aktion="live-e-import-ordner">Ordner wählen …</button>
+      <button class="knopf-hell" data-aktion="live-e-import-zip">ZIP wählen …</button>` : ""}
+      <button class="pille" data-aktion="live-e-import" ${laeuft ? "disabled" : ""}>${laeuft ? "Importiere …" : "Importieren"}</button>
+    </div>
+    ${ergebnis}`,
+  "Ganzer Ordner oder ZIP, die Gliederung bleibt: Unterlagen unter Kursordner/Eigene Dateien/‹Name›, Videos im Zielordner unter Kursordner/Videos/‹Name›. Erneut importieren überspringt Vorhandenes.");
+}
+
+async function importStarten() {
+  const form = document.querySelector('[data-form="einst-import"]');
+  const kurs = form.elements.kurs.value.trim(), pfad = form.elements.wert.value.trim();
+  Object.assign(EINSTELLUNGEN, { importKurs: kurs, importPfad: pfad });
+  if (!kurs || !pfad) return zeigeToast("Bitte Kursordner und Ordner bzw. ZIP angeben");
+  EINSTELLUNGEN.busy = "import";
+  neuZeichnen();
+  try {
+    EINSTELLUNGEN.importErgebnis = await api("/api/import/takeout", { method: "POST", body: { course: kurs, path: pfad } });
+    zeigeToast("Import fertig");
+    await LIVE.laden().catch(() => {});
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+  EINSTELLUNGEN.busy = "";
+  neuZeichnen();
+}
 
 const gb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB");
 
@@ -392,6 +443,7 @@ EINSTELLUNGEN.klick = async function (ds) {
       break;
     case "live-e-setzen": {
       const zahl = ds.name === "interval";
+      if (ds.name === "theme") window.erscheinungsbild(ds.wert); // sofort, nicht erst nach der Antwort
       await speichern({ [ds.name]: zahl ? Number(ds.wert) : ds.wert });
       break;
     }
@@ -419,6 +471,21 @@ EINSTELLUNGEN.klick = async function (ds) {
       neuZeichnen();
       break;
     }
+    case "live-e-import-ordner":
+    case "live-e-import-zip": {
+      const form = document.querySelector('[data-form="einst-import"]');
+      EINSTELLUNGEN.importKurs = form.elements.kurs.value;
+      const gewaehlt = ds.aktion === "live-e-import-ordner"
+        ? await window.pywebview.api.pick_folder()
+        : (await window.pywebview.api.pick_files())?.find((p) => /\.zip$/i.test(p));
+      if (gewaehlt) EINSTELLUNGEN.importPfad = gewaehlt;
+      else if (ds.aktion === "live-e-import-zip") zeigeToast("Keine ZIP-Datei gewählt");
+      neuZeichnen();
+      break;
+    }
+    case "live-e-import":
+      await importStarten();
+      break;
     case "live-e-markdown":
       api("/api/markdown/zeigen", { method: "POST" }).catch((f) => zeigeToast(f.message));
       break;
@@ -495,6 +562,9 @@ document.addEventListener("submit", async (e) => {
   e.preventDefault();
   const wert = form.elements.wert?.value ?? "";
   switch (form.dataset.form) {
+    case "einst-import":
+      await importStarten();
+      break;
     case "einst-geheim":
       if (!wert.trim()) return;
       await speichern({ [form.dataset.name]: wert.trim() }, "Key im Schlüsselbund gespeichert");

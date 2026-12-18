@@ -27,6 +27,20 @@ def test_dark_mode_folgt_dem_system():
     assert "@media (prefers-color-scheme: dark)" in CSS
 
 
+def test_manuell_dunkel_hat_dieselben_werte_wie_das_system():
+    # Einstellungen › Darstellung „Dunkel“ bei hellem System: Block für [data-theme="dunkel"] ist eine Kopie
+    system = _block('@media (prefers-color-scheme: dark)')
+    system = system[system.index("{") + 1:system.rindex("}")]
+    manuell = _block(':root[data-theme="dunkel"] {\n')
+    assert system.strip() == manuell.strip()
+
+
+def test_index_setzt_das_erscheinungsbild_vor_dem_ersten_zeichnen():
+    html = (Path(__file__).resolve().parent.parent / "ui" / "studyhub" / "index.html").read_text(encoding="utf-8")
+    kopf = html[:html.index("</head>")]
+    assert "erscheinungsbild" in kopf and "dataset.theme" in kopf
+
+
 def test_dark_mode_ueberschreibt_alle_farbvariablen():
     hell = _vars(_block(":root"))
     dunkel = _vars(_block("@media (prefers-color-scheme: dark)"))

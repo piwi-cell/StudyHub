@@ -38,6 +38,28 @@ def review(ctx: FeatureContext, body: Review) -> dict:
     return {"ok": True, "inTagen": result["interval"], "faellig": result["due"]}
 
 
+@router.delete("/api/cards/{cid}")
+def delete(ctx: FeatureContext, cid: str) -> dict:
+    """Karte löschen: eigene und importierte ganz, KI-Karten werden ausgeblendet."""
+    try:
+        kind = logic.delete_card(ctx.data_dir, cid)
+    except logic.CardError as error:
+        raise HTTPException(400, str(error)) from None
+    ctx.log(f"Karte {cid} gelöscht ({kind})")
+    return {"ok": True, "art": kind}
+
+
+class OriginDelete(BaseModel):
+    kurs: str
+    quelle: str = Field(min_length=1, max_length=500)
+
+
+@router.post("/api/cards/delete-origin")
+def delete_origin(ctx: FeatureContext, body: OriginDelete) -> dict:
+    """Alle eigenen Karten eines Kurses aus einer Herkunft löschen (ein Anki-Deck, eine Textdatei)."""
+    return {"ok": True, "geloescht": logic.delete_origin(ctx.data_dir, deps.require_course(body.kurs), body.quelle)}
+
+
 @router.post("/api/cards/import")
 def text_import(ctx: FeatureContext, kurs: Annotated[str, Form()], file: Annotated[UploadFile, File()]) -> dict:
     """Karten aus einer Textdatei (Anki: „Notizen als Text“, oder eigene Liste mit Tabulator)."""

@@ -24,9 +24,15 @@ def find_app() -> Path | None:
     for candidate in (Path("/Applications/Goodnotes.app"), Path("/Applications/GoodNotes.app")):
         if candidate.exists():
             return candidate
-    found = subprocess.run(
-        ["mdfind", f"kMDItemCFBundleIdentifier == '{BUNDLE_ID}'"], capture_output=True, text=True, check=False
-    ).stdout.splitlines()
+    for candidate in (Path.home() / "Applications/Goodnotes.app", Path.home() / "Applications/GoodNotes.app"):
+        if candidate.exists():
+            return candidate
+    try:  # Spotlight findet auch andere Orte; fehlt mdfind (Linux, Tests), gibt es kein GoodNotes
+        found = subprocess.run(
+            ["mdfind", f"kMDItemCFBundleIdentifier == '{BUNDLE_ID}'"], capture_output=True, text=True, check=False
+        ).stdout.splitlines()
+    except OSError:
+        return None
     return Path(found[0]) if found else None
 
 
