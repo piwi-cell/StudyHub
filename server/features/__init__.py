@@ -171,6 +171,41 @@ def set_enabled(feature: Feature, on: bool, why: str = "") -> None:
                 core.log(f"{feature.name}: Abschalten unvollständig ({error})")
 
 
+def courses_off(feature: Feature, config: dict | None = None) -> list[str]:
+    """Kursordner, in denen der (sonst eingeschaltete) Baustein ausgeblendet ist."""
+    entry = (config or core.load_config()).get("features", {}).get(feature.id, {})
+    return list(entry.get("kurse_aus", []))
+
+
+def set_course(feature: Feature, course: str, on: bool) -> None:
+    """Baustein in einem Kurs ein- oder ausblenden (Tab, Kachel, Beiträge); Daten und Hintergrundarbeit bleiben."""
+    def write(config: dict) -> None:
+        entry = config.setdefault("features", {}).setdefault(feature.id, {})
+        off = set(entry.get("kurse_aus", [])) - {course}
+        entry["kurse_aus"] = sorted(off if on else off | {course})
+
+    core.update_config(write)
+    core.log(f"{feature.name}: in {course} {'eingeblendet' if on else 'ausgeblendet'}")
+
+
+def off_by_course() -> dict[str, list[str]]:
+    """Kursordner -> IDs der dort ausgeblendeten Bausteine (für die Oberfläche)."""
+    config, result = core.load_config(), {}
+    for feature in REGISTRY:
+        for course in courses_off(feature, config):
+            result.setdefault(course, []).append(feature.id)
+    return result
+
+
+def _rename_course_switch(old: str, new: str) -> None:
+    def write(config: dict) -> None:
+        for entry in config.get("features", {}).values():
+            if old in entry.get("kurse_aus", []):
+                entry["kurse_aus"] = sorted(set(entry["kurse_aus"]) - {old} | {new})
+
+    core.update_config(write)
+
+
 # --- Kontext, Migration, Start ----------------------------------------------------
 
 
@@ -299,6 +334,7 @@ def _telegram_guard(feature: Feature, handler):
 def course_renamed(old: str, new: str) -> None:
     """Kursordner umbenannt: jeder Baustein mit Daten zum Kurs zieht mit (auch abgeschaltete, damit beim
     Wiedereinschalten nichts verwaist)."""
+    _rename_course_switch(old, new)
     for feature in REGISTRY:
         if feature.on_course_renamed:
             try:
@@ -314,7 +350,7 @@ def overview(course: str, files: list[dict], ai_entries: dict[str, dict]) -> dic
     view = CourseView(name=course, files=files, ai_entries=ai_entries)
     result = {}
     for feature in REGISTRY:
-        if feature.overview and active(feature, config):
+        if feature.overview and active(feature, config) and course not in courses_off(feature, config):
             try:
                 result[feature.id] = feature.overview(context(feature), view)
             except Exception as error:  # die Übersicht muss auch ohne den Beitrag laden

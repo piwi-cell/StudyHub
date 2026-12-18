@@ -342,6 +342,7 @@ function kartenWeitergeben(m, d, t) {
 FEATURES.register({
   id: "cards",
   kursTabs: [{ id: "karteikarten", name: "Karteikarten", icon: "karten", gruppe: "Skills", rang: 10, zeichnen: tabKarteikarten }],
+  name: "Karteikarten",
   widgets: [{ id: "karteikarten", rang: 20, zeichnen: widgetKarteikarten }],
   themaKnoepfe: [
     { ort: "aktionen", zeichnen: kartenKnopf },

@@ -3,6 +3,7 @@
 import json
 import re
 import urllib.parse
+from types import SimpleNamespace
 
 import pytest
 
@@ -732,7 +733,7 @@ def test_video_url_opens_only_known_videos(library, platform_calls):
     pipeline.sync_course("demo", FakeClient(), downloader=_fake_downloader([]))
     url = videos.video_url("demo", "1006954759")
     videos.open_video_url(url)
-    assert platform_calls[-1] == ("open_path", str(videos.video_path(url)))
+    assert platform_calls[-1] == ("play_video", str(videos.video_path(url)))
     for bad in ("studyhub://video/demo/999", "studyhub://video/../1006954759", "studyhub://andere/demo/1",
                 "file:///etc/passwd", "studyhub://video/fremd/1006954759"):
         with pytest.raises(store.StoreError):
@@ -810,11 +811,11 @@ def test_link_service_modes_key_and_media(library, platform_calls):
     assert "In StudyHub geöffnet" in client.get(link).text and shown == [("FIMA", "1006954558")]
     # nur das Video
     store.save_settings({"videolink": "video"})
-    assert "Video geöffnet" in client.get(link).text and platform_calls[-1][0] == "open_path"
+    assert "Video geöffnet" in client.get(link).text and platform_calls[-1][0] == "play_video"
     assert links.link_key() == key  # fester Schlüssel: alte PDFs bleiben gültig
 
 
-def test_feature_tab_page_media_and_overview(library, api_client):
+def test_feature_tab_page_media_and_overview(library, api_client, platform_calls):
     import features
     from features import ecoreps as feature
 
@@ -834,5 +835,115 @@ def test_feature_tab_page_media_and_overview(library, api_client):
     assert api_client.get(image_src).status_code == 200
     assert api_client.get("/api/ecoreps/medien/demo/bild/course.json", headers=AUTH).status_code == 404
     view = features.CourseView(name="FIMA", files=[], ai_entries={})
-    assert feature.overview(None, view) == {"kurs": "demo"}
+    entry = feature.overview(None, view)
+    assert entry["kurs"] == "demo"
+    assert [(v["id"], v["bereich"]) for v in entry["videos"]] == [
+        ("1006954558", "01 Zusammenfassung › 01 Grundlagen"), ("1006954759", "01 Zusammenfassung › 01 Grundlagen")]
+    # QuickTime: Knopf in der Seite und Zeile in der Oberfläche
+    player = re.search(r'data-player="([^"]+)"', page).group(1).replace("&amp;", "&")
+    assert api_client.post(player).status_code == 200
+    assert platform_calls[-1] == ("play_video", str(site.local_video("demo", "1006954558")))
+    assert api_client.post("/api/ecoreps/medien/demo/video/1006954558/oeffnen").status_code == 403
+    assert api_client.post("/api/ecoreps/medien/demo/video/999/oeffnen", headers=AUTH).status_code == 404
+    # Im Browser öffnen: die Datei entsteht bei Bedarf und braucht StudyHub nicht
+    (library / "Kursseite.html").unlink()
+    opened = api_client.post("/api/ecoreps/seite/demo/browser", headers=AUTH).json()
+    assert opened["datei"] == "FIMA/ecoreps/Kursseite.html"
+    assert platform_calls[-1] == ("open_url", (library / "Kursseite.html").resolve().as_uri())
+    offline = (library / "Kursseite.html").read_text(encoding="utf-8")
+    assert "/api/" not in offline and 'data-player="' not in offline
+    site.local_video("demo", "1006954759").unlink()  # gelöschte Videos verschwinden aus der Liste
+    assert [v["id"] for v in feature.overview(None, view)["videos"]] == ["1006954558"]
     assert feature.overview(None, features.CourseView(name="Andere", files=[], ai_entries={})) == {}
+
+
+def test_browser_page_needs_target_dir(api_client):
+    core.save_config({**core.load_config(), "features": {"ecoreps": {"enabled": True}}})
+    store.set_course_folder("demo", "FIMA")
+    pipeline.sync_course("demo", FakeClient())
+    answer = api_client.post("/api/ecoreps/seite/demo/browser", headers=AUTH)
+    assert answer.status_code == 409 and "Zielordner" in answer.json()["detail"]
+
+
+def test_course_rename_keeps_ecoreps():
+    import features
+
+    store.set_course_folder("demo", "FIMA")
+    features.course_renamed("FIMA", "Finanzmathematik")
+    assert store.course_folders() == {"demo": "Finanzmathematik"}
+
+
+# --- Anmeldung -----------------------------------------------------------------------------------------
+
+
+class FakePage:
+    """Seite im Anmeldefenster: meldet nach jedem Warten den nächsten Nutzer; None schließt das Fenster."""
+
+    def __init__(self, users, failures=0):
+        self.users, self.failures, self.clicks, self.gotos, self.closed = list(users), failures, 0, 0, False
+
+    def on(self, _event, handler):
+        self.handler = handler
+
+    def goto(self, _url, **_options):
+        self.gotos += 1
+        if self.gotos <= self.failures:
+            raise RuntimeError("Page.goto: Timeout 30000ms exceeded.")
+
+    def is_closed(self):
+        return self.closed
+
+    def wait_for_timeout(self, _ms):
+        user = self.users.pop(0) if self.users else ""
+        if user is None:
+            self.closed = True
+            raise RuntimeError("Target closed")
+        if user:
+            self.handler(SimpleNamespace(url="https://app.ecoreps.de/v2/profile/me", json=lambda: {"user_id": user}))
+
+    def evaluate(self, script):
+        assert script == fetch.CLICK_LOGIN
+        self.clicks += 1
+        return True
+
+
+def test_login_goes_to_login_page_once_and_remembers():
+    page, texts = FakePage(["anonymous-1", "", "", "abcdef123"]), []
+    assert fetch._wait_for_login(page, "demo", 10, texts.append) == "abcdef…"
+    assert page.clicks == 1 and store.logged_in() is True
+    assert "anmelden" in texts[-1]
+
+
+def test_login_with_valid_session_needs_no_click():
+    page = FakePage(["abcdef123"])
+    fetch._wait_for_login(page, "demo", 10, lambda text: None)
+    assert page.clicks == 0
+
+
+def test_login_retries_slow_page_then_gives_up():
+    page = FakePage(["abcdef123"], failures=1)
+    assert fetch._wait_for_login(page, "demo", 10, lambda text: None) and page.gotos == 2
+    with pytest.raises(fetch.EcorepsError, match="antwortet nicht"):
+        fetch._wait_for_login(FakePage([], failures=2), "demo", 10, lambda text: None)
+
+
+def test_login_window_closed():
+    with pytest.raises(fetch.EcorepsError, match="Fenster geschlossen"):
+        fetch._wait_for_login(FakePage(["anonymous-1", None]), "demo", 10, lambda text: None)
+    assert store.logged_in() is None
+
+
+def test_browser_starts_with_sandbox():
+    calls = []
+    chromium = SimpleNamespace(launch_persistent_context=lambda _profile, **options: calls.append(options))
+    for headless in (True, False):
+        fetch._launch(SimpleNamespace(chromium=chromium), headless=headless)
+    assert [c["chromium_sandbox"] for c in calls] == [True, True]
+
+
+def test_busy_profile_is_explained():
+    def launch(_profile, **_options):
+        raise RuntimeError("Failed to create a ProcessSingleton for your profile directory")
+
+    with pytest.raises(fetch.EcorepsError, match="noch ein ecoreps-Fenster"):
+        fetch._launch(SimpleNamespace(chromium=SimpleNamespace(launch_persistent_context=launch)), headless=False)

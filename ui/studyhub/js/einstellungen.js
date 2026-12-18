@@ -257,6 +257,12 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
 
 const gb = (b) => (b >= 1e9 ? (b / 1e9).toFixed(1).replace(".", ",") + " GB" : Math.max(1, Math.round(b / 1e6)) + " MB");
 
+// Link von der ecoreps-Karte in das Fach; ist der Baustein aus, gibt es dort noch nichts zu sehen
+function ecorepsImFach(ordner) {
+  const m = alleModule().find((x) => x.kurs === ordner);
+  return m && FEATURES.eingeschaltet("ecoreps") ? `<a class="knopf-hell" href="#/modul/${m.id}/ecoreps">Im Fach öffnen</a>` : "";
+}
+
 // ecoreps als Quelle: Kapitel als saubere PDFs unter <Kurs>/ecoreps/ (server/ecoreps/)
 function ecorepsKarte() {
   const e = EINSTELLUNGEN.ecoreps;
@@ -264,7 +270,7 @@ function ecorepsKarte() {
   const a = e.aufgabe || {};
   const laeuft = e.laeuft;
   let stand = "";
-  if (laeuft && a.aufgabe === "anmeldung") stand = "Im Browserfenster bei ecoreps anmelden …";
+  if (laeuft && a.aufgabe === "anmeldung") stand = esc(a.fortschritt?.text || "Im Browserfenster bei ecoreps anmelden …");
   else if (laeuft) stand = ""; // Fortschritt und „Anhalten“ stehen beim Kurs, direkt am Knopf
   else if (a.fehler) stand = `<span class="chat-fehler">${esc(a.fehler)}</span>`;
   else if (a.aufgabe === "abgleich" && a.ergebnis) {
@@ -286,14 +292,15 @@ function ecorepsKarte() {
       : "<br><b>Verbinde mit ecoreps …</b>";
     const knoepfe = aktiv
       ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
-      : `<button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
+      : `${k.letzter || k.videos?.anzahl ? ecorepsImFach(k.ordner) : ""}
+      <button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
       <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`;
     return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}${fortschritt}`, knoepfe) + bereiche;
   }).join("");
   const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
   return karte("ecoreps", "dokument", `
-    ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : e.angemeldet ? "Sitzung gespeichert; läuft sie ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
-      `${e.angemeldet ? bereit(true, "gespeichert") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${gesperrt || (e.kurse.length ? "" : "disabled")}>Anmelden</button>`)}
+    ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : e.angemeldet ? "angemeldet; läuft die Sitzung ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
+      `${e.angemeldet ? bereit(true, "angemeldet") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${gesperrt || (e.kurse.length ? "" : "disabled")}>Anmelden</button>`)}
     ${kurse || `<p class="klein">Noch kein Kurs. Kursadresse von ecoreps einfügen und einem Kursordner zuordnen.</p>`}
     <form class="einst-form" data-form="einst-eco-kurs">
       <input class="tutor-feld" name="kurs" placeholder="Kursadresse, z. B. https://ecoreps.de/courses/course/fima" aria-label="ecoreps-Kursadresse">
@@ -473,6 +480,11 @@ document.addEventListener("change", async (e) => {
       const katalog = await api(`/api/features/${name.slice(9)}`, { method: "PATCH", body: { enabled: feld.checked } });
       zeigeToast(`${katalog.features.find((b) => b.id === name.slice(9))?.name || "Baustein"} ${feld.checked ? "eingeschaltet" : "ausgeschaltet"}`);
       await bausteineUebernehmen(katalog);
+    } else if (name.startsWith("baustein-kurs:")) { // Tab „+“ im Kurs (bausteineImFach in app.js)
+      const [, id, kurs] = name.split(":");
+      await api(`/api/features/${id}/kurse`, { method: "PATCH", body: { kurs: decodeURIComponent(kurs), enabled: feld.checked } });
+      await LIVE.laden();
+      neuZeichnen();
     } else if (name.startsWith("kurs:")) {
       await api("/api/courses", { method: "PATCH", body: { title: entschluesseln(name.slice(5)), sync: feld.checked } });
       await kurseNeuLaden();
