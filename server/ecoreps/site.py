@@ -59,10 +59,13 @@ nav button.haken { flex:none; width:16px; height:16px; margin-left:4px; padding:
 button.haken[aria-pressed=true] { background:var(--accent); border-color:var(--accent); }
 button.haken[aria-pressed=true]::before { content:"✓"; }
 nav .zeile.fertig a { color:var(--sub); }
-section.kapitel .titel { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+section.kapitel .titel { display:flex; flex-wrap:wrap; align-items:center; gap:4px 12px; position:sticky; top:0;
+  z-index:1; background:var(--bg); padding:6px 0; }
+.knoepfe { display:flex; flex-wrap:wrap; gap:6px; }
 section.kapitel .titel h2 { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
-button.fertig { padding:5px 12px; font:inherit; font-size:13px; color:var(--ink); background:var(--bg);
+button.fertig, button.schritt { padding:5px 12px; font:inherit; font-size:13px; color:var(--ink); background:var(--bg);
   border:1px solid var(--line); border-radius:7px; cursor:pointer; white-space:nowrap; }
+button.schritt:disabled { opacity:.4; cursor:default; }
 button.fertig[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
 nav .bereich { font-weight:600; color:var(--sub); text-transform:uppercase; font-size:11px; letter-spacing:.05em;
   margin:14px 6px 4px; }
@@ -93,7 +96,8 @@ details.video > summary { color:var(--ink); font-weight:600; list-style:none; }
 details.video > summary::-webkit-details-marker { display:none; }
 details.video[open] > summary .an { display:none; }
 details.video:not([open]) > summary .zu { display:none; }
-[id] { scroll-margin-top:14px; }
+[id] { scroll-margin-top:64px; } /* unter dem stehenden Kapitelkopf */
+section.kapitel { scroll-margin-top:0; }
 details.video video { width:100%; max-height:80vh; margin-top:8px; border-radius:5px; background:#000; }
 button.player { margin:8px 0 2px; padding:5px 12px; font:inherit; font-size:13px; color:var(--ink);
   background:var(--bg); border:1px solid var(--line); border-radius:7px; cursor:pointer; }
@@ -107,7 +111,37 @@ function oeffne(hash) {
   if (!ziel) return;
   for (let e = ziel; e; e = e.parentElement) if (e.tagName === "DETAILS") e.open = true;
   ziel.scrollIntoView({ block: "start" });
+  halte = { ziel, bis: Date.now() + 3000 };
 }
+// Bilder laden erst beim Hinscrollen und schieben den Text dann weiter: kurz auf dem Sprungziel bleiben
+let halte = null;
+document.addEventListener("load", () => {
+  if (halte && Date.now() < halte.bis) halte.ziel.scrollIntoView({ block: "start" });
+}, true);
+["wheel", "touchstart", "pointerdown", "keydown"].forEach((art) =>
+  window.addEventListener(art, () => { halte = null; }, { capture: true, passive: true }));
+
+// Weiter und Zurück je Kapitel; Tasten N, P und E (erledigt) für das Kapitel oben im Bild
+const kapitel = [...document.querySelectorAll("section.kapitel")];
+function schritt(von, um) {
+  const ziel = kapitel[kapitel.indexOf(von) + um];
+  if (!ziel) return;
+  try { history.replaceState(null, "", `#${ziel.id}`); } catch { /* nur die Adresse */ }
+  oeffne(`#${ziel.id}`);
+}
+document.querySelectorAll("button.schritt").forEach((k) => {
+  const von = k.closest("section"), um = Number(k.dataset.um);
+  k.disabled = !kapitel[kapitel.indexOf(von) + um];
+  k.addEventListener("click", () => schritt(von, um));
+});
+document.addEventListener("keydown", (e) => {
+  if (e.metaKey || e.ctrlKey || e.altKey || e.target.closest("input, video")) return;
+  const taste = e.key.toLowerCase();
+  if (!["n", "p", "e"].includes(taste) || !kapitel.length) return;
+  const jetzt = kapitel.findLast((k) => k.getBoundingClientRect().top <= 80) || kapitel[0];
+  if (taste === "e") jetzt.querySelector(".fertig").click();
+  else schritt(jetzt, taste === "n" ? 1 : -1);
+});
 window.addEventListener("hashchange", () => oeffne(location.hash));
 window.addEventListener("load", () => oeffne(location.hash));
 document.addEventListener("click", async (e) => {
@@ -276,13 +310,15 @@ def _nav(chapter: Chapter, raws: dict) -> str:
     return _group(chapter.id, row, "".join(_nav(child, raws) for child in chapter.children))
 
 
-def _done_button(chapter: Chapter) -> str:
-    return f'<button class="fertig" data-fertig="{chapter.id}">Als erledigt markieren</button>'
+def _buttons(chapter: Chapter) -> str:
+    return ('<div class="knoepfe"><button class="schritt" data-um="-1" title="Vorheriges Kapitel (P)">‹ Zurück</button>'
+            f'<button class="fertig" data-fertig="{chapter.id}" title="Taste E">Als erledigt markieren</button>'
+            '<button class="schritt" data-um="1" title="Nächstes Kapitel (N)">Weiter ›</button></div>')
 
 
 def _title(chapter: Chapter) -> str:
     return (f'<div class="titel"><h2><span class="nr">{escape(chapter.nr)}</span>{escape(chapter.title)}</h2>'
-            f'{_done_button(chapter)}</div>')
+            f'{_buttons(chapter)}</div>')
 
 
 def _missing(course: Course, column_title: str, chapter: Chapter) -> str:
@@ -320,7 +356,7 @@ def _chapter(slug, course, column_title, chapter, image_src, video_src, player_s
     return (f'<section class="kapitel" id="k-{chapter.id}"><div class="crumb">{escape(course.title)} · '
             f'{escape(column_title)}</div>{_title(chapter)}'
             f'<div class="meta">{escape(" · ".join(m for m in meta if m))}</div>{"".join(parts)}'
-            f'{_done_button(chapter)}</section>')
+            f'{_buttons(chapter)}</section>')
 
 
 def _video(video, number: int, chapter: Chapter, video_src, player_src=None) -> str:

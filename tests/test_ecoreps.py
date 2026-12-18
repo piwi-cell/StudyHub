@@ -867,6 +867,7 @@ def test_progress_is_saved_and_shown(library, api_client):
     pipeline.sync_course("demo", FakeClient())
     page = api_client.get("/api/ecoreps/seite/demo", headers=AUTH).text
     assert 'class="haken" data-fertig="c11"' in page and 'class="fertig" data-fertig="c11"' in page
+    assert page.count('data-um="1"') == page.count('data-um="-1"') >= 2  # Weiter und Zurück je Kapitel
     assert '<details open data-gruppe="b-1">' in page  # Bereiche und Themen einklappbar
     state = _page_state(page)
     assert state["done"] == [] and state["zu"] == []
