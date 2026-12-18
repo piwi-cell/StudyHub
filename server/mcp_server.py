@@ -45,6 +45,7 @@ import features  # noqa: E402
 import ki_kontext  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
+from features.artefakte import logic as artefakte  # noqa: E402
 from features.lernseiten import logic as lernseiten  # noqa: E402
 
 PROVIDER = "claude-desktop"
@@ -676,6 +677,74 @@ def delete_learning_page(
         raise ToolError(str(error)) from None
     core.log(f"MCP: Lernseite „{page['titel']}“ in {name} gelöscht")
     return {"geloescht": True, "titel": page["titel"]}
+
+
+# --- Artefakte & Links (Baustein „artefakte“) ------------------------------------
+
+
+def _links_dir() -> Path:
+    return core.APP_DIR / "artefakte"
+
+
+def _links_note() -> str:
+    return "" if features.enabled(features.get("artefakte")) else (
+        "Der Baustein „Artefakte & Links“ ist in StudyHub ausgeschaltet: Einträge sind gespeichert, erscheinen aber "
+        "erst, wenn die Person ihn unter Einstellungen › Bausteine einschaltet.")
+
+
+def _link_out(entry: dict) -> dict:
+    return {k: entry.get(k, "") for k in ("id", "titel", "url", "notiz", "art")}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_course_links(
+    course: Annotated[str | None, Field(description="Kursname wie in list_courses; leer = alle Kurse")] = None,
+) -> dict:
+    """Artefakte und Links, die in StudyHub einem Kurs zugeordnet sind (Knöpfe in der Kursübersicht, Klick öffnet
+    den Browser). Vor add_course_link prüfen, was schon da ist."""
+    if course and course.strip():
+        name = _course_name(course)
+        return {"kurse": {name: [_link_out(e) for e in artefakte.links(_links_dir(), name)]}, "hinweis": _links_note()}
+    return {"kurse": {k: [_link_out(e) for e in v] for k, v in sorted(artefakte.all_links(_links_dir()).items())},
+            "hinweis": _links_note()}
+
+
+@mcp.tool(annotations=WRITE)
+def add_course_link(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    titel: Annotated[str, Field(min_length=1, max_length=artefakte.MAX_TITLE, description="Knopftext, kurz")],
+    url: Annotated[str, Field(description="https-Adresse, z. B. Link eines Claude-Artefakts (claude.ai/…)")],
+    notiz: Annotated[str, Field(max_length=artefakte.MAX_NOTE, description="Ein Satz, wofür es ist")] = "",
+) -> dict:
+    """Ordnet ein Claude-Artefakt oder eine andere Lernseite einem Kurs zu. Es erscheint in StudyHub als Knopf in
+    der Kursübersicht und auf der Seite „Artefakte“; ein Klick öffnet es im Browser. StudyHub speichert nur den
+    Verweis. Dieselbe Adresse im selben Kurs wird nicht verdoppelt, sondern Titel und Notiz werden aktualisiert.
+    Typischer Ablauf: die Artefakte der Person auflisten (Artefakt-Werkzeuge von claude.ai, falls verbunden, oder
+    Links von der Person), jedes per Titel und Inhalt dem passenden Kurs aus list_courses zuordnen, Zuordnung kurz
+    bestätigen lassen, dann eintragen."""
+    name = _course_name(course)
+    try:
+        entry = artefakte.add_link(_links_dir(), name, titel, url, notiz, "claude-desktop")
+    except artefakte.LinkError as error:
+        raise ToolError(str(error)) from None
+    core.log(f"MCP: „{entry['titel']}“ zu {name} hinzugefügt")
+    return {"gespeichert": True, "kurs": name, **_link_out(entry),
+            "hinweis": _links_note() or "Erscheint in StudyHub, sobald die Seite neu lädt."}
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def remove_course_link(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    link_id: Annotated[str, Field(description="id aus list_course_links")],
+) -> dict:
+    """Entfernt einen Eintrag aus einem Kurs (nur den Verweis in StudyHub, das Artefakt selbst bleibt)."""
+    name = _course_name(course)
+    try:
+        entry = artefakte.delete_link(_links_dir(), name, link_id)
+    except artefakte.LinkError as error:
+        raise ToolError(str(error)) from None
+    core.log(f"MCP: „{entry['titel']}“ aus {name} entfernt")
+    return {"entfernt": True, "titel": entry["titel"]}
 
 
 # --- Prompts ------------------------------------------------------------------

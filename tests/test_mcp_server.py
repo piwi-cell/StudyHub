@@ -40,18 +40,21 @@ def _call(name: str, arguments: dict) -> dict:
     return json.loads(result.content[0].text)
 
 
-def test_tools_are_listed_without_send_and_only_pages_deletable():
+def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
     tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     assert set(tools) == {"list_courses", "list_files", "read_file", "view_pages", "read_ai_results",
                           "studyhub_overview", "save_thema", "save_summary", "save_flashcards",
                           "studyhub_guide", "studyhub_status", "studyhub_diagnose", "read_learning_profile",
                           "update_learning_profile", "log_change", "get_course_index", "get_slide", "get_task",
                           "build_project_package", "list_learning_pages", "read_learning_page",
-                          "save_learning_page", "delete_learning_page"}
+                          "save_learning_page", "delete_learning_page", "list_course_links", "add_course_link",
+                          "remove_course_link"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
-                       "build_project_package", "save_learning_page", "delete_learning_page"}
-    assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page"}
+                       "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
+                       "remove_course_link"}
+    assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page",
+                                                                                "remove_course_link"}
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
 
 

@@ -10,7 +10,7 @@ echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeig
 - Mac-App für Studierende der Uni Mannheim. Kern: Abgleich der ILIAS-Kurse (PFERD) in einen lokalen
   **Spiegel**, Kopie neuer Dateien in den **Zielordner** der Person (z. B. iCloud Drive › ILIAS).
 - Darauf: Lernplan je Kurs (StudyHub-Oberfläche), KI-Ergebnisse je Datei (Lernthema, Zusammenfassung,
-  Lernkarten), Suche, Chat, Lernseiten je Kurs, Bibliotheken, Weitergabe an Telegram, reMarkable, GoodNotes, Notion.
+  Lernkarten), Suche, Chat, Lernseiten je Kurs, Artefakte & Links je Kurs, Bibliotheken, Weitergabe an Telegram, reMarkable, GoodNotes, Notion.
 - KI-Anbieter: Claude (Abo über Claude Code oder API-Key), ChatGPT, Gemini, Gemma (lokal über Ollama oder
   Google AI Studio). Über den MCP-Server arbeitet Claude Desktop mit dem normalen Claude-Abo.
 - Nur macOS. Windows ist zurückgestellt.
@@ -31,6 +31,7 @@ Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter 
 | Markdown-Fassung je Dokument | `Markdown/<Kurs>/…/<Datei>.md` im Datenordner, Seiten als „## Seite n“ |
 | KI-Ergebnisse (Cache je Dateiinhalt) | `KI/<hash>.json` (`KI/kurs-skills.json` = frühere Kurs-Skills, nur noch Quelle der Übernahme) |
 | Lernseiten (Baustein `lernseiten`) | `lernseiten/seiten.json` im Datenordner: je Kursordner Seiten `{ id, titel, beschreibung, quelle, bloecke }`, Blocktypen `abschnitt`, `text`, `formel`, `begriff`, `aufgabe` (mit `stand`: `gekonnt`/`nochmal`), `mindmap`, `liste`. Jede Seite ist ein eigener Tab im Kurs (Gruppe „Lernen“), „+“ (Tab `bausteine`) zeigt „Neue Lernseite“ (freier Wunsch an die KI) und „Bausteine in diesem Fach“. Beim ersten Start übernimmt der Baustein frühere Kurs-Skills (`KI/kurs-skills.json` bleibt liegen). Anlegen über MCP `save_learning_page` |
+| Artefakte & Links (Baustein `artefakte`) | `artefakte/links.json` im Datenordner: je Kursordner Einträge `{ id, titel, url, notiz, art, quelle, erstellt }` (`art` = `artefakt` für claude.ai/claude.site, sonst `link`). Nur Verweise, nur https; Klick in der Kursübersicht oder auf der Seite „Artefakte“ öffnet den Standardbrowser. Lernstand und KI eines Artefakts bleiben in claude.ai. Anlegen im Tab „+“ oder über MCP `add_course_link` |
 | Chat (Baustein `chat`) | `chat/chat.json` im Datenordner (bis Phase 1 `KI/chat.json`, beim ersten Start verschoben); `chat/feature.json` = Datenstand |
 | Lernstand | `studyhub.json` (Status je Datei), `klausuren.json` |
 | Karteikarten (Baustein `cards`) | `cards/karten.json` im Datenordner (Wiederholung nach SM-2 und eigene Karten aus Anki/Textdateien; bis Phase 1 `karten.json`, beim ersten Start verschoben). KI-Karten selbst stehen im KI-Cache (`flashcards`); ist der Baustein aus, bleiben sie dort, erscheinen aber nirgends. Gelöschte KI-Karten stehen als ID in `hidden` (bleiben im KI-Cache, erscheinen nicht mehr, auch nicht nach erneutem Erstellen mit derselben Frage); eigene Karten werden beim Löschen entfernt |
@@ -90,8 +91,9 @@ ILIAS ──PFERD──▶ Spiegel ──Kopie──▶ Zielordner (Finder, iClo
 | `get_course_index`, `get_slide`, `get_task` | Inhaltsverzeichnis mit festen Ankern; Folie/Seite bzw. Aufgabe per Anker |
 | `build_project_package` | Projektpaket eines Kurses für Claude-Projekte anlegen oder auffrischen |
 | `list_learning_pages`, `read_learning_page`, `save_learning_page`, `delete_learning_page` | Lernseiten je Kurs (eigene Tabs): Formelsammlung, Glossar, Übungsaufgaben, Mindmap, Checklisten … frei aufgebaut; Lernstand der Aufgaben lesen |
+| `list_course_links`, `add_course_link`, `remove_course_link` | Claude-Artefakte und andere Lernseiten einem Kurs zuordnen (Knöpfe in StudyHub, öffnen im Browser); `remove_course_link` entfernt nur den Verweis |
 
-Grenzen: Löschen nur von Lernseiten (`delete_learning_page`, nur auf Wunsch der Person), kein Senden, keine Einstellungen, keine Zugangsdaten. Pfade nur innerhalb des Spiegels.
+Grenzen: Löschen nur von Lernseiten und Kurs-Links (`delete_learning_page`, `remove_course_link`, nur auf Wunsch der Person), kein Senden, keine Einstellungen, keine Zugangsdaten. Pfade nur innerhalb des Spiegels.
 
 ## 5. So arbeitest du
 
