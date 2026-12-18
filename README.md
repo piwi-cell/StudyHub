@@ -120,7 +120,7 @@ Tests und Lint (laufen auch in der CI):
 | `server/ai.py` | KI-Schicht: Claude (Abo, Standard), Claude (API-Key), ChatGPT, Gemini und Gemma hinter einer Schnittstelle, Ergebnis-Cache |
 | `server/claude_cli.py` | Claude über das Claude-Abo: Claude Code headless (`claude -p`), Anmeldestatus |
 | `server/markdown_docs.py` | Markdown-Fassung jedes Dokuments für die KI (`<Datenordner>/Markdown/`) |
-| `server/course_skills.py` | Formelsammlung, Mindmap, Glossar und Übungsaufgaben mit KI über alle Unterlagen eines Kurses |
+| `server/features/lernseiten/` | Baustein „Lernseiten“: eigene Tabs je Kurs (Formeln, Begriffe, Aufgaben, Mindmap …), angelegt von Claude über MCP oder aus einem freien Wunsch mit KI über alle Unterlagen des Kurses |
 | `server/search_index.py` | Volltextsuche über die Kursunterlagen (Suche oben in StudyHub) |
 | `server/studyhub.py` | Daten für die neue Oberfläche StudyHub im Format der Mock-Daten (siehe `docs/studyhub-api.md`) |
 | `server/uploads.py` | Eigene Dateien hochladen (StudyHub › Dokumente), Ablage unter `<Kurs>/Eigene Dateien/` |

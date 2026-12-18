@@ -6,7 +6,8 @@ KI-Cache der jeweiligen Datei.
 Die App zeigt sie danach wie selbst erzeugte Ergebnisse an.
 Dazu eine Einweisung für neue KI-Instanzen (studyhub_guide, studyhub_status, studyhub_diagnose), das
 Lernprofil der Person und ein Änderungsprotokoll (server/ki_kontext.py).
-Es gibt bewusst keine Werkzeuge zum Löschen, Senden oder für Einstellungen.
+Lernseiten je Kurs (Baustein „Lernseiten“) legt Claude selbst an, überarbeitet und löscht sie. Darüber hinaus
+gibt es bewusst keine Werkzeuge zum Löschen, Senden oder für Einstellungen.
 
 Start (Pfade siehe docs/mcp.md):
   .venv/bin/python server/mcp_server.py          echte Daten
@@ -40,9 +41,11 @@ import ai  # noqa: E402
 import app  # noqa: E402  (Hilfen wie in der API: mirror_path, file_info, StudyHub-Daten)
 import claude_cli  # noqa: E402
 import core  # noqa: E402
+import features  # noqa: E402
 import ki_kontext  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
+from features.lernseiten import logic as lernseiten  # noqa: E402
 
 PROVIDER = "claude-desktop"
 MAX_FILES = 500
@@ -66,7 +69,9 @@ mcp = MCPServer(
         "Für einen Kurs zuerst get_course_index: feste Anker je Datei; Folien und Aufgaben mit get_slide und "
         "get_task holen und so zitieren, z. B. [VL03 · F12] oder [Ü04 · A2b]. "
         "Ablauf: list_courses → list_files (Pfad suchen) → read_file (Text lesen) → save_thema, "
-        "save_summary bzw. save_flashcards. Steht der Inhalt einer PDF nicht im Text (gescannte Folien, "
+        "save_summary bzw. save_flashcards. Für kursweite Lernhilfen (Formelsammlung, Glossar, Übungsaufgaben, "
+        "Mindmap, Checkliste, alles Weitere, was beim Lernen hilft) eine Lernseite mit save_learning_page anlegen; "
+        "sie erscheint als eigener Tab im Kurs. Steht der Inhalt einer PDF nicht im Text (gescannte Folien, "
         "Grafiken, Kästen als Bild), die Seiten mit view_pages als Bilder ansehen. Arbeite nur mit dem Inhalt "
         "des Dokuments, schreibe auf Deutsch (Fachbegriffe "
         "eines englischen Dokuments englisch lassen) und nenne Seitenzahlen. Gespeicherte Ergebnisse "
@@ -568,6 +573,109 @@ def save_flashcards(
     Beispiel: [{"front": "Was ist ein Mindestpreis?", "back": "Ein staatlich festgelegter Preis, der nicht
     unterschritten werden darf; liegt er über dem Gleichgewichtspreis, entsteht ein Angebotsüberschuss."}]"""
     return _store(path, "flashcards", {"cards": [c.model_dump() for c in cards]}, overwrite)
+
+
+# --- Lernseiten (Baustein „Lernseiten“): eigene Tabs je Kurs ----------------------
+
+DESTRUCTIVE = ToolAnnotations(read_only_hint=False, destructive_hint=True, idempotent_hint=True,
+                              open_world_hint=False)
+
+
+class Lernblock(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    typ: Annotated[str, Field(description="abschnitt, text, formel, begriff, aufgabe, mindmap oder liste")]
+    titel: Annotated[str, Field(max_length=300)] = ""
+    text: Annotated[str, Field(max_length=20_000)] = ""
+    formel: Annotated[str, Field(max_length=500)] = ""
+    loesung: Annotated[str, Field(max_length=20_000)] = ""
+    schwierigkeit: Annotated[str, Field(description="nur bei aufgabe: leicht, mittel oder schwer")] = ""
+    punkte: Annotated[list[str], Field(max_length=40)] = []
+    quelle: Annotated[str, Field(max_length=300, description="Anker wie [VL03 · F12] oder „Datei, S. n“")] = ""
+
+
+def _pages_dir() -> Path:
+    return core.APP_DIR / "lernseiten"
+
+
+def _pages_note() -> str:
+    feature = features.get("lernseiten")
+    return "" if features.enabled(feature) else (
+        "Der Baustein „Lernseiten“ ist in StudyHub ausgeschaltet: Die Seite ist gespeichert, erscheint aber erst, "
+        "wenn die Person ihn unter Einstellungen › Bausteine einschaltet.")
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_learning_pages(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
+    """Lernseiten eines Kurses (eigene Tabs in StudyHub): id, Titel, Blöcke je Typ, offene Aufgaben."""
+    name = _course_name(course)
+    return {"kurs": name, "seiten": [lernseiten.summary(p) for p in lernseiten.pages(_pages_dir(), name)],
+            "hinweis": _pages_note()}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def read_learning_page(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    page_id: Annotated[str, Field(description="id aus list_learning_pages")],
+) -> dict:
+    """Eine Lernseite vollständig, mit dem Lernstand jeder Aufgabe (stand: gekonnt, nochmal oder fehlt)."""
+    name = _course_name(course)
+    page = next((p for p in lernseiten.pages(_pages_dir(), name) if p["id"] == page_id), None)
+    if not page:
+        raise ToolError(f"Keine Lernseite {page_id} in {name} (ids in list_learning_pages)")
+    return page
+
+
+@mcp.tool(annotations=WRITE)
+def save_learning_page(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    titel: Annotated[str, Field(min_length=1, max_length=120, description="Tab-Titel, kurz (1–3 Wörter)")],
+    bloecke: Annotated[list[Lernblock], Field(min_length=1, max_length=lernseiten.MAX_BLOCKS)],
+    beschreibung: Annotated[str, Field(max_length=500, description="Ein Satz, wofür die Seite da ist")] = "",
+    page_id: Annotated[str | None, Field(description="id einer vorhandenen Seite, um sie zu überarbeiten")] = None,
+    overwrite: Annotated[bool, Field(description="Seite mit gleichem Titel ersetzen")] = False,
+) -> dict:
+    """Legt eine Lernseite für einen Kurs an oder überarbeitet sie. Sie erscheint in StudyHub als eigener Tab im
+    Kurs. Inhalt und Aufbau sind frei: Formelsammlung, Glossar, Übungsaufgaben, Mindmap, Klausur-Checkliste,
+    Vergleichstabelle als Liste, Lernpfad … Jeder Block hat die Felder typ, titel, text, formel, loesung,
+    schwierigkeit, punkte, quelle; nicht benötigte weglassen. Blocktypen:
+    - abschnitt: Zwischenüberschrift: titel
+    - text: Fließtext: titel (optional), text in einfachem Markdown (Absätze, - Stichpunkte, **fett**, ## Titel)
+    - formel: Formel: titel = Name, formel = nur die Formel (z. B. „K_n = K_0 · q^n“), text = Symbole und wann
+      man sie benutzt
+    - begriff: Fachbegriff: titel = Begriff, text = Erklärung in 1–2 Sätzen
+    - aufgabe: Übungsaufgabe: titel, text = Aufgabenstellung, loesung = vollständiger Lösungsweg, schwierigkeit
+      (leicht, mittel, schwer); in StudyHub aufklappbar und als „gekonnt“/„nochmal“ markierbar
+    - mindmap: Ast einer Mindmap: titel = Hauptthema, punkte = Unterpunkte (Stichworte); aufeinanderfolgende
+      mindmap-Blöcke ergeben eine Mindmap mit dem Seitentitel in der Mitte
+    - liste: Liste: titel, punkte = Einträge (z. B. Checkliste, Schritte eines Verfahrens, typische Fehler)
+    Lernstand von Aufgaben (gekonnt/nochmal) bleibt beim Überarbeiten erhalten, solange der Aufgabentitel gleich
+    bleibt. Erst list_learning_pages prüfen, um Doppeltes zu vermeiden. Nur mit dem Kursmaterial arbeiten und
+    Quellen als Anker angeben (get_course_index)."""
+    name = _course_name(course)
+    page = {"titel": titel, "beschreibung": beschreibung, "bloecke": [b.model_dump() for b in bloecke]}
+    try:
+        saved = lernseiten.save_page(_pages_dir(), name, page, "claude-desktop", page_id, overwrite)
+    except lernseiten.PageError as error:
+        raise ToolError(str(error)) from None
+    core.log(f"MCP: Lernseite „{saved['titel']}“ in {name} gespeichert")
+    return {"gespeichert": True, "kurs": name, "id": saved["id"], "titel": saved["titel"],
+            "bloecke": len(saved["bloecke"]), "hinweis": _pages_note() or "Erscheint in StudyHub als Tab im Kurs, "
+            "sobald die Seite neu lädt."}
+
+
+@mcp.tool(annotations=DESTRUCTIVE)
+def delete_learning_page(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    page_id: Annotated[str, Field(description="id aus list_learning_pages")],
+) -> dict:
+    """Löscht eine Lernseite (mit dem Lernstand ihrer Aufgaben). Nur, wenn die Person das will."""
+    name = _course_name(course)
+    try:
+        page = lernseiten.delete_page(_pages_dir(), name, page_id)
+    except lernseiten.PageError as error:
+        raise ToolError(str(error)) from None
+    core.log(f"MCP: Lernseite „{page['titel']}“ in {name} gelöscht")
+    return {"geloescht": True, "titel": page["titel"]}
 
 
 # --- Prompts ------------------------------------------------------------------

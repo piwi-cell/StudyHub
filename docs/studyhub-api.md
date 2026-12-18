@@ -44,7 +44,7 @@ if (TOKEN) {
 | `karten.liste` | kann leer sein | → Hinweis statt „Runde geschafft“ |
 | `karten.beispielThema` | neu | ersetzt den festen Text „Thema 3 · Werte von Renten“ im Widget |
 | `karten.liste[].formel` | `{ text: "" }` | KI-Karten haben keine eigene Formel |
-| `kurs` | neu | Kursordner des Moduls (für Hochladen, Skills, Karten) |
+| `kurs` | neu | Kursordner des Moduls (für Hochladen, Lernseiten, Karten) |
 | `lernplan` | Kapitel = Vorlesungsordner, Bereiche = Tutorium-/Übungsordner, ein Eintrag pro Datei; `id` = Dateipfad | Status wird gespeichert, siehe unten |
 
 Alle Texte sind schon HTML-maskiert (Dateinamen und KI-Texte können kein Markup einschleusen).
@@ -62,7 +62,7 @@ Formeln enthalten nur `<sub>`/`<sup>`, Kernideen nur `<b>` und `<br>`.
 | „Karten erstellen“ | `POST /api/ai/run` `{ path, task: "flashcards" }`, danach neu laden |
 | „Einfacher erklären“ | steckt im Thema (`einfacher`); fehlt es, erst `task: "thema"` erzeugen |
 | Vorlesen (`sprich`) | Stimme des Systems (Browser-Sprachausgabe), kein Server-Aufruf |
-| Skill mit KI (Formelsammlung, Mindmap, Glossar, Übungsaufgaben) | `POST /api/studyhub/skill-erstellen` `{ kurs, skill }`; Ergebnisse in `kursSkills[<kurs>][<skill>]` von `GET /api/studyhub` (Texte HTML-maskiert) |
+| Lernseiten (Baustein `server/features/lernseiten/`, Tabs `seite-<id>`; „Neue Lernseite“ steht im Tab „+“ (`bausteine`, Andockstelle `plusAbschnitte`) über „Bausteine in diesem Fach“) | `details[…].features.lernseiten = { seiten: [{ id, titel, beschreibung, quelle, bloecke: [{ id, typ, titel, text, formel, loesung, schwierigkeit, punkte, quelle, stand }] }], info?, heute? }` (HTML-maskiert); neue Seite aus freiem Wunsch `POST /api/lernseiten/erstellen` `{ kurs, wunsch }` → `{ id, titel }` (KI über alle Kursunterlagen, 1–3 Min.); umbenennen `PATCH /api/lernseiten/<id>` `{ kurs, titel }`; löschen `DELETE /api/lernseiten/<id>?kurs=`; Aufgabe `POST /api/lernseiten/<id>/stand` `{ kurs, block, stand: "gekonnt" \| "nochmal" \| null }` |
 | Claude-Abo | `GET /api/ai/claude-status` → `{ installed, logged_in, method, email }`, `POST /api/ai/claude-login` (Terminal + Browser), `POST /api/markdown/zeigen` (Markdown-Ordner im Finder) |
 | Karte bewerten (Nochmal/Schwer/Gewusst) | `POST /api/cards/review` `{ id, bewertung }` → `{ inTagen, faellig }` (SM-2, Baustein `server/features/cards/`; ausgeschaltet 404). Karten in `/api/studyhub` (`details[…].features.cards`) tragen `id`, `neu`, `faellig`, `inTagen`; fällige zuerst. `faellig` zählt fällige, `naechste` = Tage bis zur nächsten |
 | Anki | `GET /api/anki/status` → `{ ready, decks, hinweis? }`, `POST /api/anki/import` `{ kurs, deck }`, `POST /api/anki/export` `{ kurs }` (Deck `StudyHub::<Kurs>`). Braucht laufendes Anki mit AnkiConnect (Code 2055492159) |
@@ -77,7 +77,6 @@ Formeln enthalten nur `<sub>`/`<sup>`, Kernideen nur `<b>` und `<br>`.
 | Suche oben | `GET /api/search?q=` → `{ treffer: [{ pfad, name, kurs, seite, ausschnitt }], ausstehend }`: erst Dateinamen, dann Textstellen (Volltextindex `search_index.index_all()` im Hintergrund, `<mark>` im Ausschnitt) |
 | Frage zu einem Dokument | `POST /api/ai/run` `{ path, task: "qa", question }`; Themen tragen `fragen: [{ frage, antwort }]` (neueste zuerst) |
 | Weitergeben, Finder | `POST /api/share` `{ path, task: "thema" \| "summary" \| "flashcards" \| "original", target }`, `POST /api/reveal` `{ path }` |
-| Skills (eigene Tabs) | `PATCH /api/studyhub/skills` `{ kurs, skills }`; `/api/studyhub` liefert `skills: { Kurs: [...] }` |
 
 Im App-Fenster gibt es kein Mikrofon (WebKit-Einschränkung von pywebview). Für Sprache StudyHub
 im Browser öffnen: `POST /api/studyhub/open-browser` `{ hash }`.

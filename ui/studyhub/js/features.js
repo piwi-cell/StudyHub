@@ -3,9 +3,12 @@
 //
 // Ein Baustein meldet sich mit FEATURES.register({...}) an (Skript unter ui/studyhub/features/<id>.js,
 // fest in index.html nach features.js und vor app.js). Andockstellen:
-//   kursTabs: [{ id, name, icon, gruppe: "Grundlage" | "Skills", rang, zeichnen: (m, d) => html, nurLive,
-//               fuer: (d) => bool }]                             fuer: Tab nur bei passenden Kursen (optional)
+//   kursTabs: [{ id, name, icon, gruppe: "Grundlage" | "Lernen", rang, zeichnen: (m, d, tab) => html, nurLive,
+//               fuer: (d) => bool,                              fuer: Tab nur bei passenden Kursen (optional)
+//               liste: (d) => [{ id, name, icon, nurIcon, … }] }] liste: mehrere Tabs je Kurs (z. B. je Lernseite);
+//                                                                 jeder bekommt zeichnen und gruppe des Eintrags
 //   widgets:  [{ id, rang, zeichnen: (m, d) => html, fuer }]    Kachel im Tab „Übersicht“ eines Kurses
+//   plusAbschnitte: [{ rang, zeichnen: (m, d) => html }]       Abschnitt im Tab „+“ eines Kurses (über „Bausteine in diesem Fach“)
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
@@ -34,7 +37,7 @@ const FEATURES = (() => {
       return;
     }
     for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
-    alle.push({ kursTabs: [], widgets: [], seiten: [], panels: [], themaKnoepfe: [], aktionen: {}, tour: [], ...def });
+    alle.push({ kursTabs: [], widgets: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], aktionen: {}, tour: [], ...def });
   }
 
   function eingeschaltet(id) {
@@ -60,16 +63,21 @@ const FEATURES = (() => {
 
   // Bausteine, die in einem Kurs etwas zeigen (Tab oder Kachel)
   function fuerKurse() {
-    return aktive().filter((f) => f.kursTabs.length || f.widgets.length);
+    return aktive().filter((f) => f.kursTabs.length || f.widgets.length || f.plusAbschnitte.length);
   }
 
   function kursTabs(gruppe, live, d) {
     return sammelnImKurs("kursTabs", d).filter((t) => t.gruppe === gruppe && (!t.nurLive || live) && (!t.fuer || t.fuer(d)))
-      .sort(nachRang);
+      .sort(nachRang)
+      .flatMap((t) => (t.liste ? (d ? t.liste(d) : []).map((x) => ({ gruppe: t.gruppe, zeichnen: t.zeichnen, ...x })) : [t]));
   }
 
   function kursTab(id) {
     return sammeln("kursTabs").find((t) => t.id === id) || null;
+  }
+
+  function plusAbschnitte(d) {
+    return sammelnImKurs("plusAbschnitte", d).sort(nachRang);
   }
 
   function widgets(d) {
@@ -124,6 +132,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, themaKnoepfe, seiten, seite, aktion, tasten,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, plusAbschnitte, themaKnoepfe, seiten, seite, aktion, tasten,
            beiRoute, tour, knoepfeZeichnen };
 })();

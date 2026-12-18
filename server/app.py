@@ -24,14 +24,13 @@ import keyring  # noqa: E402
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, RedirectResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
 
 import ai  # noqa: E402
 import app_platform  # noqa: E402
 import claude_cli  # noqa: E402
 import cli  # noqa: E402
 import core  # noqa: E402
-import course_skills  # noqa: E402
 import courses  # noqa: E402
 import deps  # noqa: E402
 import ecoreps.jobs  # noqa: E402
@@ -304,7 +303,6 @@ def rename_app_data(old: str, new: str) -> None:
     search_index.rename_folder(old, new)
     markdown_docs.rename_folder(old, new)
     projektpaket.rename_folder(old, new)
-    course_skills.rename_folder(old, new)
     features.course_renamed(old, new)
     library.rename_folder(old, new)
     core.log(f"Kurs umbenannt: {old} → {new} (Lernstand und KI-Ergebnisse übernommen)")
@@ -487,19 +485,20 @@ def ai_run(body: AIRequest) -> dict:
 class ShareRequest(BaseModel):
     path: str
     task: Literal["summary", "thema", "flashcards", "original"]
-    target: Literal["telegram", "remarkable"]
+    target: Literal["telegram", "remarkable", "goodnotes"]
 
 
 @app.post("/api/share", dependencies=[api])
 def share(body: ShareRequest) -> dict:
     file = mirror_path(body.path)
     try:
+        send_pdf = {"remarkable": integrations.send_remarkable, "goodnotes": integrations.send_goodnotes}
         if body.task == "original":
-            if body.target != "remarkable":
-                raise HTTPException(400, "Originaldateien gehen nur ans reMarkable")
+            if body.target not in send_pdf:
+                raise HTTPException(400, "Originaldateien gehen nur ans reMarkable oder an GoodNotes")
             if file.suffix.lower() != ".pdf":
-                raise HTTPException(400, "Ans reMarkable gehen nur PDFs")
-            return {"ok": True, "via": integrations.send_remarkable(file)}
+                raise HTTPException(400, "Weitergegeben werden nur PDFs")
+            return {"ok": True, "via": send_pdf[body.target](file)}
         result = ai.load_entry(file).get(body.task)
         if not result:
             raise HTTPException(400, "Noch kein Ergebnis vorhanden")
@@ -513,7 +512,7 @@ def share(body: ShareRequest) -> dict:
         label = "Lernkarten" if body.task == "flashcards" else "Zusammenfassung"
         pdf = integrations.text_to_pdf(integrations.result_as_text(file.stem, body.task, result["output"]),
                                        f"{file.stem} – {label}")
-        return {"ok": True, "via": integrations.send_remarkable(pdf)}
+        return {"ok": True, "via": send_pdf[body.target](pdf)}
     except integrations.ShareError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -533,6 +532,7 @@ def settings() -> dict:
         "telegram": config["telegram"],
         "goodnotes": config["goodnotes"],
         "goodnotes_available": goodnotes.find_app() is not None,
+        "theme": config.get("theme", "system"),
         "notion": bool(config["notion"]),
         "ai_provider": ai_provider(config),
         "claude_model": config.get("claude_model", ai.DEFAULT_CLAUDE_MODEL),
@@ -602,6 +602,7 @@ class SettingsUpdate(BaseModel):
     interval: int | None = None
     schedule_active: bool | None = None
     goodnotes: bool | None = None
+    theme: Literal["system", "hell", "dunkel"] | None = None
     ai_provider: str | None = None
     claude_model: str | None = None
     api_key: str | None = None
@@ -632,6 +633,8 @@ def update_settings(body: SettingsUpdate) -> dict:
         config["interval_minutes"] = body.interval
     if body.goodnotes is not None:
         config["goodnotes"] = body.goodnotes and goodnotes.find_app() is not None
+    if body.theme is not None:
+        config["theme"] = body.theme
     if body.ai_provider in ai.PROVIDERS:
         config["ai_provider"], config["abo_standard"] = body.ai_provider, True
     if body.claude_model in ai.CLAUDE_MODELS:
@@ -739,13 +742,12 @@ def studyhub_data() -> dict:
     anchors = projektpaket.anchors_for([f["pfad"] for f in files_by_module])
     for f in files_by_module:
         f["anker"] = anchors.get(f["pfad"])
-    data["skills"] = studyhub.load_skills()
-    data["kursSkills"] = studyhub.escape_tree(course_skills.load())  # KI-Ausgaben nur maskiert ins HTML
     data["sync"] = {
         "configured": bool(config["uni_id"] and config["target_dir"]), "demo": DEMO, "running": sync_running(),
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
     data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus
+    data["theme"] = config.get("theme", "system")  # Hell/Dunkel (Einstellungen › Darstellung)
     off = features.off_by_course()
     for detail in data["details"].values():
         detail["bausteineAus"] = off.get(detail["kurs"], [])  # in diesem Kurs ausgeblendet
@@ -791,39 +793,6 @@ def studyhub_lernplan(body: LernplanUpdate) -> dict:
         return studyhub.set_state(body.pfad, body.status, body.notiz)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
-
-
-class SkillsUpdate(BaseModel):
-    kurs: str
-    skills: list[str] = Field(max_length=20)
-
-
-@app.patch("/api/studyhub/skills", dependencies=[api])
-def studyhub_skills(body: SkillsUpdate) -> dict:
-    """Hinzugefügte Skills eines Kurses (eigene Tabs wie Glossar, Formelsammlung) dauerhaft merken."""
-    try:
-        return {"skills": studyhub.set_skills(_course(body.kurs), body.skills)}
-    except ValueError as error:
-        raise HTTPException(400, str(error)) from None
-
-
-class SkillCreate(BaseModel):
-    kurs: str
-    skill: str
-
-
-@app.post("/api/studyhub/skill-erstellen", dependencies=[api])
-def studyhub_skill_create(body: SkillCreate) -> dict:
-    """Formelsammlung, Mindmap, Glossar oder Übungsaufgaben eines Kurses mit KI aus allen Kursdokumenten."""
-    course = _course(body.kurs)
-    config = core.load_config()
-    provider = ai_provider(config)
-    files = [(p, core.nfc(p.relative_to(MIRROR_DIR).as_posix())) for p in mirror_files()]
-    try:
-        course_skills.create(course, body.skill, files, provider, provider_model(config, provider))
-    except ai.AIError as error:
-        raise HTTPException(400, str(error)) from None
-    return {"ok": True}
 
 
 class Ausblenden(BaseModel):
@@ -931,6 +900,25 @@ def _after_upload(config: dict) -> None:
         sync.publish(config, state)
         core.save_state(state)
     _index_wake.set()
+
+
+class TreeImport(BaseModel):
+    course: str
+    path: str
+
+
+@app.post("/api/import/takeout", dependencies=[api])
+def import_takeout(body: TreeImport) -> dict:
+    """Eigenen Download (Ordner oder ZIP, im nativen Dialog gewählt) mit Gliederung in einen Kurs übernehmen
+    (Einstellungen › Eigene Downloads importieren, siehe uploads.import_tree)."""
+    config = core.load_config()
+    try:
+        result = uploads.import_tree(config, body.course, Path(body.path))
+    except uploads.UploadError as error:
+        raise HTTPException(400, str(error)) from None
+    if result["dokumente"]:
+        _after_upload(config)
+    return result
 
 
 class SummaryText(BaseModel):

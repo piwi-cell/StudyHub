@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 import ai
 import app as app_module
 import core
+import goodnotes
 import integrations
 from app import app
 
@@ -125,7 +126,6 @@ def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(clie
     studyhub.set_hidden(old, True)
     studyhub.set_hidden(old, False)
     studyhub.set_exam("Statistik", "2099-02-01")
-    studyhub.set_skills("Statistik", ["glossar"])
     assert search_index.index_all([(file, old)]) == 1
 
     answer = client.patch("/api/courses", json={"title": "Statistik [V] (HWS 2026)", "name": "Statistik I"},
@@ -136,13 +136,10 @@ def test_renaming_a_course_keeps_ai_results_learning_state_cards_and_search(clie
     assert client.get(f"/api/ai/result?path={new}", headers=AUTH).json()["flashcards"]
     assert studyhub.load_state()[new]["status"] == "erledigt"
     assert studyhub.load_exams() == {"Statistik I": "2099-02-01"}
-    assert studyhub.load_skills() == {"Statistik I": ["glossar"]}
     data = cards.load(data_dir)
     assert data["reviews"][cards.card_id(new, "Was ist H0?")]["reps"] == 1
     assert [c["kurs"] for c in data["imported"].values()] == ["Statistik I"]
     assert [h["path"] for h in search_index.search_material("Nullhypothese")] == [new]
-    detail = client.get("/api/studyhub", headers=AUTH).json()
-    assert detail["skills"] == {"Statistik I": ["glossar"]}
 
 
 def test_target_folder_must_be_a_full_path(client, monkeypatch):
@@ -154,18 +151,6 @@ def test_target_folder_must_be_a_full_path(client, monkeypatch):
     monkeypatch.setattr(app_module, "sync_running", lambda: True)
     answer = client.patch("/api/settings", json={"target_dir": str(core.APP_DIR / "Ziel")}, headers=AUTH)
     assert answer.status_code == 409 and not (core.APP_DIR / "Ziel").exists()
-
-
-def test_skills_are_saved_per_course(client):
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Statistik", "skills": ["glossar", "mindmap", "glossar"]},
-                        headers=AUTH).json() == {"skills": ["glossar", "mindmap"]}
-    assert client.get("/api/studyhub", headers=AUTH).json()["skills"] == {"Statistik": ["glossar", "mindmap"]}
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Statistik", "skills": ["probeklausur"]},
-                        headers=AUTH).status_code == 400
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Gibt es nicht", "skills": []},
-                        headers=AUTH).status_code == 404
-    assert client.patch("/api/studyhub/skills", json={"kurs": "Statistik", "skills": []}, headers=AUTH).json() == {
-        "skills": []}
 
 
 def test_reveal_only_shows_files_from_the_mirror(client, platform_calls):
@@ -232,8 +217,41 @@ def test_share_learning_topic_and_original(client, monkeypatch):
     assert "S. 2" in output and "Klausurfalle: p-Wert" in output
 
     original = {"path": path, "task": "original", "target": "remarkable"}
-    assert client.post("/api/share", json=original, headers=AUTH).json()["detail"] == "Ans reMarkable gehen nur PDFs"
+    assert client.post("/api/share", json=original, headers=AUTH).json()["detail"] == "Weitergegeben werden nur PDFs"
     assert client.post("/api/share", json={**body, "task": "alles"}, headers=AUTH).status_code == 422
+
+
+def test_share_to_goodnotes(client, monkeypatch):
+    """GoodNotes als Ziel neben reMarkable: Original-PDFs und Zusammenfassungen (als PDF)."""
+    opened = []
+    monkeypatch.setattr(goodnotes, "import_files", lambda paths: opened.extend(paths) or paths)
+    monkeypatch.setattr(integrations, "text_to_pdf", lambda text, name: core.MIRROR_DIR / "x.pdf")
+    pdf = core.MIRROR_DIR / "Statistik/Vorlesung/Folien.pdf"
+    pdf.write_bytes(b"%PDF-1.4")
+    original = {"path": "Statistik/Vorlesung/Folien.pdf", "task": "original", "target": "goodnotes"}
+    assert client.post("/api/share", json=original, headers=AUTH).json() == {"ok": True, "via": "GoodNotes"}
+    assert opened == [pdf]
+
+    path = "Statistik/Vorlesung/07 Tests.txt"
+    entry = ai.load_entry(core.MIRROR_DIR / path)
+    entry["summary"] = {"output": "Kurz und knapp", "created": 1}
+    ai.save_entry(entry, path)
+    summary = {"path": path, "task": "summary", "target": "goodnotes"}
+    assert client.post("/api/share", json=summary, headers=AUTH).json() == {"ok": True, "via": "GoodNotes"}
+    assert opened[-1] == core.MIRROR_DIR / "x.pdf"
+
+    def missing(paths):
+        raise goodnotes.GoodNotesError("Goodnotes für Mac nicht gefunden")
+    monkeypatch.setattr(goodnotes, "import_files", missing)
+    assert "App Store" in client.post("/api/share", json=original, headers=AUTH).json()["detail"]
+
+
+def test_theme_setting(client):
+    """Einstellungen › Darstellung: System, Hell oder Dunkel; /api/studyhub liefert die Wahl mit."""
+    assert client.get("/api/settings", headers=AUTH).json()["theme"] == "system"
+    assert client.patch("/api/settings", json={"theme": "dunkel"}, headers=AUTH).json()["theme"] == "dunkel"
+    assert client.get("/api/studyhub", headers=AUTH).json()["theme"] == "dunkel"
+    assert client.patch("/api/settings", json={"theme": "lila"}, headers=AUTH).status_code == 422
 
 
 def test_questions_about_a_document_appear_in_its_topic(client, monkeypatch):

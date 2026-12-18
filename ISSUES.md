@@ -263,6 +263,28 @@ Schritt 3 · Oberfläche
 - [x] Erstbefüllung beim ersten Start der App, danach nach jedem Abgleich und Upload; Kurs umbenennen zieht mit
 - [ ] Am Mac: nach einem Abgleich `sqlite3 ~/Library/Application\ Support/ILIAS-Sync/kursbibliothek.sqlite3 "select source, count(*) from files group by source"` zeigt plausible Zahlen
 
+### H27 · Lernseiten statt Plus-Knopf (offen, von Claude angelegt)
+**Branch:** `claude/project-thread-u8s6vy` · Wunsch Michael 17.12.
+
+- [x] Baustein `lernseiten`: Seiten je Kurs aus Blöcken (`abschnitt`, `text`, `formel`, `begriff`, `aufgabe`, `mindmap`, `liste`), je Seite ein Tab
+- [x] Fester Katalog (Plus-Knopf mit Formelsammlung, Mindmap, Glossar, Übungsaufgaben), `course_skills.py` und `/api/studyhub/skills|skill-erstellen` entfernt; frühere Ergebnisse werden einmal als Lernseiten übernommen
+- [x] MCP: `list_learning_pages`, `read_learning_page`, `save_learning_page`, `delete_learning_page`; Einweisung ergänzt
+- [x] „+“ (zusammen mit „Bausteine in diesem Fach“) = Neue Lernseite aus freiem Wunsch (KI über alle Kursunterlagen); umbenennen, löschen
+- [x] Aufgaben „Konnte ich“/„Nochmal“; offene unter „Heute dran“
+- [x] Einrichtung: angemeldet → Start bei „Kurse“, Link „Einrichtung erneut durchlaufen“
+- [ ] Am Mac: Claude Desktop legt eine Seite an, sie erscheint als Tab; „Seite erstellen“ mit Claude-Abo; frühere Skills sind als Seiten da
+
+### H28 · Oberfläche nachbessern (Befunde 17.12.)
+**Branch:** `claude/project-thread-v78gse`
+
+- [x] GoodNotes als Ziel neben reMarkable: Original-PDF und Zusammenfassung „an GoodNotes“ im Thema; Einstellungen zeigen GoodNotes immer (mit Hinweis, wenn die Mac-App fehlt)
+- [x] Hell/Dunkel manuell: Einstellungen › Darstellung (Wie macOS, Hell, Dunkel), gilt sofort und ab dem Start ohne Flackern
+- [x] Lernplan-Kachel: gerade erledigter Eintrag bleibt 3 s sichtbar, verblasst und lässt sich mit einem Tipp zurück auf „offen“ setzen
+- [x] Einstellungen: Status-Pillen mittig, Auswahlen brechen um statt über den Rand, Karten in Spalten ohne Lücken
+- [x] Karteikarten löschen: einzelne Karte (zweistufig, ohne Dialog), ganzer Import je Herkunft; KI-Karten werden ausgeblendet
+- [x] Eigene Downloads (Ordner oder ZIP) in einen Kurs importieren, Gliederung bleibt; Videos direkt in den Zielordner
+- [ ] Am Mac: GoodNotes-Weitergabe, Darstellung nach Neustart, Import eines echten ecoreps-Downloads
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

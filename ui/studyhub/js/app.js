@@ -8,7 +8,7 @@
 //   4) Register (Sidebar)
 //   5) Seiten: Startseite, Modulseite
 //   6) Tabs: Übersicht, Dokumente, Lernplan, Zusammenfassung,
-//            Karteikarten, Skill hinzufügen, eigene Skills
+//            Karteikarten; Lernseiten kommen als Baustein (features/lernseiten.js)
 //   7) Router (welche Seite?) & Klicks
 //
 // Navigation läuft über den Teil der URL hinter dem #:
@@ -25,6 +25,7 @@ const zustand = {
   offeneSemester: new Set(DATEN.semester.filter((s) => s.status === "aktuell").map((s) => s.id)),
   animieren: true, // Seite beim nächsten Zeichnen einblenden (nur bei Seitenwechsel)
   features: {}, // eigener Zustand der Bausteine (features.js), je Baustein-ID
+  nachlauf: {}, // Eintrags-ID → Zeitpunkt (ms), bis zu dem ein gerade erledigter Eintrag in „Als Nächstes“ bleibt
 
   // Lernplan
   lernplanFilter: "alles", // alles | nochmal | offen
@@ -37,11 +38,6 @@ const zustand = {
   einfach: new Set(), // Themen in „Einfacher erklären“-Ansicht, z. B. "fima-3"
   zfLaedt: null, // "karten" | "einfach" während einer simulierten KI-Aktion
   zfEditor: null, // Modul-ID, solange dort eine eigene Zusammenfassung geschrieben wird
-
-
-  // Skills
-  skills: { fima: [] }, // hinzugefügte Skills pro Modul (echte Kurse: vom Server, live.js)
-  vorschauOhneZusammenfassung: false,
 };
 
 const STATUS = {
@@ -55,13 +51,8 @@ const STATUS_REIHENFOLGE = ["offen", "inArbeit", "erledigt", "nochmal"];
 
 const AMPEL = { sitzt: "sitzt", unsicher: "unsicher", offen: "offen" };
 
-// Tabs der Modulseite in drei Gruppen. Hinzugefügte Skills kommen vor das „+“.
+// Tabs der Modulseite in drei Gruppen. Lernseiten (Baustein) reihen sich in „Lernen“ ein.
 function tabGruppen(modulId) {
-  const eigeneSkills = (zustand.skills[modulId] || []).map((id) => {
-    const skill = SKILL_KATALOG.find((s) => s.id === id);
-    return { id: `skill-${id}`, name: skill.name, icon: skill.icon, skill: id };
-  });
-
   // Echte Kurse: Lernplan steckt im Tab „Dokumente“ (jede Datei direkt abhaken)
   const live = Boolean(MODUL_DETAILS[modulId]?.live);
   const grundlage = live
@@ -72,12 +63,11 @@ function tabGruppen(modulId) {
     { label: "Start", tabs: [{ id: "uebersicht", name: "Übersicht", icon: "uebersicht" }] },
     { label: "Grundlage", tabs: [...grundlage, ...FEATURES.kursTabs("Grundlage", live, MODUL_DETAILS[modulId])] },
     {
-      label: "Skills",
+      label: "Lernen",
       tabs: [
         { id: "zusammenfassung", name: "Zusammenfassung", icon: "zusammenfassung" },
-        ...FEATURES.kursTabs("Skills", live, MODUL_DETAILS[modulId]), // Tabs der Bausteine (features.js)
-        ...eigeneSkills,
-        { id: "skill-hinzufuegen", name: "Bausteine und Skills", icon: "plus", nurIcon: true },
+        ...FEATURES.kursTabs("Lernen", live, MODUL_DETAILS[modulId]), // Tabs der Bausteine (features.js)
+        { id: "bausteine", name: "Bausteine in diesem Fach", icon: "plus", nurIcon: true },
       ],
     },
   ];
@@ -265,18 +255,23 @@ function setzeStatus(modulId, eintragId, status) {
   m.zeile = `${stand.erledigt} von ${stand.gesamt} ${MODUL_DETAILS[modulId].live ? "erledigt" : "Einträgen"}`;
 }
 
-// Die nächsten Aufgaben aus der Vorlesung (alles, was nicht erledigt ist)
+// Die nächsten Aufgaben aus der Vorlesung (alles, was nicht erledigt ist). Gerade erledigte bleiben
+// NACHLAUF_MS sichtbar und verblassen; so lässt sich ein versehentliches „erledigt“ zurücknehmen.
+const NACHLAUF_MS = 3000;
 function naechsteAufgaben(lp, anzahl = 3) {
   return lp.kapitel
     .flatMap((k) => k.eintraege.map((e) => ({ ...e, kapitel: `${k.nr} ${k.titel}` })))
-    .filter((e) => e.status !== "erledigt")
+    .filter((e) => e.status !== "erledigt" || zustand.nachlauf[e.id] > Date.now())
     .slice(0, anzahl);
 }
 
-function statusKnopf(modulId, e) {
+// imWidget: Kachel „Lernplan“ der Übersicht; dort schaltet „erledigt“ im Nachlauf zurück auf „offen“
+function statusKnopf(modulId, e, imWidget = false) {
   const s = STATUS[e.status];
+  const rueck = imWidget && zustand.nachlauf[e.id] > Date.now();
   return `<button class="status ${s.klasse}" data-aktion="status-weiter" data-modul="${modulId}" data-id="${e.id}"
-    data-fokus="status-${e.id}" aria-label="${e.titel}: Status ${s.label}. Antippen zum Weiterschalten">${s.label}</button>`;
+    ${imWidget ? 'data-widget="1"' : ""} data-fokus="status-${e.id}"
+    aria-label="${e.titel}: Status ${s.label}. ${rueck ? "Antippen setzt zurück auf offen" : "Antippen zum Weiterschalten"}">${s.label}</button>`;
 }
 
 // ---------- 4) Register (Sidebar) ----------
@@ -413,10 +408,9 @@ function seiteModul(modulId, tabId) {
 
   let inhalt;
   if (!d) inhalt = hinweisKeineDaten(m);
-  else if (tab.skill) inhalt = tabSkill(m, d, tab.skill);
   else if (d.live && tab.id === "zusammenfassung") inhalt = LIVE.tabZusammenfassung(m, d);
   else if (TAB_INHALT[tab.id]) inhalt = TAB_INHALT[tab.id](m, d);
-  else inhalt = FEATURES.kursTab(tab.id).zeichnen(m, d); // Tab eines Bausteins
+  else inhalt = (tab.zeichnen || FEATURES.kursTab(tab.id).zeichnen)(m, d, tab); // Tab eines Bausteins
 
   // Echte Kurse: Termin von Hand (m.klausur), anklickbar zum Ändern; Beispielmodul: Mock-Termin
   const klausur = d?.live ? LIVE.klausurBadge(m)
@@ -440,7 +434,7 @@ function seiteModul(modulId, tabId) {
     <div role="tabpanel" aria-label="${tab.name}">${inhalt}</div>`;
 }
 
-// Tabbar mit den Gruppen Start │ Grundlage ┃ Skills
+// Tabbar mit den Gruppen Start │ Grundlage ┃ Lernen
 function tabbar(modulId, aktiverTab) {
   const gruppen = tabGruppen(modulId).map((gruppe, i) => {
     const tabs = gruppe.tabs
@@ -452,8 +446,8 @@ function tabbar(modulId, aktiverTab) {
       })
       .join("");
 
-    // Trenner VOR der Gruppe: dünn nach "Start", kräftig vor "Skills"
-    const trenner = i === 0 ? "" : `<span class="tab-trenner ${gruppe.label === "Skills" ? "stark" : ""}" aria-hidden="true"></span>`;
+    // Trenner VOR der Gruppe: dünn nach "Start", kräftig vor "Lernen"
+    const trenner = i === 0 ? "" : `<span class="tab-trenner ${gruppe.label === "Lernen" ? "stark" : ""}" aria-hidden="true"></span>`;
 
     return `${trenner}
       <div class="tab-gruppe">
@@ -496,15 +490,18 @@ function widgetKopf(titel, iconName, modulId, tabId) {
 function widgetLernplan(m, d) {
   const stand = lernstand(m.id);
   const aufgaben = naechsteAufgaben(d.lernplan)
-    .map((a) => `
-      <li class="zeile">
+    .map((a) => {
+      const rest = a.status === "erledigt" ? zustand.nachlauf[a.id] - Date.now() : 0;
+      return `
+      <li class="zeile ${rest > 0 ? "verblasst" : ""}" ${rest > 0 ? `style="animation-delay:${rest - NACHLAUF_MS}ms"` : ""}>
         <span class="nr">${a.nr}</span>
         <div class="zeile-text">
           <p class="zeile-titel">${a.titel}</p>
-          <p class="klein">${a.kapitel}</p>
+          <p class="klein">${rest > 0 ? "Erledigt · antippen macht es rückgängig" : a.kapitel}</p>
         </div>
-        ${statusKnopf(m.id, a)}
-      </li>`)
+        ${statusKnopf(m.id, a, true)}
+      </li>`;
+    })
     .join("");
 
   return `
@@ -978,53 +975,13 @@ function tabZusammenfassung(m, d) {
     </div>`;
 }
 
-// ---------- 6g) Tab „+ Skill hinzufügen“ ----------
+// ---------- 6g) Tab „+“: Abschnitte der Bausteine (z. B. neue Lernseite) und Bausteine in diesem Fach ----------
 
-function tabSkillHinzufuegen(m, d) {
-  const hatZusammenfassung = d.zusammenfassungFertig && !zustand.vorschauOhneZusammenfassung;
-  const hinzugefuegt = zustand.skills[m.id] || [];
-  // Die Probeklausur gibt es bisher nur mit Beispieldaten
-  const katalog = SKILL_KATALOG.filter((s) => !(d.live && s.id === "probeklausur"));
-
-  const kacheln = katalog.map((s) => {
-    const gesperrt = s.brauchtZusammenfassung && !hatZusammenfassung;
-    const istDa = hinzugefuegt.includes(s.id);
-
-    let fuss;
-    if (gesperrt) {
-      fuss = `<span class="skill-sperre">${icon("schloss", 14)} Erst Zusammenfassung erstellen</span>`;
-    } else if (istDa) {
-      fuss = `<a class="knopf-hell" href="#/modul/${m.id}/skill-${s.id}">${icon("haken", 16)} Öffnen</a>`;
-    } else {
-      fuss = `<button class="knopf-hell" data-aktion="skill-hinzufuegen" data-skill="${s.id}" data-modul="${m.id}">${icon("plus", 16)} Hinzufügen</button>`;
-    }
-
-    return `
-      <article class="skill-kachel glas ${gesperrt ? "gesperrt" : ""}" ${gesperrt ? 'aria-disabled="true"' : ""}>
-        <span class="skill-icon">${icon(s.icon, 22)}</span>
-        <h3>${s.name}</h3>
-        <p>${s.text}</p>
-        <span class="skill-nutzt">${icon("funken", 14)} ${s.nutzt}</span>
-        <div class="skill-fuss">${fuss}</div>
-      </article>`;
-  }).join("");
-
+function tabBausteine(m, d) {
   return `
     <div class="tab-inhalt">
-      ${d.live ? bausteineImFach(m, d) : ""}
-      <div class="skill-kopf">
-        <div>
-          <h2>Skill hinzufügen</h2>
-          <p class="klein">Skills bauen auf deinen Unterlagen auf und erscheinen danach als eigener Tab.</p>
-        </div>
-        ${d.live ? "" : `<button class="knopf-hell" data-aktion="vorschau-umschalten" data-fokus="vorschau" aria-pressed="${zustand.vorschauOhneZusammenfassung}">
-          ${zustand.vorschauOhneZusammenfassung ? "Mit Zusammenfassung ansehen" : "Ansicht ohne Zusammenfassung"}
-        </button>`}
-      </div>
-      <div class="skill-raster mit-aura">
-        <div class="aura" aria-hidden="true"></div>
-        ${kacheln}
-      </div>
+      ${FEATURES.plusAbschnitte(d).map((a) => a.zeichnen(m, d)).join("")}
+      ${d.live ? bausteineImFach(m, d) : '<p class="klein">Bausteine je Fach ein- und ausblenden geht nur mit echten Kursen.</p>'}
     </div>`;
 }
 
@@ -1042,79 +999,6 @@ function bausteineImFach(m, d) {
       ${zeilen || '<p class="klein">Noch kein Baustein eingeschaltet.</p>'}
       <a class="link-alle" href="#/einstellungen">Alle Bausteine in den Einstellungen ${icon("pfeil", 16)}</a>
     </section>`;
-}
-
-// ---------- 6h) Hinzugefügte Skills ----------
-
-function tabSkill(m, d, skillId) {
-  const s = SKILL_KATALOG.find((x) => x.id === skillId);
-  let inhalt = "";
-
-  const leer = (text) => `<div class="platzhalter glas"><div class="platzhalter-icon">${icon(s.icon, 28)}</div><h2>${s.name}</h2><p>${text}</p></div>`;
-  // Echte Kurse: Ergebnis der KI über alle Unterlagen, sonst wie bisher aus den Zusammenfassungen abgeleitet
-  const ki = d.live && skillId !== "probeklausur" ? LIVE.skillInhalt(m, d, skillId) : null;
-
-  if (ki) {
-    inhalt = ki;
-  } else if (skillId === "formelsammlung" && !d.themen.some((t) => t.formeln.length)) {
-    inhalt = leer("In den Zusammenfassungen dieses Moduls wurden noch keine Formeln gefunden.");
-  } else if (skillId === "glossar" && !d.glossar.length) {
-    inhalt = leer("Das Glossar füllt sich aus den „Wichtigen Begriffen“ deiner Zusammenfassungen. Erstelle zuerst eine Zusammenfassung.");
-  } else if (skillId === "probeklausur" && !d.probeklausur.length) {
-    inhalt = leer("Die Probeklausur für echte Kurse kommt als Nächstes: Sie nutzt deine Lernkarten und Altklausuren.");
-  } else if (skillId === "formelsammlung") {
-    inhalt = d.themen.map((t) => `
-      <section class="zf-abschnitt">
-        <h3 class="mini-titel">${t.nr} ${t.titel}</h3>
-        <div class="formel-raster">${t.formeln.map((f) => `
-          <div class="formel glas-stark"><span class="mini">${f.name}</span><div class="formel-ausdruck">${formelAusdruck(f)}</div></div>`).join("")}
-        </div>
-      </section>`).join("");
-  } else if (skillId === "glossar") {
-    inhalt = `<dl class="glossar glas">${d.glossar.map((g) => `<div><dt>${g.begriff}</dt><dd>${g.text}</dd></div>`).join("")}</dl>`;
-  } else if (skillId === "probeklausur") {
-    const summe = d.probeklausur.reduce((n, a) => n + a.punkte, 0);
-    inhalt = `
-      <p class="klein">${d.probeklausur.length} Aufgaben · ${summe} Punkte · 60 Minuten · im Stil von Altklausur_HWS2025.pdf</p>
-      <ol class="aufgaben-liste">${d.probeklausur.map((a, i) => `
-        <li class="glas aufgabe-karte">
-          <div class="aufgabe-kopf"><b>Aufgabe ${i + 1}</b><span class="badge">${a.punkte} Punkte</span><span class="mini">Thema ${a.thema}</span></div>
-          <p>${a.text}</p>
-        </li>`).join("")}
-      </ol>`;
-  } else if (skillId === "mindmap") {
-    inhalt = `
-      <div class="mindmap glas">
-        <div class="mindmap-mitte">${m.name}</div>
-        <div class="mindmap-aeste">${d.themen.map((t) => `
-          <div class="mindmap-ast">
-            <span class="mindmap-thema"><i class="ampel-punkt ampel-${t.stand}"></i>${t.nr} ${t.titel}</span>
-            <div class="mindmap-blaetter">${(t.formeln.length ? t.formeln : t.begriffe || []).slice(0, 8).map((f) => `<span class="chip chip-klein">${f.name}</span>`).join("")}</div>
-          </div>`).join("")}
-        </div>
-      </div>`;
-  } else if (skillId === "uebungsaufgaben") {
-    const quellen = d.dokumente.filter((g) => g.gruppe !== "Vorlesung").flatMap((g) => g.dateien);
-    inhalt = `<ul class="glas liste-karte">${quellen.map((f) => `
-      <li class="zeile"><span class="datei-icon">${icon("lernplan", 18)}</span>
-        <span class="zeile-text"><span class="zeile-titel">${f.name.replace(".pdf", "").replaceAll("_", " ")}</span>
-        <span class="klein">${f.seiten ? `${f.seiten} Seiten` : f.groesse} · ${datumKurz(f.datum)}</span></span></li>`).join("")}</ul>`;
-  }
-
-  return `
-    <div class="tab-inhalt">
-      <div class="skill-kopf">
-        <div>
-          <h2>${icon(s.icon, 22)} ${s.name}</h2>
-          <p class="klein">${d.live && skillId !== "probeklausur" ? "Claude liest dafür alle Unterlagen des Kurses" : s.nutzt}</p>
-        </div>
-        <div class="skill-knoepfe">
-          ${d.live && skillId !== "probeklausur" ? LIVE.skillKnopf(m, d, skillId) : ""}
-          <button class="knopf-hell" data-aktion="skill-entfernen" data-skill="${s.id}" data-modul="${m.id}">Tab entfernen</button>
-        </div>
-      </div>
-      ${inhalt}
-    </div>`;
 }
 
 // ---------- 6i) Platzhalter & Hinweise ----------
@@ -1144,7 +1028,7 @@ const TAB_INHALT = {
   dokumente: tabDokumente,
   lernplan: tabLernplan,
   zusammenfassung: tabZusammenfassung,
-  "skill-hinzufuegen": tabSkillHinzufuegen,
+  bausteine: tabBausteine,
 };
 
 // ---------- 7) Router & Klicks ----------
@@ -1222,8 +1106,23 @@ document.addEventListener("click", (event) => {
     // --- Lernplan ---
     case "status-weiter": {
       const e = findeEintrag(ds.modul, ds.id);
+      if (ds.widget && e.status === "erledigt" && zustand.nachlauf[ds.id] > Date.now()) {
+        delete zustand.nachlauf[ds.id]; // in der Übersicht: versehentlich erledigt → zurück auf offen
+        setzeStatus(ds.modul, ds.id, "offen");
+        neuZeichnen();
+        break;
+      }
       const pos = STATUS_REIHENFOLGE.indexOf(e.status);
-      setzeStatus(ds.modul, ds.id, STATUS_REIHENFOLGE[(pos + 1) % STATUS_REIHENFOLGE.length]);
+      const neu = STATUS_REIHENFOLGE[(pos + 1) % STATUS_REIHENFOLGE.length];
+      setzeStatus(ds.modul, ds.id, neu);
+      if (neu === "erledigt") {
+        const bis = zustand.nachlauf[ds.id] = Date.now() + NACHLAUF_MS;
+        setTimeout(() => {
+          if (zustand.nachlauf[ds.id] !== bis) return; // inzwischen zurückgesetzt oder neu erledigt
+          delete zustand.nachlauf[ds.id];
+          if (document.querySelector(`[data-widget][data-id="${ds.id}"]`)) neuZeichnen();
+        }, NACHLAUF_MS);
+      }
       neuZeichnen();
       break;
     }
@@ -1278,31 +1177,6 @@ document.addEventListener("click", (event) => {
       vorlesen(`${t.titel}. ${einfach ? t.einfacher : t.kernidee} Typische Klausurfalle: ${t.falle}`);
       break;
     }
-    // --- Skills ---
-    case "skill-hinzufuegen":
-    case "skill-entfernen": {
-      const skill = SKILL_KATALOG.find((s) => s.id === ds.skill);
-      const bisher = zustand.skills[ds.modul] || [];
-      const neu = ds.aktion === "skill-hinzufuegen" ? [...bisher, ds.skill] : bisher.filter((id) => id !== ds.skill);
-      // Echte Kurse: auf dem Mac merken (sonst wären die Tabs nach einem Neustart weg)
-      const gespeichert = MODUL_DETAILS[ds.modul]?.live ? LIVE.skillsSpeichern(ds.modul, neu) : Promise.resolve(true);
-      gespeichert.then((ok) => {
-        if (!ok) return;
-        zustand.skills[ds.modul] = neu;
-        if (ds.aktion === "skill-hinzufuegen") {
-          zeigeToast(`${skill.name} hinzugefügt`);
-          location.hash = `#/modul/${ds.modul}/skill-${ds.skill}`;
-        } else {
-          zeigeToast(`${skill.name} entfernt`);
-          location.hash = `#/modul/${ds.modul}/skill-hinzufuegen`;
-        }
-      });
-      break;
-    }
-    case "vorschau-umschalten":
-      zustand.vorschauOhneZusammenfassung = !zustand.vorschauOhneZusammenfassung;
-      neuZeichnen();
-      break;
 
     // Alles, was mit der echten App spricht, steht in live.js
     default:

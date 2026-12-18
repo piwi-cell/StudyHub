@@ -5,6 +5,8 @@ reMarkable hat keine offizielle Schnittstelle. Zwei Wege, der erste verfügbare 
    „USB-Webinterface“ aktiviert, dann nimmt http://10.11.99.1/upload PDFs an.
 2. reMarkable-App für macOS: Die PDF wird mit der App geöffnet, die sie in die Cloud lädt.
 
+GoodNotes: einzelne PDFs mit Goodnotes für Mac öffnen (core/goodnotes.py), das sie per iCloud aufs iPad bringt.
+
 Anki: über das Add-on AnkiConnect (Code 2055492159), das bei laufendem Anki eine lokale Schnittstelle
 auf 127.0.0.1:8765 anbietet (JSON {action, version: 6, params} → {result, error}).
 
@@ -28,6 +30,7 @@ import httpx2 as httpx  # kommt mit dem Anthropic-SDK, gleiche API wie httpx
 import keyring
 import keyring.errors
 
+import goodnotes
 import telegram_bot
 from core import KEYCHAIN_SERVICE, load_config, log
 
@@ -211,6 +214,18 @@ def send_remarkable(pdf: Path) -> str:
     if result.returncode != 0:
         raise ShareError(f"reMarkable-App: {result.stderr.strip() or 'Öffnen fehlgeschlagen'}")
     return "reMarkable-App"
+
+
+def send_goodnotes(pdf: Path) -> str:
+    """Schickt eine PDF an Goodnotes für Mac (landet unsortiert in GoodNotes, per iCloud auch auf dem iPad)."""
+    try:
+        goodnotes.import_files([pdf])
+    except goodnotes.GoodNotesError as error:
+        raise ShareError(f"GoodNotes: {error}. Goodnotes aus dem App Store installieren (ab macOS 15.7) "
+                         "oder den Zielordner in iCloud Drive legen und in GoodNotes importieren") from None
+    except OSError as error:
+        raise ShareError(f"GoodNotes: {error}") from None
+    return "GoodNotes"
 
 
 def text_to_pdf(text: str, name: str) -> Path:

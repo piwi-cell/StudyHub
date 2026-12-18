@@ -5,6 +5,7 @@
 // (server/features/cards/). Jede Karte nennt ihre Datei (pfad); Thema und Lernplan-Eintrag ordnet
 // kartenVon() hier zu. Beispieldaten (daten.js) bringen d.karten schon fertig mit.
 // Bewerten: POST /api/cards/review; Anki: /api/anki/status|import|export; Textdatei: /api/cards/import|export.
+// Löschen: DELETE /api/cards/<id> (KI-Karten werden ausgeblendet), POST /api/cards/delete-origin (ganzer Import).
 // Tasten in der Lernrunde: Leertaste = umdrehen, 1/2/3 = Nochmal/Schwer/Gewusst.
 // =====================================================
 
@@ -13,6 +14,7 @@ const KARTEN = {
   anki: null, // { ready, decks, hinweis } von /api/anki/status, erst nach Klick geladen
   ankiLaeuft: false,
   ankiDeck: "", // zuletzt gewähltes Deck, bleibt nach dem Neuzeichnen ausgewählt
+  loeschen: null, // Karten-ID bzw. „quelle:<Herkunft>“, die nach dem ersten Klick auf Bestätigung wartet
 };
 
 // Stapel eines Kurses im Format der Oberfläche (d.karten); bei echten Kursen einmal je Laden berechnet
@@ -237,7 +239,11 @@ function tabKarteikarten(m, d) {
 
       <div class="karten-fuss">
         ${statistik}
-        <button class="link-leise" data-aktion="karte-melden">${icon("flagge", 14)} Karte als falsch melden</button>
+        <span>
+          <button class="link-leise" data-aktion="karte-melden">${icon("flagge", 14)} Karte als falsch melden</button>
+          ${d.live && karte.id ? `· <button class="link-leise ${KARTEN.loeschen === karte.id ? "link-warnung" : ""}" data-aktion="karte-loeschen" data-modul="${m.id}" data-id="${karte.id}">
+            ${KARTEN.loeschen === karte.id ? "Wirklich löschen? Nochmal klicken" : "Karte löschen"}</button>` : ""}
+        </span>
       </div>
       ${werkzeuge}
     </div>`;
@@ -284,6 +290,15 @@ function kartenWerkzeuge(m, d) {
         <span class="mini-titel">Anki</span>
         ${anki}
       </div>
+${(d.features?.cards?.herkuenfte || []).length ? `
+      <div class="werkzeug-reihe">
+        <span class="mini-titel">Eigene Karten</span>
+        ${d.features.cards.herkuenfte.map((h) => {
+          const schluessel = `quelle:${h.roh}`;
+          return `<button class="knopf-hell ${KARTEN.loeschen === schluessel ? "knopf-warnung" : ""}" data-aktion="karten-herkunft-loeschen" data-modul="${m.id}" data-quelle="${esc(h.roh)}">
+            ${KARTEN.loeschen === schluessel ? `${h.anzahl} Karten wirklich löschen?` : `${h.quelle} (${h.anzahl}) löschen`}</button>`;
+        }).join("")}
+      </div>` : ""}
       <div class="werkzeug-reihe">
         <span class="mini-titel">Textdatei</span>
         <button class="knopf-hell" data-aktion="karten-textimport" data-modul="${m.id}">${icon("plus", 16)} Importieren</button>
@@ -341,7 +356,7 @@ function kartenWeitergeben(m, d, t) {
 
 FEATURES.register({
   id: "cards",
-  kursTabs: [{ id: "karteikarten", name: "Karteikarten", icon: "karten", gruppe: "Skills", rang: 10, zeichnen: tabKarteikarten }],
+  kursTabs: [{ id: "karteikarten", name: "Karteikarten", icon: "karten", gruppe: "Lernen", rang: 10, zeichnen: tabKarteikarten }],
   name: "Karteikarten",
   widgets: [{ id: "karteikarten", rang: 20, zeichnen: widgetKarteikarten }],
   themaKnoepfe: [
@@ -399,6 +414,12 @@ FEATURES.register({
       neuZeichnen();
     },
     "karte-melden": () => zeigeToast("Danke! Die Karte wird geprüft."),
+    // Zweistufig ohne Dialogfenster: erster Klick fragt nach, zweiter löscht; nach 4 s verfällt die Nachfrage
+    "karte-loeschen": (ds) => kartenLoeschen(ds.id, () => api(`/api/cards/${ds.id}`, { method: "DELETE" })
+      .then((r) => (r.art === "ki" ? "Karte gelöscht (erscheint auch nach neuem Erstellen nicht mehr)" : "Karte gelöscht"))),
+    "karten-herkunft-loeschen": (ds) => kartenLoeschen(`quelle:${ds.quelle}`, () => api("/api/cards/delete-origin",
+      { method: "POST", body: { kurs: MODUL_DETAILS[ds.modul].kurs, quelle: ds.quelle } })
+      .then((r) => `${r.geloescht} Karten gelöscht`)),
     "karten-anki-verbinden": async () => {
       KARTEN.anki = await api("/api/anki/status").catch((f) => ({ ready: false, decks: [], hinweis: f.message }));
       neuZeichnen();
@@ -432,6 +453,26 @@ FEATURES.register({
   },
   tour: [{ ziel: '.tab[href$="/karteikarten"]', text: "Karteikarten mit Wiederholung nach Plan, auch aus Anki." }],
 });
+
+let loeschenTimer = null;
+async function kartenLoeschen(schluessel, ausfuehren) {
+  clearTimeout(loeschenTimer);
+  if (KARTEN.loeschen !== schluessel) {
+    KARTEN.loeschen = schluessel;
+    loeschenTimer = setTimeout(() => { KARTEN.loeschen = null; neuZeichnen(); }, 4000);
+    neuZeichnen();
+    return;
+  }
+  KARTEN.loeschen = null;
+  try {
+    const meldung = await ausfuehren();
+    await LIVE.laden();
+    zeigeToast(meldung);
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+  neuZeichnen();
+}
 
 async function ankiAustausch(ds, importieren) {
   const d = MODUL_DETAILS[ds.modul];
