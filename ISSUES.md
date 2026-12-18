@@ -285,6 +285,18 @@ Schritt 3 · Oberfläche
 - [x] Eigene Downloads (Ordner oder ZIP) in einen Kurs importieren, Gliederung bleibt; Videos direkt in den Zielordner
 - [ ] Am Mac: GoodNotes-Weitergabe, Darstellung nach Neustart, Import eines echten ecoreps-Downloads
 
+### H29 · Kein Datenverlust bei parallelem Speichern
+**Branch:** `claude/project-thread-x4z7b6`
+
+Hintergrund-Abgleich (launchd), App und MCP schreiben dieselben JSON-Dateien. Bisher teilten sich alle Schreiber
+die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne Sperre.
+
+- [x] `core.save_json` schreibt über eine eigene, versteckte Zwischendatei je Vorgang und ersetzt atomar
+- [x] Dateisperre `core.locked()` (flock über `app_platform.lock`, im Prozess wiederholt betretbar); `update_config`, `update_state`, `update_json` sperren
+- [x] Server-Stellen mit Lesen-Ändern-Schreiben von `config.json`/`state.json` laufen gesperrt oder über `update_config`
+- [x] Tests: parallele Threads und Prozesse verlieren keine Änderung, Leser sehen nie halbe Dateien
+- [ ] Am Mac: App offen lassen, Abgleich läuft, währenddessen Einstellungen ändern
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

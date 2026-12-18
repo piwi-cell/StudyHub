@@ -5,7 +5,7 @@ import subprocess
 from pathlib import Path
 
 from . import _launchd
-from ._posix import is_locked, try_lock  # noqa: F401 (Teil der Backend-Schnittstelle)
+from ._posix import is_locked, lock, try_lock  # noqa: F401 (Teil der Backend-Schnittstelle)
 from .base import Capabilities, Job
 
 

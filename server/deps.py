@@ -66,5 +66,5 @@ def ai_provider(config: dict) -> str:
     """Gewählter KI-Anbieter. Einmalige Umstellung: das Claude-Abo (headless) wird Standard."""
     if not config.get("abo_standard"):
         config["ai_provider"], config["abo_standard"] = ai.DEFAULT_PROVIDER, True
-        core.save_config(config)
+        core.update_config(lambda fresh: fresh.update(ai_provider=ai.DEFAULT_PROVIDER, abo_standard=True))
     return config.get("ai_provider", ai.DEFAULT_PROVIDER)
