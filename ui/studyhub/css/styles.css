@@ -1943,5 +1943,14 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Baustein ecoreps: Kursseite im Tab (features/ecoreps.js) */
 .ecoreps-tab { margin-top: 4px; }
-.ecoreps-rahmen { display: block; width: 100%; height: calc(100vh - 230px); min-height: 480px; border: 0;
+.ecoreps-leiste, .ecoreps-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ecoreps-leiste { justify-content: space-between; margin-bottom: 10px; }
+.ecoreps-knoepfe { margin-top: auto; }
+.ecoreps-videos { position: relative; }
+.ecoreps-videos > summary { list-style: none; cursor: pointer; }
+.ecoreps-videos > summary::-webkit-details-marker { display: none; }
+.ecoreps-videos > ul { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: min(460px, 80vw);
+  max-height: 60vh; overflow: auto; background: var(--canvas); }
+.fach-bausteine { margin-bottom: 24px; }
+.ecoreps-rahmen { display: block; width: 100%; height: calc(100vh - 280px); min-height: 480px; border: 0;
   border-radius: 12px; background: transparent; } /* die Seite bringt Hell und Dunkel selbst mit */

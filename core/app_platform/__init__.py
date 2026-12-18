@@ -47,6 +47,11 @@ def open_path(path: Path) -> None:
     backend.open_path(Path(path))
 
 
+def play_video(path: Path) -> None:
+    """Video im Player des Systems öffnen (macOS: QuickTime Player, sonst die Standard-App)."""
+    backend.play_video(Path(path))
+
+
 def reveal(path: Path) -> None:
     """Datei im Dateimanager zeigen und auswählen."""
     backend.reveal(Path(path))

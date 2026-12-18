@@ -23,6 +23,10 @@ def open_path(path: Path) -> None:
     _todo("open_path")
 
 
+def play_video(path: Path) -> None:
+    _todo("play_video")
+
+
 def reveal(path: Path) -> None:
     _todo("reveal")
 

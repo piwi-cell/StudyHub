@@ -164,7 +164,8 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Erkennung:** `ecoreps.*(nicht angemeldet|verweigert den Zugriff)`
 - **Ursache:** Die gespeicherte Browsersitzung (`ecoreps/profile/` im Datenordner) ist abgelaufen, oder der Kurs ist für das Konto nicht freigeschaltet (HTTP 401/403).
 - **Prüfung:** Ist der Kurs im Browser unter ecoreps.de mit demselben Konto sichtbar?
-- **Lösung:** Einstellungen › ecoreps › Anmelden, im Fenster einloggen, dann erneut abgleichen. Profilordner nicht von Hand ändern.
+- **Lösung:** Einstellungen › ecoreps › Anmelden, im Fenster einloggen, dann erneut abgleichen. Das Fenster geht von selbst zur Anmeldeseite und schließt sich nach der Anmeldung. Profilordner nicht von Hand ändern.
+- **Verwandt:** „ecoreps.de antwortet nicht“: Die Kursseite lud zweimal 30 Sekunden lang nicht (Protokoll `ecoreps: Kursseite lädt nicht`), meist die Internetverbindung. „noch ein ecoreps-Fenster von StudyHub offen“: altes Anmeldefenster schließen.
 
 ### F22 · ecoreps: Chrome fehlt, Chromium lädt nicht
 - **Symptom:** ecoreps-Anmeldung oder -Abgleich meldet „Chromium konnte nicht geladen werden“.
@@ -223,6 +224,6 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F30 · ecoreps: Kursseite fehlt, ist leer oder Tab „ecoreps“ fehlt
 - **Symptom:** Im Zielordner gibt es kein `<Kurs>/ecoreps/Kursseite.html`, Kapitel zeigen „Noch nicht abgeglichen“, Bilder fehlen, oder der Kurs hat in StudyHub keinen Tab „ecoreps“.
 - **Erkennung:** `ecoreps: Kursseite`
-- **Ursache:** Die Seite entsteht am Ende jedes ecoreps-Abgleichs nur aus gespeicherten Daten (`ecoreps/<kürzel>/`); ohne Zielordner wird keine Datei geschrieben. Kapitel ohne gespeicherte Rohantwort (Abgleich abgebrochen) erscheinen als „Noch nicht abgeglichen“. Der Tab braucht den eingeschalteten Baustein „ecoreps“ (Einstellungen › Bausteine) und einen Kursordner mit zugeordnetem und mindestens einmal abgeglichenem ecoreps-Kurs.
+- **Ursache:** Die Seite entsteht am Ende jedes ecoreps-Abgleichs nur aus gespeicherten Daten (`ecoreps/<kürzel>/`); ohne Zielordner wird keine Datei geschrieben. Kapitel ohne gespeicherte Rohantwort (Abgleich abgebrochen) erscheinen als „Noch nicht abgeglichen“. Der Tab braucht den eingeschalteten Baustein „ecoreps“ (Einstellungen › Bausteine) und einen Kursordner mit zugeordnetem und mindestens einmal abgeglichenem ecoreps-Kurs; außerdem lässt er sich je Fach ausblenden (Tab „+“ › Bausteine in diesem Fach, `config.json` → `features.ecoreps.kurse_aus`).
 - **Prüfung:** Zielordner gesetzt? `ecoreps/kurse.json` ordnet den Kurs dem richtigen Kursordner zu? `ecoreps/<kürzel>/course.json` vorhanden? Baustein an?
-- **Lösung:** Zielordner wählen und abgleichen; Baustein einschalten. Videos in der Seite spielen nur, wenn „Videos herunterladen“ an ist; sonst steht dort ein Link zu ecoreps.
+- **Lösung:** „Im Browser öffnen“ im Tab „ecoreps“ schreibt die Datei neu, auch ohne Abgleich. Sonst Zielordner wählen und abgleichen; Baustein einschalten. Videos in der Seite spielen nur, wenn „Videos herunterladen“ an ist; sonst steht dort ein Link zu ecoreps.

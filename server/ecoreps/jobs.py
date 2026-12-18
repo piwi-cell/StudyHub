@@ -29,6 +29,7 @@ def _start(task: str, slug: str, work) -> bool:
             try:
                 _state["ergebnis"] = work()
             except fetch.LoginRequired as error:
+                store.set_logged_in(False)
                 _state["fehler"], _state["anmelden"] = str(error), True
             except Exception as error:
                 _state["fehler"] = str(error)
@@ -41,7 +42,8 @@ def _start(task: str, slug: str, work) -> bool:
 
 def start_login(slug: str) -> bool:
     store._slug(slug)
-    return _start("anmeldung", slug, lambda: {"nutzer": fetch.login(slug)})
+    return _start("anmeldung", slug, lambda: {"nutzer": fetch.login(
+        slug, progress=lambda text: _state.update(fortschritt={"text": text}))})
 
 
 def start_sync(slug: str, on_done=None) -> bool:
@@ -84,7 +86,7 @@ def status() -> dict:
     return {
         "laeuft": running(),
         "aufgabe": dict(_state),
-        "angemeldet": fetch.has_profile(),  # Profil vorhanden; ob die Sitzung noch gilt, zeigt erst der Abruf
+        "angemeldet": fetch.has_profile() and store.logged_in() is True,  # zuletzt erkannt bzw. nicht abgelehnt
         "kurse": [_course_info(slug, folder, settings) for slug, folder in sorted(store.course_folders().items())],
         "einstellungen": settings,
     }

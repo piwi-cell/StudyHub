@@ -5,7 +5,7 @@
 // fest in index.html nach features.js und vor app.js). Andockstellen:
 //   kursTabs: [{ id, name, icon, gruppe: "Grundlage" | "Skills", rang, zeichnen: (m, d) => html, nurLive,
 //               fuer: (d) => bool }]                             fuer: Tab nur bei passenden Kursen (optional)
-//   widgets:  [{ id, rang, zeichnen: (m, d) => html }]          Kachel im Tab „Übersicht“ eines Kurses
+//   widgets:  [{ id, rang, zeichnen: (m, d) => html, fuer }]    Kachel im Tab „Übersicht“ eines Kurses
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
@@ -54,8 +54,17 @@ const FEATURES = (() => {
   const nachRang = (a, b) => (a.rang ?? 50) - (b.rang ?? 50);
   const sammeln = (feld) => aktive().flatMap((f) => f[feld]);
 
+  // In diesem Kurs sichtbar? (Schalter „Bausteine in diesem Fach“, d.bausteineAus vom Server)
+  const imKurs = (id, d) => !d?.bausteineAus?.includes(id);
+  const sammelnImKurs = (feld, d) => aktive().filter((f) => imKurs(f.id, d)).flatMap((f) => f[feld]);
+
+  // Bausteine, die in einem Kurs etwas zeigen (Tab oder Kachel)
+  function fuerKurse() {
+    return aktive().filter((f) => f.kursTabs.length || f.widgets.length);
+  }
+
   function kursTabs(gruppe, live, d) {
-    return sammeln("kursTabs").filter((t) => t.gruppe === gruppe && (!t.nurLive || live) && (!t.fuer || t.fuer(d)))
+    return sammelnImKurs("kursTabs", d).filter((t) => t.gruppe === gruppe && (!t.nurLive || live) && (!t.fuer || t.fuer(d)))
       .sort(nachRang);
   }
 
@@ -63,13 +72,13 @@ const FEATURES = (() => {
     return sammeln("kursTabs").find((t) => t.id === id) || null;
   }
 
-  function widgets() {
-    return sammeln("widgets");
+  function widgets(d) {
+    return sammelnImKurs("widgets", d).filter((w) => !w.fuer || w.fuer(d));
   }
 
   // Knöpfe der Bausteine zu einem Thema im Tab „Zusammenfassung“ (ort: "aktionen" oder "weitergabe")
   function themaKnoepfe(ort, m, d, t) {
-    return sammeln("themaKnoepfe").filter((k) => k.ort === ort).map((k) => k.zeichnen(m, d, t)).join("");
+    return sammelnImKurs("themaKnoepfe", d).filter((k) => k.ort === ort).map((k) => k.zeichnen(m, d, t)).join("");
   }
 
   function seiten() {
@@ -115,6 +124,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, kursTabs, kursTab, widgets, themaKnoepfe, seiten, seite, aktion, tasten,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, themaKnoepfe, seiten, seite, aktion, tasten,
            beiRoute, tour, knoepfeZeichnen };
 })();

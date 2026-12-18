@@ -1,22 +1,54 @@
 // =====================================================
 // Baustein „ecoreps“ (Tab im Kurs): Kursseite mit aufklappbaren Videos, offline
 //
-// Daten: /api/studyhub → details[<Modul>].features.ecoreps = { kurs } (server/features/ecoreps/), nur bei
+// Daten: /api/studyhub → details[<Modul>].features.ecoreps = { kurs, videos: [{ id, titel, bereich }] } (server/features/ecoreps/), nur bei
 // Kursordnern mit zugeordnetem ecoreps-Kurs; sonst gibt es den Tab nicht. Die Seite selbst kommt fertig vom
 // Server (GET /api/ecoreps/seite/<kurs>, ecoreps/site.py) und läuft in einem iframe; Bilder und Videos über
 // /api/ecoreps/medien/… Dieselbe Seite liegt als Datei Kursseite.html im Zielordner.
+// Kachel in der Übersicht und Leiste über der Seite: geladene Videos in QuickTime (POST …/video/<id>/oeffnen) und
+// „Im Browser öffnen“ (POST /api/ecoreps/seite/<kurs>/browser: Kursseite.html, läuft auch ohne StudyHub).
 // Klick auf eine Videokarte im PDF mit Einstellung „StudyHub“: main.py ruft ecorepsOeffnen(Kursordner, Video).
 // =====================================================
 
 const ECOREPS_SEITE = { video: "" }; // Sprungziel für die nächste Anzeige (#v-<vimeo-id>)
 
+const ecorepsDa = (d) => Boolean(d?.features?.ecoreps?.kurs);
+
+const ecorepsBrowserKnopf = (kurs) =>
+  `<button class="knopf-hell" data-aktion="ecoreps-browser" data-kurs="${esc(kurs)}">Im Browser öffnen</button>`;
+
+const ecorepsVideoZeile = (kurs, v) => `
+  <li>
+    <button class="zeile dok-zeile" data-aktion="ecoreps-video" data-kurs="${esc(kurs)}" data-video="${esc(v.id)}" title="In QuickTime öffnen">
+      <span class="datei-icon" aria-hidden="true">▶</span>
+      <span class="zeile-text"><span class="zeile-titel">${v.titel}</span><span class="klein">${v.bereich}</span></span>
+    </button>
+  </li>`;
+
+function widgetEcoreps(m, d) {
+  const { kurs, videos = [] } = d.features.ecoreps;
+  return `
+    <article class="widget glas">
+      ${widgetKopf("ecoreps", "probeklausur", m.id, "ecoreps")}
+      <p class="klein">${videos.length ? `${anzahl(videos.length, "Video", "Videos")} geladen · Klick öffnet QuickTime` : "Noch keine Videos geladen (Einstellungen › ecoreps)"}</p>
+      ${videos.length ? `<ul class="liste-zeilen">${videos.slice(0, 4).map((v) => ecorepsVideoZeile(kurs, v)).join("")}</ul>` : ""}
+      <div class="ecoreps-knoepfe"><a class="knopf-hell" href="#/modul/${m.id}/ecoreps">Kapitel ansehen</a>${ecorepsBrowserKnopf(kurs)}</div>
+    </article>`;
+}
+
 function tabEcoreps(m, d) {
-  const kurs = d.features.ecoreps.kurs;
+  const { kurs, videos = [] } = d.features.ecoreps;
   const ziel = ECOREPS_SEITE.video ? `#v-${encodeURIComponent(ECOREPS_SEITE.video)}` : "";
   ECOREPS_SEITE.video = "";
   const src = `/api/ecoreps/seite/${encodeURIComponent(kurs)}?t=${encodeURIComponent(LIVE.token)}${ziel}`;
   return `
     <section class="ecoreps-tab">
+      <div class="ecoreps-leiste">
+        ${videos.length ? `<details class="ecoreps-videos"><summary class="knopf-hell">${anzahl(videos.length, "Video", "Videos")} in QuickTime</summary>
+          <ul class="glas-stark liste-karte">${videos.map((v) => ecorepsVideoZeile(kurs, v)).join("")}</ul></details>`
+    : '<span class="klein">Noch keine Videos geladen (Einstellungen › ecoreps)</span>'}
+        ${ecorepsBrowserKnopf(kurs)}
+      </div>
       <iframe class="ecoreps-rahmen" src="${esc(src)}" title="ecoreps-Kursseite ${esc(m.name)}"></iframe>
     </section>`;
 }
@@ -37,8 +69,28 @@ window.ecorepsOeffnen = (ordner, video) => {
 
 FEATURES.register({
   id: "ecoreps",
+  name: "ecoreps",
+  fehltImKurs: (d) => (ecorepsDa(d) ? "" : "Noch kein abgeglichener ecoreps-Kurs für dieses Fach (Einstellungen › ecoreps)"),
+  widgets: [{ id: "ecoreps", rang: 15, fuer: ecorepsDa, zeichnen: widgetEcoreps }],
   kursTabs: [{
     id: "ecoreps", name: "ecoreps", icon: "probeklausur", gruppe: "Grundlage", rang: 20, nurLive: true,
-    fuer: (d) => Boolean(d?.features?.ecoreps?.kurs), zeichnen: tabEcoreps,
+    fuer: ecorepsDa, zeichnen: tabEcoreps,
   }],
+  aktionen: {
+    "ecoreps-video": async (ds) => {
+      try {
+        await api(`/api/ecoreps/medien/${encodeURIComponent(ds.kurs)}/video/${encodeURIComponent(ds.video)}/oeffnen`, { method: "POST" });
+      } catch (fehler) {
+        zeigeToast(fehler.message);
+      }
+    },
+    "ecoreps-browser": async (ds) => {
+      zeigeToast("Kursseite wird im Browser geöffnet …");
+      try {
+        await api(`/api/ecoreps/seite/${encodeURIComponent(ds.kurs)}/browser`, { method: "POST" });
+      } catch (fehler) {
+        zeigeToast(fehler.message);
+      }
+    },
+  },
 });
