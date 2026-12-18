@@ -27,6 +27,16 @@ def test_lock_is_exclusive_and_released_on_close(tmp_path):
     assert not app_platform.is_locked(tmp_path / "fehlt")
 
 
+def test_blocking_lock_excludes_others_until_closed(tmp_path):
+    path = tmp_path / "neu/.config.json.lock"
+    held = app_platform.lock(path)
+    assert app_platform.try_lock(path) is None
+    held.close()
+    again = app_platform.try_lock(path)
+    assert again is not None
+    again.close()
+
+
 def test_append_mode_keeps_content(tmp_path):
     path = tmp_path / ".app.lock"
     path.write_text("4711 99\n", encoding="utf-8")

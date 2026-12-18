@@ -227,3 +227,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Die Seite entsteht am Ende jedes ecoreps-Abgleichs nur aus gespeicherten Daten (`ecoreps/<kürzel>/`); ohne Zielordner wird keine Datei geschrieben. Kapitel ohne gespeicherte Rohantwort (Abgleich abgebrochen) erscheinen als „Noch nicht abgeglichen“. Der Tab braucht den eingeschalteten Baustein „ecoreps“ (Einstellungen › Bausteine) und einen Kursordner mit zugeordnetem und mindestens einmal abgeglichenem ecoreps-Kurs; außerdem lässt er sich je Fach ausblenden (Tab „+“ › Bausteine in diesem Fach, `config.json` → `features.ecoreps.kurse_aus`).
 - **Prüfung:** Zielordner gesetzt? `ecoreps/kurse.json` ordnet den Kurs dem richtigen Kursordner zu? `ecoreps/<kürzel>/course.json` vorhanden? Baustein an?
 - **Lösung:** „Im Browser öffnen“ im Tab „ecoreps“ schreibt die Datei neu, auch ohne Abgleich. Sonst Zielordner wählen und abgleichen; Baustein einschalten. Videos in der Seite spielen nur, wenn „Videos herunterladen“ an ist; sonst steht dort ein Link zu ecoreps.
+
+### F31 · Versteckte `.…lock`- und `.…tmp`-Dateien im Datenordner
+- **Symptom:** Im Datenordner liegen `.config.json.lock`, `.state.json.lock` o. ä.; selten eine `.<name>.json.<zufall>.tmp`.
+- **Erkennung:** keine Meldung im Protokoll (gewollt).
+- **Ursache:** Abgleich, App und MCP schreiben dieselben JSON-Dateien. Lese-Ändere-Schreib-Vorgänge sperren die Datei über die `.lock`-Datei daneben (`core.locked`, flock); jede Speicherung schreibt erst in eine eigene `.tmp`-Datei und ersetzt dann atomar. Eine `.tmp`-Datei bleibt nur nach einem harten Absturz mitten im Schreiben übrig; die eigentliche Datei ist dann unversehrt (alter Stand).
+- **Prüfung:** Hängt ein Speichern (App reagiert bei Einstellungen nicht)? `lsof <Datenordner>/.config.json.lock` zeigt, welcher Prozess die Sperre hält.
+- **Lösung:** `.lock`-Dateien nicht löschen (harmlos, werden wiederverwendet). Übrig gebliebene `.tmp`-Dateien dürfen weg. Hält ein hängender Prozess die Sperre, diesen beenden; die Sperre löst sich mit dem Prozessende.

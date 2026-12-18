@@ -10,7 +10,7 @@ import tempfile
 from pathlib import Path
 
 from . import _launchd
-from ._posix import is_locked, try_lock  # noqa: F401 (Teil der Backend-Schnittstelle)
+from ._posix import is_locked, lock, try_lock  # noqa: F401 (Teil der Backend-Schnittstelle)
 from .base import Capabilities, Job
 
 CALLS: list[tuple] = []  # (Funktion, Argumente …), z. B. ("reveal", "/pfad/datei.pdf")

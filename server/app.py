@@ -280,17 +280,18 @@ class CourseUpdate(BaseModel):
 def update_course(update: CourseUpdate) -> dict:
     if sync_running():
         raise HTTPException(409, "Gerade läuft ein Abgleich, bitte gleich noch einmal versuchen")
-    config, state = core.load_config(), core.load_state()
-    if update.title not in config["courses"]:
-        raise HTTPException(404, "Kurs nicht gefunden")
-    if update.sync is not None:
-        config["courses"][update.title]["sync"] = update.sync
-    old = config["courses"][update.title]["name"]
-    if update.name:
-        if not cli.rename_course(config, state, update.title, update.name):
-            raise HTTPException(409, f"„{courses.safe_folder_name(update.name)}“ ist schon vergeben")
-    core.save_config(config)
-    core.save_state(state)
+    with core.locked(core.CONFIG_FILE), core.locked(core.STATE_FILE):
+        config, state = core.load_config(), core.load_state()
+        if update.title not in config["courses"]:
+            raise HTTPException(404, "Kurs nicht gefunden")
+        if update.sync is not None:
+            config["courses"][update.title]["sync"] = update.sync
+        old = config["courses"][update.title]["name"]
+        if update.name:
+            if not cli.rename_course(config, state, update.title, update.name):
+                raise HTTPException(409, f"„{courses.safe_folder_name(update.name)}“ ist schon vergeben")
+        core.save_config(config)
+        core.save_state(state)
     if (new := config["courses"][update.title]["name"]) != old:
         rename_app_data(old, new)
     return {"ok": True}
@@ -314,9 +315,7 @@ class IncludeNew(BaseModel):
 
 @app.post("/api/courses/include-new", dependencies=[api])
 def include_new(body: IncludeNew) -> dict:
-    config = core.load_config()
-    config["include_new_courses"] = body.include_new
-    core.save_config(config)
+    core.update_config(lambda config: config.update(include_new_courses=body.include_new))
     return {"ok": True}
 
 
@@ -615,44 +614,48 @@ class SettingsUpdate(BaseModel):
 
 @app.patch("/api/settings", dependencies=[api])
 def update_settings(body: SettingsUpdate) -> dict:
-    config, state = core.load_config(), core.load_state()
-    if body.target_dir is not None:
-        target = Path(body.target_dir.strip()).expanduser()
-        if not body.target_dir.strip() or not target.is_absolute():
-            raise HTTPException(400, "Bitte einen vollständigen Ordnerpfad angeben, z. B. ~/Documents/ILIAS")
-        if str(target) != config["target_dir"] and sync_running():
-            raise HTTPException(409, "Gerade läuft ein Abgleich, bitte danach den Zielordner ändern")
-        try:
-            target.mkdir(parents=True, exist_ok=True)
-        except OSError as error:
-            raise HTTPException(400, f"Ordner lässt sich nicht anlegen ({error.strerror})") from None
-        if str(target) != config["target_dir"]:
-            config["target_dir"] = str(target)
-            state["published"] = {}  # in den neuen Ordner alles einmal kopieren
-    if body.interval in (30, 60):
-        config["interval_minutes"] = body.interval
-    if body.goodnotes is not None:
-        config["goodnotes"] = body.goodnotes and goodnotes.find_app() is not None
-    if body.theme is not None:
-        config["theme"] = body.theme
-    if body.ai_provider in ai.PROVIDERS:
-        config["ai_provider"], config["abo_standard"] = body.ai_provider, True
-    if body.claude_model in ai.CLAUDE_MODELS:
-        config["claude_model"] = body.claude_model
-    if body.api_key is not None:
-        ai.set_api_key(body.api_key)
-    if body.openai_model in ai.OPENAI_MODELS:
-        config["openai_model"] = body.openai_model
-    if body.openai_key is not None:
-        ai.set_openai_key(body.openai_key)
-    if body.gemini_model in ai.GEMINI_MODELS:
-        config["gemini_model"] = body.gemini_model
-    if body.gemma_api_model in ai.GEMMA_API_MODELS:
-        config["gemma_api_model"] = body.gemma_api_model
-    if body.google_key is not None:
-        ai.set_google_key(body.google_key)
-    core.save_config(config)
-    core.save_state(state)
+    # Gesperrt, damit ein gleichzeitiger Abgleich (update_config) keine Änderung überschreibt oder verliert
+    with core.locked(core.CONFIG_FILE), core.locked(core.STATE_FILE):
+        config, state = core.load_config(), None  # state nur laden, wenn der Zielordner wechselt
+        if body.target_dir is not None:
+            target = Path(body.target_dir.strip()).expanduser()
+            if not body.target_dir.strip() or not target.is_absolute():
+                raise HTTPException(400, "Bitte einen vollständigen Ordnerpfad angeben, z. B. ~/Documents/ILIAS")
+            if str(target) != config["target_dir"] and sync_running():
+                raise HTTPException(409, "Gerade läuft ein Abgleich, bitte danach den Zielordner ändern")
+            try:
+                target.mkdir(parents=True, exist_ok=True)
+            except OSError as error:
+                raise HTTPException(400, f"Ordner lässt sich nicht anlegen ({error.strerror})") from None
+            if str(target) != config["target_dir"]:
+                config["target_dir"] = str(target)
+                state = core.load_state()
+                state["published"] = {}  # in den neuen Ordner alles einmal kopieren
+        if body.interval in (30, 60):
+            config["interval_minutes"] = body.interval
+        if body.goodnotes is not None:
+            config["goodnotes"] = body.goodnotes and goodnotes.find_app() is not None
+        if body.theme is not None:
+            config["theme"] = body.theme
+        if body.ai_provider in ai.PROVIDERS:
+            config["ai_provider"], config["abo_standard"] = body.ai_provider, True
+        if body.claude_model in ai.CLAUDE_MODELS:
+            config["claude_model"] = body.claude_model
+        if body.api_key is not None:
+            ai.set_api_key(body.api_key)
+        if body.openai_model in ai.OPENAI_MODELS:
+            config["openai_model"] = body.openai_model
+        if body.openai_key is not None:
+            ai.set_openai_key(body.openai_key)
+        if body.gemini_model in ai.GEMINI_MODELS:
+            config["gemini_model"] = body.gemini_model
+        if body.gemma_api_model in ai.GEMMA_API_MODELS:
+            config["gemma_api_model"] = body.gemma_api_model
+        if body.google_key is not None:
+            ai.set_google_key(body.google_key)
+        core.save_config(config)
+        if state is not None:
+            core.save_state(state)
     if body.schedule_active is not None or (body.interval and schedule.is_active()):
         if DEMO:
             raise HTTPException(400, "Im Demo-Modus gibt es keinen Zeitplan")
@@ -695,10 +698,7 @@ def telegram_connect(body: TelegramConnect) -> dict:
         raise HTTPException(400, f"Telegram: {error}") from None
     keyring.set_password(KEYCHAIN_SERVICE, "Telegram-Token", token)
     keyring.set_password(KEYCHAIN_SERVICE, "Telegram-Chat", chat_id)
-    config = core.load_config()
-    config["telegram"] = True
-    config["telegram_bot"] = bot["username"]
-    core.save_config(config)
+    core.update_config(lambda config: config.update(telegram=True, telegram_bot=bot["username"]))
     if who:
         try:
             telegram_bot.send(welcome)
@@ -710,10 +710,7 @@ def telegram_connect(body: TelegramConnect) -> dict:
 @app.post("/api/telegram/disconnect", dependencies=[api])
 def telegram_disconnect() -> dict:
     telegram_bot.remove()
-    config = core.load_config()
-    config["telegram"] = False
-    config["telegram_bot"] = ""
-    core.save_config(config)
+    core.update_config(lambda config: config.update(telegram=False, telegram_bot=""))
     return {"ok": True}
 
 
@@ -896,9 +893,7 @@ def _save_uploads(course: str, art: str, items: list, errors: list[str] | None =
 def _after_upload(config: dict) -> None:
     # Gleich in den Zielordner kopieren, wenn kein Abgleich läuft (sonst übernimmt das der nächste)
     if not sync_running():
-        state = core.load_state()
-        sync.publish(config, state)
-        core.save_state(state)
+        core.update_state(lambda state: sync.publish(config, state))
     _index_wake.set()
 
 
