@@ -34,9 +34,20 @@ def page(kurs: str) -> str:
     try:
         return site.page_html(slug, lambda p: f"{base}/bild/{quote(p.name)}{token}",
                               lambda v: f"{base}/video/{v}{token}" if site.local_video(slug, v) else None,
-                              lambda v: f"{base}/video/{v}/oeffnen{token}")
+                              lambda v: f"{base}/video/{v}/oeffnen{token}",
+                              f"/api/ecoreps/seite/{quote(slug)}/stand{token}")
     except store.StoreError as error:
         raise HTTPException(404, str(error)) from None
+
+
+@router.post("/api/ecoreps/seite/{kurs}/stand")
+def save_progress(kurs: str, art: str, id: str, an: bool) -> dict:
+    """Kapitel abhaken (art=erledigt) oder Thema einklappen (art=zu); Antwort: der ganze Lernstand."""
+    slug = _slug(kurs)
+    try:
+        return store.set_progress(slug, art, id, an)
+    except store.StoreError as error:
+        raise HTTPException(400, str(error)) from None
 
 
 @router.get("/api/ecoreps/medien/{kurs}/bild/{name}")

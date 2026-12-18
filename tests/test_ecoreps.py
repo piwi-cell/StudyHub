@@ -857,6 +857,37 @@ def test_feature_tab_page_media_and_overview(library, api_client, platform_calls
     assert feature.overview(None, features.CourseView(name="Andere", files=[], ai_entries={})) == {}
 
 
+def _page_state(html):
+    return json.loads(re.search(r"const STAND = (\{.*?\});", html).group(1))
+
+
+def test_progress_is_saved_and_shown(library, api_client):
+    core.save_config({**core.load_config(), "target_dir": str(library.parents[1]),
+                      "features": {"ecoreps": {"enabled": True}}})
+    pipeline.sync_course("demo", FakeClient())
+    page = api_client.get("/api/ecoreps/seite/demo", headers=AUTH).text
+    assert 'class="haken" data-fertig="c11"' in page and 'class="fertig" data-fertig="c11"' in page
+    assert '<details open data-gruppe="b-1">' in page  # Bereiche und Themen einklappbar
+    state = _page_state(page)
+    assert state["done"] == [] and state["zu"] == []
+    assert api_client.post(state["src"] + "&art=erledigt&id=c11&an=true").json()["erledigt"] == ["c11"]
+    api_client.post(state["src"] + "&art=zu&id=b-1&an=true")
+    for bad in ("art=fremd&id=c11&an=true", "art=erledigt&id=../x&an=true"):
+        assert api_client.post(state["src"] + "&" + bad).status_code == 400
+    assert api_client.post("/api/ecoreps/seite/demo/stand?art=erledigt&id=c11&an=true").status_code == 403
+    pipeline.sync_course("demo", FakeClient())  # ein neuer Abgleich behält den Lernstand
+    state = _page_state(api_client.get("/api/ecoreps/seite/demo", headers=AUTH).text)
+    assert state["done"] == ["c11"] and state["zu"] == ["b-1"]
+    offline = _page_state((library / "Kursseite.html").read_text(encoding="utf-8"))
+    assert offline == {"src": None, "key": "ecodl:demo:", "done": ["c11"], "zu": ["b-1"]}
+    # Kursseite des Linkdienstes: gleicher Stand, Speichern nur mit Schlüssel
+    service = TestClient(links.create_app())
+    key = links.video_link("demo", "1").split("?k=")[1]
+    state = _page_state(service.get(f"/kurs/demo?k={key}").text)
+    assert service.post(state["src"] + "&art=erledigt&id=c11&an=false").json()["erledigt"] == []
+    assert service.post("/kurs/demo/stand?art=erledigt&id=c11&an=true").status_code == 403
+
+
 def test_browser_page_needs_target_dir(api_client):
     core.save_config({**core.load_config(), "features": {"ecoreps": {"enabled": True}}})
     store.set_course_folder("demo", "FIMA")

@@ -153,6 +153,25 @@ def mac_app_identity() -> None:
         NSApplication.sharedApplication().setApplicationIconImage_(NSImage.alloc().initWithContentsOfFile_(str(icon)))
 
 
+def set_fullscreen(native, on: bool) -> bool:
+    """macOS-Vollbild des Fensters (NSWindow) ein- oder ausschalten; True, wenn sich etwas ändert. Der Stand kommt
+    vom Fenster selbst: pywebview merkt nicht, wenn man den grünen Knopf oder ⌃⌘F benutzt."""
+    try:
+        from AppKit import NSWindowCollectionBehaviorFullScreenPrimary, NSWindowStyleMaskFullScreen
+        from PyObjCTools import AppHelper
+    except ImportError:
+        return False
+    if bool(native.styleMask() & NSWindowStyleMaskFullScreen) == on:
+        return False
+
+    def toggle():
+        native.setCollectionBehavior_(NSWindowCollectionBehaviorFullScreenPrimary)
+        native.toggleFullScreen_(None)
+
+    AppHelper.callAfter(toggle)
+    return True
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="store_true")
@@ -223,6 +242,9 @@ def main() -> None:
             # Nativer Dialog statt <input type="file">: im App-Fenster (WebKit) zuverlässiger
             result = window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True)
             return list(result) if result else []
+
+        def fullscreen(self, on):
+            return set_fullscreen(window.native, bool(on))
 
     title = "StudyHub · Demo" if args.demo else "StudyHub"  # Demo sofort erkennbar
     window = webview.create_window(
