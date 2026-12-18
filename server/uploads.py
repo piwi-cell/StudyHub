@@ -1,12 +1,19 @@
 """Eigene Dateien in einen Kurs hochladen (zusätzlich zu dem, was von ILIAS kommt).
 
-Hochgeladene Dateien landen im Spiegel unter <Kurs>/Eigene Dateien/. Dort behandelt die App sie
+Hochgeladene Dateien landen im Spiegel unter <Kurs>/Eigene Dateien/.
+Ein ganzer Ordner oder eine ZIP („Takeout“, z. B. selbst geladene ecoreps-Kapitel und -Videos) landet mit
+seiner Gliederung unter <Kurs>/Eigene Dateien/<Name>/ (import_tree). Videos gehen dabei nicht in den Spiegel,
+sondern direkt in den Zielordner unter <Kurs>/Videos/<Name>/: Sie sind groß, und alles im Spiegel kann an
+GoodNotes oder in den KI-Index gehen. Dort behandelt die App sie
 wie ILIAS-Dateien: StudyHub zeigt sie, die KI arbeitet damit, und der nächste Abgleich
 kopiert sie in den Zielordner. PFERD läuft mit on_conflict = no-delete und löscht sie nicht.
 """
 
+import contextlib
 import re
-from pathlib import Path
+import shutil
+import zipfile
+from pathlib import Path, PurePosixPath
 
 import core
 
@@ -20,6 +27,11 @@ ALLOWED = {
     ".doc", ".docx", ".ppt", ".pptx", ".xls", ".xlsx", ".odt", ".odp", ".ods",
     ".pages", ".key", ".numbers", ".png", ".jpg", ".jpeg", ".gif", ".heic", ".zip",
 }
+
+
+VIDEOS = {".mp4", ".m4v", ".mov", ".mkv", ".webm"}
+VIDEO_FOLDER = "Videos"
+SKIP = {"__MACOSX", ".DS_Store", "Thumbs.db"}
 
 
 class UploadError(Exception):
@@ -94,3 +106,90 @@ def save_summary_text(config: dict, course: str, title: str, text: str) -> str:
     if len(text) > MAX_TEXT:
         raise UploadError("Die Zusammenfassung ist zu lang (höchstens 200.000 Zeichen)")
     return save(config, course, f"{title}.md", [text.encode("utf-8")], SUMMARY_FOLDER)
+
+
+def _clean_part(part: str) -> str:
+    part = re.sub(r"[\x00-\x1f:/\\]", "-", core.nfc(part)).strip()
+    return "" if part in ("", ".", "..") else part[:150]
+
+
+def _tree_items(source: Path, archive: zipfile.ZipFile | None):
+    """(relativer Pfad als Teile, Größe, Öffner) für jede Datei eines Ordners oder einer ZIP; versteckte
+    Dateien und macOS-Reste übersprungen. Pfade aus der ZIP werden bereinigt (kein ../, keine absoluten Pfade)."""
+    if source.is_dir():
+        for path in sorted(source.rglob("*")):
+            parts = path.relative_to(source).parts
+            if path.is_file() and not any(p.startswith(".") or p in SKIP for p in parts):
+                yield parts, path.stat().st_size, lambda path=path: open(path, "rb")
+        return
+    for info in archive.infolist():
+        parts = tuple(_clean_part(p) for p in PurePosixPath(info.filename.replace("\\", "/")).parts)
+        if info.is_dir() or not all(parts) or any(p.startswith(".") or p in SKIP for p in parts):
+            continue
+        yield parts, info.file_size, lambda info=info: archive.open(info)
+
+
+def _copy_items(items: list, docs_root: Path, video_root: Path | None, result: dict) -> None:
+    for parts, size, opener in items:
+        relative = "/".join(parts)
+        suffix = Path(parts[-1]).suffix.lower()
+        if suffix in VIDEOS:
+            if video_root is None:
+                result["fehler"].append(f"{relative}: Videos brauchen einen Zielordner (Einstellungen › Abgleich)")
+                continue
+            target, kind = video_root.joinpath(*[_clean_part(p) for p in parts]), "videos"
+        elif suffix in ALLOWED - {".zip"}:
+            if size > MAX_BYTES:
+                result["fehler"].append(f"{relative}: größer als 100 MB")
+                continue
+            target, kind = docs_root.joinpath(*[_clean_part(p) for p in parts]), "dokumente"
+        else:
+            result["fehler"].append(f"{relative}: Dateityp wird nicht übernommen")
+            continue
+        if target.exists():
+            if target.stat().st_size == size:
+                result["vorhanden"] += 1
+                continue
+            n = 2
+            while target.exists():
+                target, n = target.with_name(f"{Path(parts[-1]).stem} ({n}){suffix}"), n + 1
+        target.parent.mkdir(parents=True, exist_ok=True)
+        tmp = target.with_name(f".{target.name}.import")
+        try:
+            with opener() as src, open(tmp, "wb") as out:
+                shutil.copyfileobj(src, out, 1 << 20)
+            tmp.replace(target)
+            result[kind] += 1
+        except OSError as error:
+            result["fehler"].append(f"{relative}: {error.strerror or error}")
+        finally:
+            tmp.unlink(missing_ok=True)
+
+
+def import_tree(config: dict, course: str, source: Path) -> dict:
+    """Ordner oder ZIP in einen Kurs übernehmen, Gliederung bleibt. Unterlagen → Spiegel
+    <Kurs>/Eigene Dateien/<Name>/…, Videos → <Zielordner>/<Kurs>/Videos/<Name>/…. Schon vorhandene Dateien
+    gleicher Größe werden übersprungen (erneuter Import nach einem Nachladen ist harmlos), nie überschrieben."""
+    course = core.nfc(course)
+    if course not in course_folders(config):
+        raise UploadError(f"Unbekannter Kurs: {course}")
+    source = source.expanduser()
+    if not (source.is_dir() or (source.is_file() and zipfile.is_zipfile(source))):
+        raise UploadError("Bitte einen Ordner oder eine ZIP-Datei wählen")
+    name = _clean_part(source.stem if source.is_file() else source.name) or "Import"
+    docs_root = (core.MIRROR_DIR / course / FOLDER / name).resolve()
+    target_dir = config.get("target_dir")
+    video_root = Path(target_dir).expanduser() / course / VIDEO_FOLDER / name if target_dir else None
+    result = {"ordner": f"{course}/{FOLDER}/{name}", "dokumente": 0, "videos": 0, "vorhanden": 0, "fehler": []}
+    with contextlib.ExitStack() as stack:
+        try:
+            archive = stack.enter_context(zipfile.ZipFile(source)) if source.is_file() else None
+            items = list(_tree_items(source, archive))
+        except (zipfile.BadZipFile, OSError) as error:
+            raise UploadError(f"Lässt sich nicht lesen: {error}") from None
+        _copy_items(items, docs_root, video_root, result)
+    if not (result["dokumente"] or result["videos"] or result["vorhanden"]):
+        raise UploadError("; ".join(result["fehler"][:5]) or "Keine Dateien gefunden")
+    core.log(f"Import: {source.name} → {course} ({result['dokumente']} Unterlagen, {result['videos']} Videos, "
+             f"{result['vorhanden']} schon vorhanden, {len(result['fehler'])} übersprungen)")
+    return result

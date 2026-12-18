@@ -193,8 +193,10 @@ def main() -> None:
 
     # Ohne Einrichtung führt StudyHub selbst zum Uni-Login (#/einrichtung)
     start = "/ui/studyhub/index.html"
+    theme = core.load_config().get("theme")  # Hell/Dunkel vor dem ersten Zeichnen (index.html)
+    theme = theme if theme in ("hell", "dunkel") else "system"
     if args.browser:
-        url = f"http://127.0.0.1:{port}{start}?t={token}"
+        url = f"http://127.0.0.1:{port}{start}?t={token}&theme={theme}"
         print(f"StudyHub läuft: {url}")
         webbrowser.open(url)
         listener.on_show = lambda: webbrowser.open(url)
@@ -224,7 +226,7 @@ def main() -> None:
 
     title = "StudyHub · Demo" if args.demo else "StudyHub"  # Demo sofort erkennbar
     window = webview.create_window(
-        title, f"http://127.0.0.1:{port}{start}?t={token}&v=1", js_api=Bridge(),
+        title, f"http://127.0.0.1:{port}{start}?t={token}&theme={theme}&v=1", js_api=Bridge(),
         width=1240, height=800, min_size=(980, 620), vibrancy=True, text_select=True,
     )
 

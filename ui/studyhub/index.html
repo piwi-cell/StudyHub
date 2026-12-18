@@ -5,6 +5,19 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>StudyHub</title>
   <link rel="stylesheet" href="css/styles.css">
+  <script>
+    // Hell/Dunkel vor dem ersten Zeichnen setzen: "system" folgt macOS (auch beim Umschalten),
+    // "hell"/"dunkel" fest. Die Wahl steht in den Einstellungen; das App-Fenster bringt sie in der
+    // Adresse mit (?theme=…), /api/studyhub liefert sie danach noch einmal (theme).
+    window.erscheinungsbild = function (wahl) {
+      wahl = ["hell", "dunkel"].includes(wahl) ? wahl : "system";
+      window.erscheinungsbild.wahl = wahl;
+      const dunkel = wahl === "dunkel" || (wahl === "system" && matchMedia("(prefers-color-scheme: dark)").matches);
+      document.documentElement.dataset.theme = dunkel ? "dunkel" : "hell";
+    };
+    matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => window.erscheinungsbild(window.erscheinungsbild.wahl));
+    window.erscheinungsbild(new URLSearchParams(location.search).get("theme"));
+  </script>
 </head>
 <body>
   <div class="app">
