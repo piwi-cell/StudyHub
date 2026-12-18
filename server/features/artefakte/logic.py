@@ -10,7 +10,6 @@ erstellt}. id = Hash der Adresse (dieselbe Adresse ist je Kurs nur einmal da).
 
 import hashlib
 import html
-import threading
 import time
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -22,7 +21,6 @@ MAX_LINKS = 100  # je Kurs
 MAX_TITLE = 120
 MAX_NOTE = 300
 MAX_URL = 2000
-_lock = threading.Lock()  # Server und MCP-Prozess schreiben getrennt; im Prozess serialisieren
 
 
 class LinkError(Exception):
@@ -31,6 +29,12 @@ class LinkError(Exception):
 
 def _store(data_dir: Path) -> Path:
     return data_dir / STORE_NAME
+
+
+def _locked(data_dir: Path):
+    """Sperre für Lesen-Ändern-Schreiben (Server und MCP-Prozess schreiben dieselbe Datei)."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    return core.locked(_store(data_dir))
 
 
 def _load(data_dir: Path) -> dict[str, list[dict]]:
@@ -94,7 +98,7 @@ def add_link(data_dir: Path, course: str, titel: str, url: str, notiz: str = "",
     url = clean_url(url)
     titel = _clean_text(titel, MAX_TITLE, "Titel", required=True)
     notiz = _clean_text(notiz, MAX_NOTE, "Notiz")
-    with _lock:
+    with _locked(data_dir):
         data = _load(data_dir)
         entries = data.setdefault(course, [])
         lid = link_id(url)
@@ -112,7 +116,7 @@ def add_link(data_dir: Path, course: str, titel: str, url: str, notiz: str = "",
 
 
 def update_link(data_dir: Path, course: str, lid: str, titel: str | None = None, notiz: str | None = None) -> dict:
-    with _lock:
+    with _locked(data_dir):
         data = _load(data_dir)
         entry = next((e for e in data.get(course, []) if e["id"] == lid), None)
         if not entry:
@@ -126,7 +130,7 @@ def update_link(data_dir: Path, course: str, lid: str, titel: str | None = None,
 
 
 def delete_link(data_dir: Path, course: str, lid: str) -> dict:
-    with _lock:
+    with _locked(data_dir):
         data = _load(data_dir)
         entries = data.get(course, [])
         entry = next((e for e in entries if e["id"] == lid), None)
@@ -145,7 +149,7 @@ def get_link(data_dir: Path, course: str, lid: str) -> dict:
 
 
 def rename_course(data_dir: Path, old: str, new: str) -> None:
-    with _lock:
+    with _locked(data_dir):
         data = _load(data_dir)
         if old not in data:
             return

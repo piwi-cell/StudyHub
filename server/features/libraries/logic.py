@@ -315,8 +315,7 @@ def save_alert_settings(data_dir: Path, aktiv: bool | None = None, schwelle: int
     if bereiche is not None:
         changed |= sorted(bereiche) != sorted(settings["bereiche"])
         settings["bereiche"] = sorted(set(bereiche))
-    config.setdefault("features", {}).setdefault(FEATURE_ID, {})["alarm"] = settings
-    core.save_config(config)
+    core.update_config(lambda fresh: fresh.setdefault("features", {}).setdefault(FEATURE_ID, {}).update(alarm=settings))
     if changed:
         with closing(connect(data_dir)) as db, db:
             db.execute("DELETE FROM alert_state")

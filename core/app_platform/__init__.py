@@ -34,6 +34,12 @@ def try_lock(path: Path, mode: str = "a") -> IO | None:
     return backend.try_lock(Path(path), mode)
 
 
+def lock(path: Path) -> IO:
+    """Exklusive Sperre, wartet, bis ein anderer Prozess sie freigibt. Freigegeben wird sie mit dem Schließen
+    der zurückgegebenen Datei (oder am Prozessende, auch nach einem Absturz)."""
+    return backend.lock(Path(path))
+
+
 def is_locked(path: Path) -> bool:
     """Hält gerade ein anderer Prozess die Sperre auf dieser Datei? (Fehlt die Datei, nein.)"""
     return backend.is_locked(Path(path))

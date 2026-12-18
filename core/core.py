@@ -4,9 +4,15 @@ import copy
 import json
 import os
 import sys
+import tempfile
+import threading
 import unicodedata
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
 from pathlib import Path
+
+import app_platform
 
 # ILIAS_SYNC_HOME: eigener Datenordner, z. B. für Demo-Daten oder Tests
 _HOME = os.environ.get("ILIAS_SYNC_HOME")
@@ -56,19 +62,60 @@ def load_json(path: Path, default: dict) -> dict:
     return data
 
 
+# Sperren je Datei: flock gegen andere Prozesse (Hintergrund-Abgleich, App, MCP), ein RLock gegen andere
+# Threads dieses Prozesses. flock allein reicht nicht: Zwei Öffnungen derselben Sperrdatei im selben Prozess
+# blockieren sich gegenseitig, verschachtelte Aufrufe (locked → update_config) würden hängen bleiben.
+_locks: dict[Path, tuple[threading.RLock, list]] = {}
+_locks_guard = threading.Lock()
+
+
+def _lock_file(path: Path) -> Path:
+    return path.with_name(f".{path.name}.lock")  # versteckt: der Abgleich überspringt Punktdateien
+
+
+@contextmanager
+def locked(path: Path) -> Iterator[None]:
+    """Exklusiver Zugriff auf eine JSON-Datei für einen ganzen Lese-Ändere-Schreib-Vorgang.
+    Im selben Thread wiederholt betretbar. Wer mehrere Dateien sperrt, sperrt config vor state."""
+    path = Path(path).absolute()
+    with _locks_guard:
+        thread_lock, held = _locks.setdefault(path, (threading.RLock(), []))
+    with thread_lock:
+        if held:  # dieser Thread hält die Sperre schon
+            yield
+            return
+        held.append(app_platform.lock(_lock_file(path)))
+        try:
+            yield
+        finally:
+            held.pop().close()
+
+
 def save_json(path: Path, data: dict) -> None:
-    tmp = path.with_suffix(".tmp")
-    tmp.write_text(json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True), encoding="utf-8")
-    tmp.replace(path)
+    """Atomar speichern: eigene Zwischendatei je Schreibvorgang, dann umbenennen. Leser sehen immer
+    die alte oder die neue Fassung, nie eine halb geschriebene. Sperrt nicht: Wer vorher gelesen hat,
+    nimmt update_config, update_state, update_json oder locked()."""
+    text = json.dumps(data, indent=2, ensure_ascii=False, sort_keys=True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    handle, tmp = tempfile.mkstemp(dir=path.parent, prefix=f".{path.name}.", suffix=".tmp")
+    try:
+        os.chmod(tmp, 0o644)  # mkstemp legt 0600 an; wie bisher write_text
+        with os.fdopen(handle, "w", encoding="utf-8") as file:
+            file.write(text)
+        os.replace(tmp, path)
+    except BaseException:
+        Path(tmp).unlink(missing_ok=True)
+        raise
 
 
 def update_json(path: Path, fields: dict) -> None:
     """Felder in einer kleinen JSON-Datei ergänzen (z. B. Fortschritt des Abgleichs)."""
-    try:
-        data = json.loads(path.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        data = {}
-    save_json(path, {**data, **fields})
+    with locked(path):
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            data = {}
+        save_json(path, {**data, **fields})
 
 
 def load_config() -> dict:
@@ -82,9 +129,10 @@ def save_config(config: dict) -> None:
 def update_config(change) -> dict:
     """Konfiguration frisch laden, mit change(config) ändern und speichern. Für den Abgleich: Er dauert Minuten,
     und seine Kopie vom Start würde überschreiben, was zwischendurch in der App geändert wurde."""
-    config = load_config()
-    change(config)
-    save_config(config)
+    with locked(CONFIG_FILE):
+        config = load_config()
+        change(config)
+        save_config(config)
     return config
 
 
@@ -94,6 +142,15 @@ def load_state() -> dict:
 
 def save_state(state: dict) -> None:
     save_json(STATE_FILE, state)
+
+
+def update_state(change) -> dict:
+    """Wie update_config, für state.json."""
+    with locked(STATE_FILE):
+        state = load_state()
+        change(state)
+        save_state(state)
+    return state
 
 
 def log(message: str) -> None:

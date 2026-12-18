@@ -15,6 +15,10 @@ def try_lock(path: Path, mode: str) -> IO | None:
     _todo("try_lock")
 
 
+def lock(path: Path) -> IO:
+    _todo("lock")
+
+
 def is_locked(path: Path) -> bool:
     _todo("is_locked")
 

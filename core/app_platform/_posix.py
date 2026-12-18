@@ -16,6 +16,17 @@ def try_lock(path: Path, mode: str) -> IO | None:
     return file
 
 
+def lock(path: Path) -> IO:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    file = open(path, "a", encoding="utf-8")
+    try:
+        fcntl.flock(file, fcntl.LOCK_EX)  # wartet, bis der andere Prozess fertig ist
+    except BaseException:
+        file.close()
+        raise
+    return file
+
+
 def is_locked(path: Path) -> bool:
     if not path.exists():
         return False
