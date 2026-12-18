@@ -68,14 +68,14 @@ def video_path(url: str) -> Path:
 
 
 def open_video_url(url: str) -> None:
-    """Klick auf eine Videokarte: Video mit der Standard-App (QuickTime) öffnen, sonst Hinweis zeigen."""
+    """Klick auf eine Videokarte: Video in QuickTime öffnen, sonst Hinweis zeigen."""
     try:
         path = video_path(url)
     except store.StoreError as error:
         core.log(f"ecoreps: Videolink {url}: {error}")
         app_platform.alert("StudyHub", str(error))
         return
-    app_platform.open_path(path)
+    app_platform.play_video(path)
 
 
 def _existing(path: Path) -> Path:

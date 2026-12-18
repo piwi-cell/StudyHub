@@ -11,6 +11,7 @@ ersten Bedarf einmalig nachgeladen).
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from html import escape
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from ecoreps import store
 SITE = "https://ecoreps.de/courses/course"
 API = "https://app.ecoreps.de/v2"
 LOGIN_TIMEOUT = 600  # Sekunden, die das Anmeldefenster wartet
+PAGE_TIMEOUT = 30  # Sekunden je Versuch, die Kursseite zu laden
 PAUSE = 0.15  # Sekunden zwischen zwei Abrufen, um ecoreps nicht zu belasten
 
 
@@ -52,54 +54,96 @@ def install_chromium() -> None:
 def _launch(playwright, headless: bool, **options):
     profile_dir().mkdir(parents=True, exist_ok=True)
     chromium = playwright.chromium
+    # Playwright startet Chrome sonst mit --no-sandbox: unsicher, und Chrome zeigt im Anmeldefenster eine Warnung
+    options = {"headless": headless, "chromium_sandbox": True, **options}
     try:
-        return chromium.launch_persistent_context(str(profile_dir()), channel="chrome", headless=headless, **options)
+        return chromium.launch_persistent_context(str(profile_dir()), channel="chrome", **options)
     except Exception as chrome_error:
+        if "ProcessSingleton" in str(chrome_error) or "existing browser session" in str(chrome_error):
+            raise EcorepsError("Es ist noch ein ecoreps-Fenster von StudyHub offen: bitte schließen und "
+                               "noch einmal versuchen") from None
         try:
-            return chromium.launch_persistent_context(str(profile_dir()), headless=headless, **options)
+            return chromium.launch_persistent_context(str(profile_dir()), **options)
         except Exception:
             core.log(f"ecoreps: Chrome nicht nutzbar ({str(chrome_error).splitlines()[0]})")
             install_chromium()
-            return chromium.launch_persistent_context(str(profile_dir()), headless=headless, **options)
+            return chromium.launch_persistent_context(str(profile_dir()), **options)
 
 
-def login(slug: str, timeout: int = LOGIN_TIMEOUT) -> str:
-    """Öffnet ein Browserfenster auf der Kursseite und wartet, bis die Anmeldung erkannt ist.
-    Liefert eine gekürzte Nutzerkennung (zur Anzeige)."""
+# Sichtbaren Knopf „Login“ der Kursseite drücken (führt zur Anmeldeseite). True, wenn es ihn gab.
+CLICK_LOGIN = """() => {
+  const knopf = [...document.querySelectorAll("button, a")].find((e) =>
+    /^(login|anmelden|einloggen)$/i.test(e.innerText.trim()) && e.getClientRects().length);
+  knopf?.click();
+  return Boolean(knopf);
+}"""
+
+
+def _open_course_page(page, slug: str) -> None:
+    """Kursseite laden; hängt die Verbindung, einmal neu versuchen statt endlos zu laden."""
+    for attempt in (1, 2):
+        try:
+            # Nicht auf „load“ warten: Während der Anmeldung (Keycloak-Weiterleitung) kommt das Ereignis oft
+            # nicht, und Playwright bräche ab, obwohl die Anmeldung gelingt (Mac-Test 16.12.2026).
+            page.goto(f"{SITE}/{slug}", wait_until="commit", timeout=PAGE_TIMEOUT * 1000)
+            return
+        except Exception as error:
+            if page.is_closed():
+                raise EcorepsError("Anmeldefenster geschlossen") from None
+            core.log(f"ecoreps: Kursseite lädt nicht (Versuch {attempt}): {str(error).splitlines()[0]}")
+    raise EcorepsError("ecoreps.de antwortet nicht: Internetverbindung prüfen und noch einmal versuchen")
+
+
+def login(slug: str, timeout: int = LOGIN_TIMEOUT, progress: Callable[[str], None] = lambda text: None) -> str:
+    """Öffnet ein Browserfenster bei ecoreps, geht gleich zur Anmeldeseite und wartet, bis die Anmeldung erkannt
+    ist. Gilt die gespeicherte Sitzung noch, schließt sich das Fenster nach wenigen Sekunden von selbst.
+    progress(text): Stand für die Oberfläche. Liefert eine gekürzte Nutzerkennung (zur Anzeige)."""
     from playwright.sync_api import sync_playwright
 
     store._slug(slug)
+    progress("Browserfenster öffnet sich …")
     with sync_playwright() as playwright:
         context = _launch(playwright, headless=False, viewport={"width": 1200, "height": 850})
         try:
             page = context.pages[0] if context.pages else context.new_page()
-            state = {"user": ""}
-
-            def on_response(response):
-                if response.url.endswith("/v2/profile/me"):
-                    try:
-                        state["user"] = str(response.json().get("user_id") or "")
-                    except Exception:  # Antwort ohne JSON: weiter warten
-                        pass
-
-            page.on("response", on_response)
-            # Nicht auf „load“ warten: Während der Anmeldung (Keycloak-Weiterleitung) kommt das Ereignis oft
-            # nicht, und Playwright bräche nach 30 s ab, obwohl die Anmeldung gelingt (Mac-Test 16.12.2026).
-            page.goto(f"{SITE}/{slug}", wait_until="commit", timeout=60000)
-            for _ in range(timeout):
-                if page.is_closed():
-                    break
-                try:
-                    page.wait_for_timeout(1000)
-                except Exception:  # Fenster während des Wartens geschlossen
-                    break
-                if state["user"] and not state["user"].startswith("anonymous"):
-                    page.wait_for_timeout(2000)  # Seite die Sitzung speichern lassen
-                    core.log("ecoreps: angemeldet")
-                    return state["user"][:6] + "…"
-            raise EcorepsError("Keine Anmeldung erkannt (Fenster geschlossen oder Zeit abgelaufen)")
+            return _wait_for_login(page, slug, timeout, progress)
         finally:
             context.close()
+
+
+def _wait_for_login(page, slug: str, timeout: int, progress: Callable[[str], None]) -> str:
+    state = {"user": "", "clicked": False}
+
+    def on_response(response):
+        if response.url.endswith("/v2/profile/me"):
+            try:
+                state["user"] = str(response.json().get("user_id") or "")
+            except Exception:  # Antwort ohne JSON: weiter warten
+                pass
+
+    page.on("response", on_response)
+    progress("ecoreps lädt …")
+    _open_course_page(page, slug)
+    for second in range(timeout):
+        if page.is_closed():
+            break
+        try:
+            page.wait_for_timeout(1000)
+            if state["user"] and not state["user"].startswith("anonymous"):
+                page.wait_for_timeout(2000)  # Seite die Sitzung speichern lassen
+                core.log("ecoreps: angemeldet")
+                store.set_logged_in(True)
+                return state["user"][:6] + "…"
+            # Nicht angemeldet (anonym): einmal selbst auf „Login“ drücken, danach führt der Mensch
+            if not state["clicked"] and (state["user"] or second >= 5) and page.evaluate(CLICK_LOGIN):
+                state["clicked"] = True
+                progress("Im Browserfenster bei ecoreps anmelden, es schließt sich danach von selbst")
+        except Exception:  # Fenster geschlossen oder Seite wechselt gerade
+            if page.is_closed():
+                break
+        if second == 15 and not state["clicked"]:
+            progress("Im Browserfenster auf „Login“ klicken und bei ecoreps anmelden")
+    raise EcorepsError("Keine Anmeldung erkannt (Fenster geschlossen oder Zeit abgelaufen)")
 
 
 class Client:

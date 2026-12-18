@@ -68,6 +68,8 @@ details.video[open] > summary .an { display:none; }
 details.video:not([open]) > summary .zu { display:none; }
 [id] { scroll-margin-top:14px; }
 details.video video { width:100%; margin-top:8px; border-radius:5px; background:#000; }
+button.player { margin:8px 0 2px; padding:5px 12px; font:inherit; font-size:13px; color:var(--ink);
+  background:var(--bg); border:1px solid var(--line); border-radius:7px; cursor:pointer; }
 a.extern { display:inline-block; margin:6px 0; color:var(--accent); }
 .hinweis { color:var(--sub); font-size:13px; }
 """
@@ -81,6 +83,13 @@ function oeffne(hash) {
 }
 window.addEventListener("hashchange", () => oeffne(location.hash));
 window.addEventListener("load", () => oeffne(location.hash));
+document.addEventListener("click", async (e) => {
+  const knopf = e.target.closest("[data-player]");
+  if (!knopf) return;
+  knopf.closest("details").querySelector("video")?.pause();
+  const antwort = await fetch(knopf.dataset.player, { method: "POST" }).catch(() => null);
+  if (!antwort?.ok) knopf.textContent = "Video ließ sich nicht öffnen";
+});
 document.getElementById("suche").addEventListener("input", (e) => {
   const q = e.target.value.toLowerCase();
   document.querySelectorAll("nav a").forEach((a) => {
@@ -113,9 +122,11 @@ def load_course(slug: str) -> tuple[Course, dict[str, dict]]:
     return course, raws
 
 
-def page_html(slug: str, image_src: Callable[[Path], str], video_src: Callable[[str], str | None]) -> str:
+def page_html(slug: str, image_src: Callable[[Path], str], video_src: Callable[[str], str | None],
+              player_src: Callable[[str], str] | None = None) -> str:
     """Die Kursseite als HTML. image_src(bilddatei) und video_src(vimeo_id) liefern die Adressen;
-    video_src gibt None, wenn das Video nicht geladen ist (dann Link auf ecoreps)."""
+    video_src gibt None, wenn das Video nicht geladen ist (dann Link auf ecoreps).
+    player_src(vimeo_id): Adresse, die das Video per POST in QuickTime öffnet (nur in StudyHub, sonst ohne Knopf)."""
     course, raws = load_course(slug)
     nav, body, current = [], [], None
     for column, chapter, parents in course.walk_paths():
@@ -131,7 +142,7 @@ def page_html(slug: str, image_src: Callable[[Path], str], video_src: Callable[[
             body.append(_missing(course, column.title, chapter))
         else:
             nav.append(f'<a href="#k-{chapter.id}"{indent}>{label}</a>')
-            body.append(_chapter(slug, course, column.title, chapter, image_src, video_src))
+            body.append(_chapter(slug, course, column.title, chapter, image_src, video_src, player_src))
     return (
         '<!doctype html><html lang="de"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
@@ -148,7 +159,7 @@ def _missing(course: Course, column_title: str, chapter: Chapter) -> str:
             '</h2><p class="hinweis">Noch nicht abgeglichen.</p></section>')
 
 
-def _chapter(slug, course, column_title, chapter, image_src, video_src) -> str:
+def _chapter(slug, course, column_title, chapter, image_src, video_src, player_src=None) -> str:
     number, parts = 0, []
     for part in chapter.parts:
         html = []
@@ -167,7 +178,7 @@ def _chapter(slug, course, column_title, chapter, image_src, video_src) -> str:
                 html.append('<p class="hinweis">Bild noch nicht geladen.</p>')
         for video in part.videos:
             number += 1
-            html.append(_video(video, number, chapter, video_src))
+            html.append(_video(video, number, chapter, video_src, player_src))
         inner = "".join(html)
         if part.kind == SOLUTION:
             title = escape(part.title or "Lösung")
@@ -180,15 +191,17 @@ def _chapter(slug, course, column_title, chapter, image_src, video_src) -> str:
             f'<div class="meta">{escape(" · ".join(m for m in meta if m))}</div>{"".join(parts)}</section>')
 
 
-def _video(video, number: int, chapter: Chapter, video_src) -> str:
+def _video(video, number: int, chapter: Chapter, video_src, player_src=None) -> str:
     title = escape(video.title or f"Video {number}")
     length = render.duration_text(video.duration)
     summary = f"{title}" + (f" · {length}" if length else "")
     src = video_src(video.vimeo_id)
     if src:
+        player = (f'<button class="player" data-player="{escape(player_src(video.vimeo_id), quote=True)}">'
+                  'In QuickTime öffnen</button>') if player_src else ""
         return (f'<details class="video" id="v-{video.vimeo_id}"><summary><span class="an">▶</span>'
                 f'<span class="zu">▼</span> {summary}</summary>'
-                f'<video controls preload="none" src="{escape(src, quote=True)}"></video></details>')
+                f'<video controls preload="none" src="{escape(src, quote=True)}"></video>{player}</details>')
     return (f'<div id="v-{video.vimeo_id}"><a class="extern" href="{escape(chapter.url, quote=True)}" '
             f'target="_blank" rel="noopener">▶ {summary} · bei ecoreps ansehen</a></div>')
 
@@ -199,6 +212,25 @@ def local_video(slug: str, vimeo_id: str) -> Path | None:
         return videos.video_path(videos.video_url(slug, vimeo_id))
     except store.StoreError:
         return None
+
+
+def local_videos(slug: str) -> list[dict]:
+    """Geladene Videos eines Kurses für die Oberfläche, gegliedert wie die Ordner: [{id, titel, bereich}]."""
+    folder = store.course_folders().get(slug)
+    if not folder:
+        return []
+    try:
+        root = store.video_root(folder)
+    except store.StoreError:  # kein Zielordner
+        return []
+    found = []
+    for vimeo_id, entry in store.load_video_index(slug).items():
+        path = Path(entry["datei"])
+        if (root / path).is_file():
+            found.append({"id": vimeo_id, "titel": path.stem, "bereich": " › ".join(path.parent.parts[1:]),
+                          "datei": entry["datei"]})
+    found.sort(key=lambda v: v.pop("datei"))
+    return found
 
 
 def image_by_name(slug: str, name: str) -> Path:

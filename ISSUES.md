@@ -263,7 +263,7 @@ Schritt 3 · Oberfläche
 - [x] Erstbefüllung beim ersten Start der App, danach nach jedem Abgleich und Upload; Kurs umbenennen zieht mit
 - [ ] Am Mac: nach einem Abgleich `sqlite3 ~/Library/Application\ Support/ILIAS-Sync/kursbibliothek.sqlite3 "select source, count(*) from files group by source"` zeigt plausible Zahlen
 
-### H27 · Oberfläche nachbessern (Befunde 17.12.)
+### H28 · Oberfläche nachbessern (Befunde 17.12.)
 **Branch:** `claude/project-thread-v78gse`
 
 - [x] GoodNotes als Ziel neben reMarkable: Original-PDF und Zusammenfassung „an GoodNotes“ im Thema; Einstellungen zeigen GoodNotes immer (mit Hinweis, wenn die Mac-App fehlt)
@@ -302,6 +302,9 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Videokarte im PDF über den Linkdienst `http://127.0.0.1:47123/…` (Vorschau öffnet weder `file:` noch `studyhub://`); Einstellung „Videokarte im PDF öffnet“: Kursseite, StudyHub oder nur Video
 - [x] E (Teil 1): Baustein „ecoreps“ mit Kurs-Tab, der die Kursseite zeigt (Katalog-Schalter, Bestand behält ihn an)
 - [ ] Kursseite und Linkdienst am Mac geprüft (Klick in Vorschau öffnet Kursseite bzw. StudyHub-Tab, Video spielt und spult)
+- [x] ecoreps im Fach: Kachel und Videoliste (QuickTime), „Im Browser öffnen“ ohne laufendes StudyHub, Bausteine je Fach ausblendbar, Umbenennen des Kurses zieht die Zuordnung mit
+- [x] Anmeldefenster mit Chrome-Sandbox (kein `--no-sandbox`), geht selbst zur Anmeldeseite, neuer Versuch bei hängender Verbindung
+- [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 
 ### H9 · Tests und Qualität (laufend)

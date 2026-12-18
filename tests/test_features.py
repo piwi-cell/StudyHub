@@ -295,3 +295,24 @@ def test_catalog_endpoints(registry, capsys):
     assert client.patch("/api/features/fehlt", json={"enabled": True}, headers=AUTH).status_code == 404
     assert client.post("/api/features/pack", json={"pack": "mehr"}, headers=AUTH).status_code == 422
     assert client.get("/api/features").status_code == 403
+
+
+def test_switch_per_course(registry):
+    registry.append(_feature(overview=lambda ctx, course: {"info": course.name}))
+    features.set_enabled(registry[0], True)
+    core.update_config(lambda c: c["courses"].update({"Statistik I [V] (HWS 2026)": {
+        "name": "Statistik", "sync": True, "url": "", "group": False}}))
+    client = TestClient(app)
+    url, body = "/api/features/probe/kurse", {"kurs": "Statistik", "enabled": False}
+    assert client.patch(url, json=body).status_code == 403
+    assert client.patch(url, json=body, headers=AUTH).json() == {"aus": ["probe"]}
+    assert features.overview("Statistik", [], {}) == {}  # nur dieser Kurs
+    assert features.overview("Andere", [], {}) == {"probe": {"info": "Andere"}}
+    detail = next(iter(client.get("/api/studyhub", headers=AUTH).json()["details"].values()))
+    assert detail["bausteineAus"] == ["probe"] and detail["features"] == {}
+    features.course_renamed("Statistik", "Statistik I")  # der Schalter zieht mit
+    assert features.off_by_course() == {"Statistik I": ["probe"]}
+    features.set_course(registry[0], "Statistik I", True)
+    assert features.off_by_course() == {} and features.enabled(registry[0])
+    assert client.patch(url, json={**body, "kurs": "Fehlt"}, headers=AUTH).status_code == 404
+    assert client.patch("/api/features/fehlt/kurse", json=body, headers=AUTH).status_code == 404

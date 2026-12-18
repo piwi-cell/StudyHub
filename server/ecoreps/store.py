@@ -119,6 +119,28 @@ def set_course_folder(slug: str, folder: str) -> str:
     return name
 
 
+def rename_folder(old: str, new: str) -> None:
+    """Kursordner umbenannt: Zuordnung mitziehen, sonst verschwindet ecoreps aus dem Fach."""
+    mapping = course_folders()
+    if old in mapping.values():
+        mapping = {slug: new if folder == old else folder for slug, folder in mapping.items()}
+        save_raw(tech_dir() / "kurse.json", mapping)
+
+
+def login_file() -> Path:
+    return tech_dir() / "anmeldung.json"
+
+
+def set_logged_in(on: bool) -> None:
+    """Merkt sich, ob die letzte Anmeldung bei ecoreps erkannt bzw. vom Server abgelehnt wurde (keine Zugangsdaten)."""
+    save_raw(login_file(), {"angemeldet": on})
+
+
+def logged_in() -> bool | None:
+    """None: unbekannt (Profil aus einer älteren Fassung)."""
+    return (load_raw(login_file()) or {}).get("angemeldet")
+
+
 def safe_file_name(name: str) -> str:
     name = re.sub(r"[\x00-\x1f/:\\]", "-", core.nfc(name))
     name = re.sub(r"\s+", " ", name).strip(" .")

@@ -5,7 +5,7 @@ lehnt sie ab, Mac-Test 17.12.). Darum verlinkt die Karte auf einen festen Port, 
 solange die App läuft. Was ein Klick öffnet, steht in der Einstellung „videolink“:
 - "kursseite": die Kursseite im Browser, Video aufgeklappt (Seite, Bilder und Videos liefert dieser Dienst)
 - "studyhub":  Tab „ecoreps“ im StudyHub-Fenster an derselben Stelle
-- "video":     nur das Video im Standard-Player (QuickTime)
+- "video":     nur das Video in QuickTime
 
 Der Dienst hat keinen Sitzungs-Token (die PDFs überdauern jede Sitzung). Stattdessen trägt jeder Link
 einen festen Schlüssel aus dem Schlüsselbund; ohne ihn antwortet der Dienst mit 403. So können fremde
@@ -85,7 +85,7 @@ def create_app(show_in_app: ShowInApp | None = None) -> FastAPI:
             raise HTTPException(404, str(error)) from None
         mode = store.load_settings().get("videolink", "kursseite")
         if mode == "video":
-            app_platform.open_path(path)
+            app_platform.play_video(path)
             return _done_page("Video geöffnet. Dieser Tab kann zu.")
         if mode == "studyhub" and show_in_app and show_in_app(folder, vimeo_id):
             return _done_page("In StudyHub geöffnet. Dieser Tab kann zu.")
