@@ -1,4 +1,4 @@
-"""Claude über das Abo (Claude Code headless), Markdown-Fassungen und Kurs-Skills. Nie ein echter Claude-Aufruf:
+"""Claude über das Abo (Claude Code headless), Markdown-Fassungen. Nie ein echter Claude-Aufruf:
 claude_cli.run bzw. subprocess.run werden ersetzt."""
 
 import json
@@ -10,9 +10,7 @@ from fastapi.testclient import TestClient
 import ai
 import claude_cli
 import core
-import course_skills
 import markdown_docs
-import studyhub
 from app import app
 
 AUTH = {"x-app-token": "test-token"}
@@ -150,38 +148,6 @@ def test_background_creates_markdown_for_all_text_files():
     markdown_docs.rename_folder("Mathe", "Mathe I")
     assert markdown_docs.read_header(markdown_docs.md_path("Mathe I/Eigene Dateien/Notiz.md"))["quelle"] == \
         "Mathe I/Eigene Dateien/Notiz.md"
-
-
-def test_course_skill_endpoint_uses_all_course_documents_and_escapes(fake_cli):
-    _doc()
-    _doc("Statistik/Übung/Blatt 1.txt", "Aufgabe: Teste H0 gegen H1. " * 20)
-    _doc("Mathe/Skript.txt", "Ableitungen " * 50)
-    config = core.load_config()
-    config["abo_standard"] = False  # Umstellung auf das Abo als Standard prüfen
-    core.save_config(config)
-    client = TestClient(app)
-    assert client.post("/api/studyhub/skill-erstellen", headers=AUTH,
-                       json={"kurs": "Statistik", "skill": "glossar"}).json() == {"ok": True}
-    assert core.load_config()["ai_provider"] == ai.CLAUDE_ABO
-    prompt = fake_cli[0]["prompt"]
-    assert 'pfad="Statistik/Übung/Blatt 1.txt"' in prompt and "Ableitungen" not in prompt
-    assert set(course_skills.results("Statistik")["glossar"]["quellen"]) == {
-        "Statistik/Vorlesung/07 Tests.txt", "Statistik/Übung/Blatt 1.txt"}
-    data = client.get("/api/studyhub", headers=AUTH).json()["kursSkills"]
-    assert data["Statistik"]["glossar"]["output"]["begriffe"][0]["begriff"] == "&lt;H0&gt;"
-
-    assert client.post("/api/studyhub/skill-erstellen", headers=AUTH,
-                       json={"kurs": "Statistik", "skill": "quatsch"}).status_code == 400
-    assert client.post("/api/studyhub/skill-erstellen", headers=AUTH,
-                       json={"kurs": "Erfunden", "skill": "glossar"}).status_code == 404
-    ohne_token = client.post("/api/studyhub/skill-erstellen", json={"kurs": "Statistik", "skill": "glossar"})
-    assert ohne_token.status_code == 403
-
-
-def test_every_skill_has_a_strict_schema():
-    for instruction, schema in course_skills.SKILLS.values():
-        assert instruction and schema["additionalProperties"] is False
-    assert set(course_skills.SKILLS) == set(studyhub.SKILLS)
 
 
 def test_providers_list_the_abo_first():

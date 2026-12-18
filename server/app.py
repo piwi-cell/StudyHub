@@ -24,14 +24,13 @@ import keyring  # noqa: E402
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile  # noqa: E402
 from fastapi.responses import FileResponse, RedirectResponse, Response  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
-from pydantic import BaseModel, Field  # noqa: E402
+from pydantic import BaseModel  # noqa: E402
 
 import ai  # noqa: E402
 import app_platform  # noqa: E402
 import claude_cli  # noqa: E402
 import cli  # noqa: E402
 import core  # noqa: E402
-import course_skills  # noqa: E402
 import courses  # noqa: E402
 import deps  # noqa: E402
 import ecoreps.jobs  # noqa: E402
@@ -304,7 +303,6 @@ def rename_app_data(old: str, new: str) -> None:
     search_index.rename_folder(old, new)
     markdown_docs.rename_folder(old, new)
     projektpaket.rename_folder(old, new)
-    course_skills.rename_folder(old, new)
     features.course_renamed(old, new)
     library.rename_folder(old, new)
     core.log(f"Kurs umbenannt: {old} → {new} (Lernstand und KI-Ergebnisse übernommen)")
@@ -744,8 +742,6 @@ def studyhub_data() -> dict:
     anchors = projektpaket.anchors_for([f["pfad"] for f in files_by_module])
     for f in files_by_module:
         f["anker"] = anchors.get(f["pfad"])
-    data["skills"] = studyhub.load_skills()
-    data["kursSkills"] = studyhub.escape_tree(course_skills.load())  # KI-Ausgaben nur maskiert ins HTML
     data["sync"] = {
         "configured": bool(config["uni_id"] and config["target_dir"]), "demo": DEMO, "running": sync_running(),
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
@@ -797,39 +793,6 @@ def studyhub_lernplan(body: LernplanUpdate) -> dict:
         return studyhub.set_state(body.pfad, body.status, body.notiz)
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
-
-
-class SkillsUpdate(BaseModel):
-    kurs: str
-    skills: list[str] = Field(max_length=20)
-
-
-@app.patch("/api/studyhub/skills", dependencies=[api])
-def studyhub_skills(body: SkillsUpdate) -> dict:
-    """Hinzugefügte Skills eines Kurses (eigene Tabs wie Glossar, Formelsammlung) dauerhaft merken."""
-    try:
-        return {"skills": studyhub.set_skills(_course(body.kurs), body.skills)}
-    except ValueError as error:
-        raise HTTPException(400, str(error)) from None
-
-
-class SkillCreate(BaseModel):
-    kurs: str
-    skill: str
-
-
-@app.post("/api/studyhub/skill-erstellen", dependencies=[api])
-def studyhub_skill_create(body: SkillCreate) -> dict:
-    """Formelsammlung, Mindmap, Glossar oder Übungsaufgaben eines Kurses mit KI aus allen Kursdokumenten."""
-    course = _course(body.kurs)
-    config = core.load_config()
-    provider = ai_provider(config)
-    files = [(p, core.nfc(p.relative_to(MIRROR_DIR).as_posix())) for p in mirror_files()]
-    try:
-        course_skills.create(course, body.skill, files, provider, provider_model(config, provider))
-    except ai.AIError as error:
-        raise HTTPException(400, str(error)) from None
-    return {"ok": True}
 
 
 class Ausblenden(BaseModel):

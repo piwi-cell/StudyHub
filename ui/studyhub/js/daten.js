@@ -267,31 +267,29 @@ const MODUL_DETAILS = {
       ],
     },
 
-    // ---------- Daten für Skills, die man über „+“ hinzufügen kann ----------
-    glossar: [
-      { begriff: "Annuität", text: "Gleichbleibende Rate aus Zins und Tilgung eines Darlehens." },
-      { begriff: "Barwert", text: "Wert künftiger Zahlungen heute, also abgezinst auf t = 0." },
-      { begriff: "Effektivzins", text: "Tatsächlicher Jahreszins, wenn unterjährig verzinst wird." },
-      { begriff: "Endwert", text: "Wert aller Zahlungen am Ende der Laufzeit, aufgezinst auf t = n." },
-      { begriff: "Interner Zinsfuß", text: "Zinssatz, bei dem der Kapitalwert genau null ist." },
-      { begriff: "Kapitalwert", text: "Summe aller abgezinsten Ein- und Auszahlungen einer Investition." },
-      { begriff: "Rentenbarwertfaktor", text: "Faktor, der n gleich hohe Zahlungen in einem Schritt auf heute abzinst." },
-    ],
-    probeklausur: [
-      { punkte: 8, thema: 2, text: "Ein Kapital von 5.000 € wird 6 Jahre zu 3 % angelegt. Berechnen Sie den Endwert." },
-      { punkte: 12, thema: 3, text: "Ein Sparer zahlt 10 Jahre lang jeweils am Jahresende 1.200 € ein (i = 4 %). Wie hoch ist der Endwert?" },
-      { punkte: 14, thema: 3, text: "Ein Darlehen über 200.000 € wird in 20 Jahren annuitätisch getilgt (i = 3,5 %). Bestimmen Sie die Annuität." },
-      { punkte: 16, thema: 4, text: "Bestimmen Sie den internen Zinsfuß einer Investition mit A₀ = 10.000 € und Rückflüssen von 6.000 € in t = 1 und t = 2." },
+    // ---------- Lernseiten (Baustein „Lernseiten“), wie sie Claude über MCP anlegt ----------
+    lernseiten: [
+      {
+        id: "klausurtraining", titel: "Klausurtraining", quelle: "claude-desktop",
+        beschreibung: "Begriffe und klausurnahe Aufgaben, von Claude aus Vorlesung und Altklausuren zusammengestellt.",
+        bloecke: [
+          { id: "b1", typ: "abschnitt", titel: "Begriffe" },
+          { id: "b2", typ: "begriff", titel: "Annuität", text: "Gleichbleibende Rate aus Zins und Tilgung eines Darlehens.", quelle: "[VL03 · F4]" },
+          { id: "b3", typ: "begriff", titel: "Barwert", text: "Wert künftiger Zahlungen heute, also abgezinst auf t = 0.", quelle: "[VL02 · F7]" },
+          { id: "b4", typ: "begriff", titel: "Interner Zinsfuß", text: "Zinssatz, bei dem der Kapitalwert genau null ist.", quelle: "[VL04 · F2]" },
+          { id: "b5", typ: "formel", titel: "Endwert", formel: "K_n = K_0 · q^n", text: "q = 1 + i; n = Laufzeit in Jahren.", quelle: "[VL01 · F12]" },
+          { id: "b6", typ: "abschnitt", titel: "Aufgaben" },
+          { id: "b7", typ: "aufgabe", titel: "Endwert (8 P.)", text: "Ein Kapital von 5.000 € wird 6 Jahre zu 3 % angelegt. Berechnen Sie den Endwert.",
+            loesung: "K_6 = 5.000 · 1,03^6 = 5.970,26 €", schwierigkeit: "leicht", quelle: "[E01 · A1]", stand: "gekonnt" },
+          { id: "b8", typ: "aufgabe", titel: "Rentenendwert (12 P.)", text: "Ein Sparer zahlt 10 Jahre lang jeweils am Jahresende 1.200 € ein (i = 4 %). Wie hoch ist der Endwert?",
+            loesung: "R_10 = 1.200 · (1,04^10 − 1) / 0,04 = 14.407,29 €", schwierigkeit: "mittel", quelle: "[E01 · A2]" },
+          { id: "b9", typ: "aufgabe", titel: "Annuität (14 P.)", text: "Ein Darlehen über 200.000 € wird in 20 Jahren annuitätisch getilgt (i = 3,5 %). Bestimmen Sie die Annuität.",
+            loesung: "A = 200.000 · 0,035 · 1,035^20 / (1,035^20 − 1) = 14.072,32 €", schwierigkeit: "schwer", quelle: "[E01 · A3]" },
+          { id: "b10", typ: "mindmap", titel: "Zinsrechnung", punkte: ["einfach", "Zinseszins", "unterjährig"] },
+          { id: "b11", typ: "mindmap", titel: "Renten", punkte: ["vorschüssig", "nachschüssig", "ewige Rente"] },
+          { id: "b12", typ: "mindmap", titel: "Investition", punkte: ["Kapitalwert", "interner Zinsfuß"] },
+        ],
+      },
     ],
   },
 };
-
-// Katalog der Skills, die man über „+“ hinzufügen kann.
-// brauchtZusammenfassung = ausgegraut, solange es noch keine Zusammenfassung gibt
-const SKILL_KATALOG = [
-  { id: "probeklausur", name: "Probeklausur", icon: "probeklausur", text: "Klausurnahe Aufgaben mit Punkten und Lösungsweg.", nutzt: "nutzt Zusammenfassung + Altklausuren", brauchtZusammenfassung: true },
-  { id: "formelsammlung", name: "Formelsammlung", icon: "formel", text: "Alle Formeln des Moduls auf einen Blick.", nutzt: "nutzt Zusammenfassung", brauchtZusammenfassung: true },
-  { id: "mindmap", name: "Mindmap", icon: "mindmap", text: "Themen und Zusammenhänge als Übersicht.", nutzt: "nutzt Zusammenfassung", brauchtZusammenfassung: true },
-  { id: "glossar", name: "Glossar", icon: "glossar", text: "Fachbegriffe kurz und verständlich erklärt.", nutzt: "nutzt Zusammenfassung", brauchtZusammenfassung: true },
-  { id: "uebungsaufgaben", name: "Übungsaufgaben", icon: "lernplan", text: "Aufgaben aus Übungen und Tutorien gesammelt.", nutzt: "nutzt Dokumente", brauchtZusammenfassung: false },
-];

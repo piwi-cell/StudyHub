@@ -40,17 +40,18 @@ def _call(name: str, arguments: dict) -> dict:
     return json.loads(result.content[0].text)
 
 
-def test_tools_are_listed_without_delete_or_send():
+def test_tools_are_listed_without_send_and_only_pages_deletable():
     tools = {t.name: t for t in asyncio.run(mcp_server.mcp.list_tools())}
     assert set(tools) == {"list_courses", "list_files", "read_file", "view_pages", "read_ai_results",
                           "studyhub_overview", "save_thema", "save_summary", "save_flashcards",
                           "studyhub_guide", "studyhub_status", "studyhub_diagnose", "read_learning_profile",
                           "update_learning_profile", "log_change", "get_course_index", "get_slide", "get_task",
-                          "build_project_package"}
+                          "build_project_package", "list_learning_pages", "read_learning_page",
+                          "save_learning_page", "delete_learning_page"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
-                       "build_project_package"}
-    assert all(not t.annotations.destructive_hint for t in tools.values())
+                       "build_project_package", "save_learning_page", "delete_learning_page"}
+    assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page"}
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
 
 

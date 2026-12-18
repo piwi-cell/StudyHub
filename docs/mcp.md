@@ -31,6 +31,9 @@ Ergebnisse an.
 | `get_slide` | vollständiger Text einer Folie/Seite per Anker, z. B. `[VL03 · F12]`, optional mit Nachbarseiten |
 | `get_task` | vollständiger Text einer Aufgabe oder Teilaufgabe per Anker, z. B. `[Ü04 · A2b]`, auch über Seitengrenzen |
 | `build_project_package` | Projektpaket des Kurses anlegen/auffrischen: `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/) |
+| `list_learning_pages`, `read_learning_page` | Lernseiten eines Kurses (eigene Tabs in StudyHub) mit Blöcken je Typ und offenen Aufgaben bzw. vollständig mit Lernstand |
+| `save_learning_page` | legt eine Lernseite an oder überarbeitet sie (`page_id`, gleicher Titel nur mit `overwrite`): Blöcke `abschnitt`, `text`, `formel`, `begriff`, `aufgabe`, `mindmap`, `liste` (Felder `typ`, `titel`, `text`, `formel`, `loesung`, `schwierigkeit`, `punkte`, `quelle`); Lernstand gleichnamiger Aufgaben bleibt |
+| `delete_learning_page` | löscht eine Lernseite (einziges löschendes Werkzeug, als destruktiv markiert) |
 
 **Zusammenfassung zum Lernthema:** `save_thema` legt aus dem Lernthema zusätzlich eine Markdown-
 Zusammenfassung an (Abschnitte „Worum es geht“, „Kernaussagen“, „Wichtige Begriffe“, „Prüfungsrelevant“).

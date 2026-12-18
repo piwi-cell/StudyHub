@@ -187,7 +187,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
           <input class="tutor-feld" name="passwort" type="password" autocomplete="current-password" placeholder="Passwort" aria-label="Passwort">
           <button class="pille" ${busy("account") ? "disabled" : ""}>${busy("account") ? "Prüfe bei ILIAS …" : "Anmelden"}</button>
         </form>`}
-      ${s.demo ? "" : `<a class="link-leise" href="#/einrichtung">Einrichtung Schritt für Schritt (Anmelden, Kurse, erster Abgleich)</a>`}`,
+      ${s.demo ? "" : `<a class="link-leise" href="#/einrichtung">${s.uni_id && s.has_password ? "Einrichtung erneut durchlaufen (Kurse, Umfang, KI, Zielordner)" : "Einrichtung Schritt für Schritt (Anmelden, Kurse, erster Abgleich)"}</a>`}`,
     "Deine Uni-ID und dein Passwort bleiben auf diesem Mac (Schlüsselbund).");
 
     const abgleich = karte("Abgleich", "sync", `
@@ -203,7 +203,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
 
     const modelle = (anbieter) => Object.fromEntries(Object.entries(p[anbieter].models || {}).map(([id, name]) => [id, name.split(" (")[0]]));
     const ki = karte("KI", "funken", `
-      ${zeile("Anbieter", "für Zusammenfassungen, Karteikarten und Skills", auswahl("ai_provider", s.ai_provider, KI_NAMEN))}
+      ${zeile("Anbieter", "für Zusammenfassungen, Karteikarten und Lernseiten", auswahl("ai_provider", s.ai_provider, KI_NAMEN))}
       <div class="einst-unter">${claudeAboZeile(p["claude-abo"])}
         ${auswahl("claude_model", s.claude_model, modelle("claude"))}
       </div>

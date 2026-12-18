@@ -101,9 +101,12 @@ Die Startseite sammelt unter **Heute dran**, was ansteht: neue Dateien und fäll
 - Karten aus **Anki** übernehmen oder dorthin schicken („Mit Anki verbinden“, braucht das Add-on AnkiConnect)
   oder als Textdatei importieren und „Für Anki exportieren“.
 
-### Skills (weitere Tabs)
-Über **+** in der Tableiste fügst du einem Modul Tabs hinzu: **Formelsammlung**, **Mindmap**, **Glossar** (alle aus
-deinen Lernthemen) und **Übungsaufgaben** (Übungsblätter und Tutorien des Kurses). „Tab entfernen“ blendet ihn wieder aus.
+### Lernseiten (eigene Tabs)
+Jede Lernseite ist ein eigener Tab im Kurs: Formelsammlung, Glossar, Übungsaufgaben, Mindmap, Klausur-Checkliste oder
+was dir sonst hilft. Über **+** beschreibst du in einem Satz, was du brauchst; Claude liest alle Unterlagen des Kurses
+und baut die Seite. Mit Claude Desktop (MCP) sagst du einfach „Leg mir in StudyHub für Statistik ein Glossar an“.
+Aufgaben markierst du mit **Konnte ich** oder **Nochmal**; offene erscheinen unter „Heute dran“. Seiten lassen sich
+umbenennen und löschen (Baustein „Lernseiten“ unter Einstellungen › Bausteine).
 
 ### Suche
 Das Suchfeld oben (⌘K) findet Dateinamen und Textstellen in allen Unterlagen, mit Seitenzahl. Den Text bereitet
@@ -130,9 +133,8 @@ Claude-Abo (Pro oder Max). Es gibt keine Kosten pro Anfrage, es zählt dein Abo-
 2. Einstellungen › KI › Claude (Abo) › **Anmelden**: Im Terminal bestätigen, im Browser mit deinem Claude-Konto
    anmelden, danach in StudyHub **Prüfen**.
 
-Damit laufen Zusammenfassungen, Lernkarten und die Skills **Formelsammlung**, **Mindmap**, **Glossar** und
-**Übungsaufgaben**. Die Skills liest Claude aus allen Unterlagen des Kurses („Mit KI aus allen Unterlagen
-erstellen“ im jeweiligen Tab).
+Damit laufen Zusammenfassungen, Lernkarten und Lernseiten. Für Lernseiten liest Claude alle Unterlagen des Kurses
+(„+“ in der Tableiste, Wunsch eingeben, „Seite erstellen“).
 
 **Markdown-Fassungen:** Jedes Dokument (aus ILIAS und eigene Dateien) legt StudyHub zusätzlich als Markdown ab,
 Seiten als „## Seite n“, unter `~/Library/Application Support/ILIAS-Sync/Markdown/<Kurs>/…`. Die KI arbeitet mit

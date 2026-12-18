@@ -1478,7 +1478,7 @@ body.ablegen #inhalt { outline: 2px dashed var(--gruen); outline-offset: -6px; b
 .runde-stats b { color: var(--ink); }
 
 /* =====================================================
-   Tab: Skill hinzufügen & eigene Skills
+   Lernseiten (Baustein, features/lernseiten.js)
    ===================================================== */
 .skill-kopf { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
 .skill-kopf h2 { display: flex; align-items: center; gap: 10px; font-size: var(--gr-titel); }
@@ -1486,53 +1486,6 @@ body.ablegen #inhalt { outline: 2px dashed var(--gruen); outline-offset: -6px; b
 .skill-knoepfe { display: flex; flex-wrap: wrap; gap: 8px; }
 .aufgabe-karte details { margin-top: 8px; }
 .aufgabe-karte summary { cursor: pointer; color: var(--body); }
-
-.skill-raster {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 16px;
-}
-.skill-raster .aura { left: 10%; top: -20px; }
-
-.skill-kachel {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 20px;
-  border-radius: var(--r-26);
-  transition: opacity var(--dauer) var(--ease);
-}
-.skill-kachel h3 { font-size: 17px; }
-.skill-kachel p { font-size: 14px; flex: 1; }
-.skill-icon {
-  display: grid;
-  place-items: center;
-  width: 48px;
-  height: 48px;
-  margin-bottom: 4px;
-  border-radius: var(--r-14);
-  background: var(--glas-stark);
-  box-shadow: var(--glas-rim), var(--schatten-1);
-  color: var(--gruen);
-}
-.skill-nutzt {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  align-self: flex-start;
-  padding: 3px 10px;
-  border-radius: var(--r-pille);
-  background: rgba(var(--tint), .06);
-  font-size: 12px;
-  color: var(--body);
-}
-.skill-fuss { margin-top: 8px; min-height: 40px; display: flex; align-items: center; }
-.skill-laden { flex: 1; display: flex; flex-direction: column; gap: 6px; }
-.balken-laeuft { animation: laden 1.6s var(--ease) forwards; width: 0; }
-@keyframes laden { to { width: 100%; } }
-
-.skill-kachel.gesperrt { opacity: .55; filter: saturate(.3); }
-.skill-sperre { display: inline-flex; align-items: center; gap: 6px; font-size: var(--gr-klein); font-weight: 500; color: var(--body); }
 
 .glossar { margin: 0; padding: 8px 24px; border-radius: var(--r-20); }
 .glossar div { display: grid; grid-template-columns: 200px 1fr; gap: 16px; padding: 14px 0; border-top: 1px solid var(--trenner); }
@@ -1559,6 +1512,31 @@ body.ablegen #inhalt { outline: 2px dashed var(--gruen); outline-offset: -6px; b
 .mindmap-thema { display: inline-flex; align-items: center; gap: 8px; font-weight: 600; color: var(--ink); }
 .mindmap-blaetter { display: flex; flex-wrap: wrap; gap: 6px; }
 .chip-klein { min-height: 28px; padding: 0 10px; font-size: 12px; }
+
+.ls-seite, .ls-neu { display: flex; flex-direction: column; gap: 20px; }
+.ls-neu { margin-bottom: 24px; }
+.ls-abschnitt { margin-top: 8px; }
+.ls-quelle {
+  display: inline-flex; align-items: center; gap: 4px; align-self: flex-start; width: fit-content;
+  padding: 2px 8px; border: 0; border-radius: var(--r-pille); background: rgba(var(--tint), .06);
+  font: inherit; font-size: 12px; color: var(--body);
+}
+button.ls-quelle { cursor: pointer; }
+button.ls-quelle:hover { color: var(--gruen-dunkel); background: var(--gruen-hell); }
+.aufgabe-kopf .ls-quelle { margin-left: auto; }
+.ls-stand { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
+.ls-aufgabe.ist-gekonnt { opacity: .7; }
+.ls-aufgabe.ist-nochmal { box-shadow: inset 3px 0 0 var(--warn-text), var(--glas-rim); }
+.ls-liste { padding: 18px 22px; border-radius: var(--r-20); display: flex; flex-direction: column; gap: 8px; }
+.ls-liste ul { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 4px; color: var(--ink); }
+.ls-wunsch, .ls-claude { padding: 22px 24px; border-radius: var(--r-26); display: flex; flex-direction: column; gap: 12px; }
+.ls-wunsch h2, .ls-claude h3 { display: flex; align-items: center; gap: 10px; }
+.ls-wunsch h2 .icon, .ls-claude h3 .icon { color: var(--gruen); }
+.ls-wunsch form { display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
+.ls-wunsch textarea { width: 100%; resize: vertical; }
+.ls-umbenennen { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ls-umbenennen .tutor-feld { min-width: 260px; }
+.ls-gefahr { color: var(--warn-text); background: var(--warn-bg); }
 
 /* =====================================================
    Echte Daten (live.js)
