@@ -317,6 +317,7 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Anmeldefenster mit Chrome-Sandbox (kein `--no-sandbox`), geht selbst zur Anmeldeseite, neuer Versuch bei hängender Verbindung
 - [x] Vollbild im Tab „ecoreps“: nur der Kurs, App-Fenster im macOS-Vollbild, Esc beendet
 - [x] Kursseite: Kapitel abhaken, Fortschrittsleiste, Themen einklappbar; der Stand bleibt gespeichert
+- [x] Kursseite nutzt die volle Breite, im Tab und im Vollbild
 - [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 

@@ -59,8 +59,8 @@ nav button.haken { flex:none; width:16px; height:16px; margin-left:4px; padding:
 button.haken[aria-pressed=true] { background:var(--accent); border-color:var(--accent); }
 button.haken[aria-pressed=true]::before { content:"✓"; }
 nav .zeile.fertig a { color:var(--sub); }
-section.kapitel .titel { display:flex; align-items:center; gap:12px; }
-section.kapitel .titel h2 { flex:1; }
+section.kapitel .titel { display:flex; flex-wrap:wrap; align-items:center; gap:12px; }
+section.kapitel .titel h2 { flex:1 1 240px; min-width:0; overflow-wrap:anywhere; }
 button.fertig { padding:5px 12px; font:inherit; font-size:13px; color:var(--ink); background:var(--bg);
   border:1px solid var(--line); border-radius:7px; cursor:pointer; white-space:nowrap; }
 button.fertig[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
@@ -70,7 +70,7 @@ nav a, nav span.gruppe { display:block; padding:3px 6px; border-radius:6px; colo
 nav a:hover { background:var(--line); }
 nav a.leer { color:var(--sub); }
 nav .nr { color:var(--accent); font-variant-numeric:tabular-nums; margin-right:5px; }
-main { flex:1; min-width:0; max-width:980px; padding:20px 36px 80vh; }
+main { flex:1; min-width:0; padding:20px 36px 80vh; }
 section.kapitel { border-bottom:1px solid var(--line); padding:18px 0 28px; }
 section.kapitel .crumb { font-size:12px; color:var(--sub); }
 section.kapitel h2 { font-size:21px; margin:2px 0 2px; }
@@ -94,7 +94,7 @@ details.video > summary::-webkit-details-marker { display:none; }
 details.video[open] > summary .an { display:none; }
 details.video:not([open]) > summary .zu { display:none; }
 [id] { scroll-margin-top:14px; }
-details.video video { width:100%; margin-top:8px; border-radius:5px; background:#000; }
+details.video video { width:100%; max-height:80vh; margin-top:8px; border-radius:5px; background:#000; }
 button.player { margin:8px 0 2px; padding:5px 12px; font:inherit; font-size:13px; color:var(--ink);
   background:var(--bg); border:1px solid var(--line); border-radius:7px; cursor:pointer; }
 a.extern { display:inline-block; margin:6px 0; color:var(--accent); }
@@ -117,6 +117,11 @@ document.addEventListener("click", async (e) => {
   const antwort = await fetch(knopf.dataset.player, { method: "POST" }).catch(() => null);
   if (!antwort?.ok) knopf.textContent = "Video ließ sich nicht öffnen";
 });
+
+// Seiten über die volle Breite, auch auf großen Bildschirmen; kleine Einzelbilder nicht aufblasen
+const breit = (b) => { if (b.matches?.("img.bild") && b.naturalWidth > 1200) b.style.width = "100%"; };
+document.addEventListener("load", (e) => breit(e.target), true);
+document.querySelectorAll("img.bild").forEach(breit);
 
 // Lernstand: abgehakte Kapitel und eingeklappte Themen. Mit Adresse (STAND.src) speichert StudyHub, sonst (Datei
 // im Browser) dieser Browser; dort gilt der beim Schreiben der Datei mitgegebene Stand als Anfang.
