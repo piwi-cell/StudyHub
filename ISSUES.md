@@ -285,6 +285,15 @@ Schritt 3 · Oberfläche
 - [x] Eigene Downloads (Ordner oder ZIP) in einen Kurs importieren, Gliederung bleibt; Videos direkt in den Zielordner
 - [ ] Am Mac: GoodNotes-Weitergabe, Darstellung nach Neustart, Import eines echten ecoreps-Downloads
 
+### H29 · Claude-Artefakte je Kurs (Artefakte & Links)
+**Branch:** `claude/project-thread-txgop4` · Wunsch Michael 18.12.
+
+- [x] Baustein `artefakte` (Werkzeug, ab Werk aus): Verweise je Kurs in `APP_DIR/artefakte/links.json`, nur https, keine Duplikate je Kurs
+- [x] Kachel „Artefakte & Links“ in der Kursübersicht; Klick öffnet die gespeicherte Adresse im Standardbrowser (`app_platform.open_url`)
+- [x] Tab „+“: Titel und Link eintragen, zweistufig entfernen; Seite „Artefakte“ zeigt alle Kurse
+- [x] MCP: `list_course_links`, `add_course_link`, `remove_course_link`; Einweisung ergänzt
+- [ ] Am Mac: Baustein einschalten, GVWL-Artefakt per Claude Desktop einem Kurs zuordnen, Klick öffnet den Browser
+
 ### H30 · Kein Datenverlust bei parallelem Speichern
 **Branch:** `claude/project-thread-x4z7b6`
 
