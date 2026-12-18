@@ -285,7 +285,7 @@ Schritt 3 · Oberfläche
 - [x] Eigene Downloads (Ordner oder ZIP) in einen Kurs importieren, Gliederung bleibt; Videos direkt in den Zielordner
 - [ ] Am Mac: GoodNotes-Weitergabe, Darstellung nach Neustart, Import eines echten ecoreps-Downloads
 
-### H29 · Kein Datenverlust bei parallelem Speichern
+### H30 · Kein Datenverlust bei parallelem Speichern
 **Branch:** `claude/project-thread-x4z7b6`
 
 Hintergrund-Abgleich (launchd), App und MCP schreiben dieselben JSON-Dateien. Bisher teilten sich alle Schreiber
