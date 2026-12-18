@@ -202,7 +202,7 @@ def classify(data_dir: Path, batch: list[dict], known: dict[str, list[str]], pro
 
 
 def process(data_dir: Path, config: dict, files: list[Path], provider: str, model: str | None,
-            log=core.log) -> int:
+            log=lambda text: core.log(f"Eingang: {text}")) -> int:
     """Alle Einträge „pruefe“ einordnen; eindeutige gleich ablegen, die übrigen warten auf die Person.
     Liefert die Zahl der abgelegten Einträge."""
     pending = [e for e in entries(data_dir) if e["status"] == "pruefe"]
@@ -215,7 +215,7 @@ def process(data_dir: Path, config: dict, files: list[Path], provider: str, mode
             proposals, batch_error = classify(data_dir, batch, known, provider, model), ""
         except ai.AIError as failure:
             proposals, batch_error = {}, f"KI nicht erreichbar: {failure}"
-            log(f"Eingang: {batch_error}")
+            log(batch_error)
         for entry in batch:
             proposal = proposals.get(entry["id"])
             error = batch_error or ("" if proposal else "Die KI hat diese Datei nicht eingeordnet")

@@ -285,6 +285,38 @@ Schritt 3 · Oberfläche
 - [x] Eigene Downloads (Ordner oder ZIP) in einen Kurs importieren, Gliederung bleibt; Videos direkt in den Zielordner
 - [ ] Am Mac: GoodNotes-Weitergabe, Darstellung nach Neustart, Import eines echten ecoreps-Downloads
 
+### H29 · Claude-Artefakte je Kurs (Artefakte & Links)
+**Branch:** `claude/project-thread-txgop4` · Wunsch Michael 18.12.
+
+- [x] Baustein `artefakte` (Werkzeug, ab Werk aus): Verweise je Kurs in `APP_DIR/artefakte/links.json`, nur https, keine Duplikate je Kurs
+- [x] Kachel „Artefakte & Links“ in der Kursübersicht; Klick öffnet die gespeicherte Adresse im Standardbrowser (`app_platform.open_url`)
+- [x] Tab „+“: Titel und Link eintragen, zweistufig entfernen; Seite „Artefakte“ zeigt alle Kurse
+- [x] MCP: `list_course_links`, `add_course_link`, `remove_course_link`; Einweisung ergänzt
+- [ ] Am Mac: Baustein einschalten, GVWL-Artefakt per Claude Desktop einem Kurs zuordnen, Klick öffnet den Browser
+
+### H30 · Kein Datenverlust bei parallelem Speichern
+**Branch:** `claude/project-thread-x4z7b6`
+
+Hintergrund-Abgleich (launchd), App und MCP schreiben dieselben JSON-Dateien. Bisher teilten sich alle Schreiber
+die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne Sperre.
+
+- [x] `core.save_json` schreibt über eine eigene, versteckte Zwischendatei je Vorgang und ersetzt atomar
+- [x] Dateisperre `core.locked()` (flock über `app_platform.lock`, im Prozess wiederholt betretbar); `update_config`, `update_state`, `update_json` sperren
+- [x] Server-Stellen mit Lesen-Ändern-Schreiben von `config.json`/`state.json` laufen gesperrt oder über `update_config`
+- [x] Tests: parallele Threads und Prozesse verlieren keine Änderung, Leser sehen nie halbe Dateien
+- [ ] Am Mac: App offen lassen, Abgleich läuft, währenddessen Einstellungen ändern
+
+### H31 · Eingang mit KI-Sortierung und Bereich „Allgemein“
+**Branch:** `claude/project-thread-4dv94g` · Wunsch Michael 18.12. (Entscheid: direkt einsortieren, Unsicheres wartet)
+
+- [x] Baustein `eingang` (Werkzeug, ab Werk aus): Ziehen und Ablegen auf Startseite, Kursliste und Seite „Eingang“, dazu nativer Dialog für Dateien und Ordner
+- [x] KI wählt Kurs oder „Allgemein“ und Kategorie (Skript, Übung, Altklausur, Lösung, Lernstrategie, Formelsammlung, Sonstiges), bis 8 Dateien je Anfrage, Claude mit Haiku
+- [x] Eindeutiges sofort nach `<Kurs>/Eigene Dateien/<Kategorie>/`, Unsicheres wartet mit Vorschlag; Rückgängig, Verwerfen, von Hand ablegen
+- [x] Ordner/ZIP über `uploads.import_tree` (Gliederung bleibt, KI wählt nur den Kurs)
+- [x] „Allgemein“ als Kursordner im Spiegel; Lernstrategien bekommen einmalig einen Verweis im Lernprofil
+- [x] Andockstelle `ablage` in `js/features.js` (Ziehen und Ablegen außerhalb eines Kurses)
+- [ ] Am Mac: Baustein einschalten, eine Altklausur und ein Strategie-PDF auf die Startseite ziehen, Einsortierung und Rückgängig prüfen
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
@@ -318,6 +350,7 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Vollbild im Tab „ecoreps“: nur der Kurs, App-Fenster im macOS-Vollbild, Esc beendet
 - [x] Kursseite: Kapitel abhaken, Fortschrittsleiste, Themen einklappbar; der Stand bleibt gespeichert
 - [x] Kursseite nutzt die volle Breite, im Tab und im Vollbild
+- [x] Kursseite: Weiter und Zurück je Kapitel, Tasten N, P und E
 - [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 

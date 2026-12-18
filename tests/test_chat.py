@@ -176,7 +176,8 @@ def test_chat_writes_only_its_own_folder_and_core_services(fake_cli):
     changed = {path for path, stamp in after.items() if before.get(path) != stamp}
     outside = {p for p in changed if not p.startswith("chat/")}
     assert "chat/chat.json" in changed
-    assert all(p.startswith(("Markdown/", "Logs/")) or p == "config.json" for p in outside), outside
+    core_files = ("config.json", ".config.json.lock")  # Sperrdatei: core.update_config
+    assert all(p.startswith(("Markdown/", "Logs/")) or p in core_files for p in outside), outside
 
 
 def test_legacy_history_moves_into_feature_folder():
