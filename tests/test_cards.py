@@ -285,3 +285,35 @@ def test_studyhub_data_carries_cards_only_when_switched_on(course):
     for method, url in (("post", "/api/cards/review"), ("get", "/api/anki/status"), ("post", "/api/anki/export")):
         response = course.request(method, url, headers=AUTH, json={"id": "a" * 16, "bewertung": "gewusst"})
         assert response.status_code == 404 and "ausgeschaltet" in response.json()["detail"]
+
+
+def test_delete_own_and_ai_cards(course):
+    """Eigene und importierte Karten löschen (einzeln oder ganzer Import); KI-Karten werden ausgeblendet."""
+    import ai
+    cards.add_cards(DATA, "Accounting", [("F1", "A1"), ("F2", "A2")], "Anki · BWL")
+    cards.add_cards(DATA, "Accounting", [("F3", "A3")], "Textdatei · x.txt")
+    entry = ai.load_entry(core.MIRROR_DIR / "Accounting/Vorlesung/01.txt")
+    entry["flashcards"] = {"output": {"cards": [{"front": "KI", "back": "Antwort"}]}, "created": NOW}
+    ai.save_entry(entry, "Accounting/Vorlesung/01.txt")
+    own = cards.course_cards(DATA, "Accounting")
+    cards.review(DATA, own[0]["id"], "gewusst")
+
+    assert course.delete(f"/api/cards/{own[0]['id']}", headers=AUTH).json() == {"ok": True, "art": "eigene"}
+    data = cards.load(DATA)
+    assert own[0]["id"] not in data["imported"] and own[0]["id"] not in data["reviews"]
+    assert course.delete("/api/cards/..%2Fx", headers=AUTH).status_code in (400, 404)
+    assert course.delete(f"/api/cards/{own[1]['id']}").status_code == 403
+
+    ki = cards.card_id("Accounting/Vorlesung/01.txt", "KI")
+    assert course.delete(f"/api/cards/{ki}", headers=AUTH).json()["art"] == "ki"
+    assert cards.all_for_course(DATA, "Accounting", {"Accounting/Vorlesung/01.txt": entry}) == [
+        ("F2", "A2"), ("F3", "A3")]
+
+    stapel = course.get("/api/studyhub", headers=AUTH).json()["details"]
+    k = next(iter(stapel.values()))["features"]["cards"]
+    assert [c["frage"] for c in k["liste"]] == ["F2", "F3"] and all(c.get("eigene") for c in k["liste"])
+    assert [(h["roh"], h["anzahl"]) for h in k["herkuenfte"]] == [("Anki · BWL", 1), ("Textdatei · x.txt", 1)]
+
+    r = course.post("/api/cards/delete-origin", headers=AUTH, json={"kurs": "Accounting", "quelle": "Anki · BWL"})
+    assert r.json() == {"ok": True, "geloescht": 1}
+    assert [c["front"] for c in cards.course_cards(DATA, "Accounting")] == ["F3"]

@@ -129,6 +129,7 @@ LIVE.laden = async function () {
   const studyhub = await api("/api/studyhub");
   LIVE.sync = studyhub.sync;
   FEATURES.setzeAktive(studyhub.features || []); // eingeschaltete Bausteine (server/features/)
+  window.erscheinungsbild(studyhub.theme); // Hell/Dunkel aus den Einstellungen (index.html)
   LIVE.pfade = {};
 
   for (const id of Object.keys(MODUL_DETAILS)) if (id !== "fima") delete MODUL_DETAILS[id];
@@ -306,7 +307,7 @@ LIVE.klick = async function (ds) {
       break;
 
     case "live-teilen": {
-      const ziel = ds.ziel === "telegram" ? "Telegram" : "reMarkable";
+      const ziel = { telegram: "Telegram", remarkable: "reMarkable", goodnotes: "GoodNotes" }[ds.ziel];
       zeigeToast(`Wird an ${ziel} geschickt …`);
       try {
         const r = await api("/api/share", { method: "POST", body: { path: LIVE.pfade[ds.id], task: ds.aufgabe, target: ds.ziel } });
@@ -591,12 +592,17 @@ LIVE.tabZusammenfassung = function (m, d) {
           <button class="link-leise" data-aktion="live-dokument" data-id="${t.dateiId}">Original öffnen</button> ·
           <button class="link-leise" data-aktion="live-finder" data-id="${t.dateiId}">Im Finder zeigen</button></p>
         ${t.eigene ? "" : `
-          <p class="quelle">${icon("pfeil", 14)} Weitergeben:
-            <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="telegram">Zusammenfassung an Telegram</button>
+          <p class="quelle">${icon("pfeil", 14)} Zusammenfassung an:
+            <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="telegram">Telegram</button>
+            · <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="remarkable">reMarkable</button>
+            · <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="goodnotes">GoodNotes</button>
             ${FEATURES.themaKnoepfe("weitergabe", m, d, t)}
-            · <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="${zfAufgabe}" data-ziel="remarkable">Zusammenfassung ans reMarkable</button>
-            ${/\.pdf$/i.test(t.pfad) ? `· <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="original" data-ziel="remarkable">PDF ans reMarkable</button>` : ""}
-          </p>`}
+          </p>
+          ${/\.pdf$/i.test(t.pfad) ? `
+          <p class="quelle">${icon("dokument", 14)} Original-PDF an:
+            <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="original" data-ziel="remarkable">reMarkable</button>
+            · <button class="link-leise" data-aktion="live-teilen" data-id="${t.dateiId}" data-aufgabe="original" data-ziel="goodnotes">GoodNotes</button>
+          </p>` : ""}`}
       </article>
     </div>`;
 };

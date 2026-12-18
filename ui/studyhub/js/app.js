@@ -25,6 +25,7 @@ const zustand = {
   offeneSemester: new Set(DATEN.semester.filter((s) => s.status === "aktuell").map((s) => s.id)),
   animieren: true, // Seite beim nächsten Zeichnen einblenden (nur bei Seitenwechsel)
   features: {}, // eigener Zustand der Bausteine (features.js), je Baustein-ID
+  nachlauf: {}, // Eintrags-ID → Zeitpunkt (ms), bis zu dem ein gerade erledigter Eintrag in „Als Nächstes“ bleibt
 
   // Lernplan
   lernplanFilter: "alles", // alles | nochmal | offen
@@ -254,18 +255,23 @@ function setzeStatus(modulId, eintragId, status) {
   m.zeile = `${stand.erledigt} von ${stand.gesamt} ${MODUL_DETAILS[modulId].live ? "erledigt" : "Einträgen"}`;
 }
 
-// Die nächsten Aufgaben aus der Vorlesung (alles, was nicht erledigt ist)
+// Die nächsten Aufgaben aus der Vorlesung (alles, was nicht erledigt ist). Gerade erledigte bleiben
+// NACHLAUF_MS sichtbar und verblassen; so lässt sich ein versehentliches „erledigt“ zurücknehmen.
+const NACHLAUF_MS = 3000;
 function naechsteAufgaben(lp, anzahl = 3) {
   return lp.kapitel
     .flatMap((k) => k.eintraege.map((e) => ({ ...e, kapitel: `${k.nr} ${k.titel}` })))
-    .filter((e) => e.status !== "erledigt")
+    .filter((e) => e.status !== "erledigt" || zustand.nachlauf[e.id] > Date.now())
     .slice(0, anzahl);
 }
 
-function statusKnopf(modulId, e) {
+// imWidget: Kachel „Lernplan“ der Übersicht; dort schaltet „erledigt“ im Nachlauf zurück auf „offen“
+function statusKnopf(modulId, e, imWidget = false) {
   const s = STATUS[e.status];
+  const rueck = imWidget && zustand.nachlauf[e.id] > Date.now();
   return `<button class="status ${s.klasse}" data-aktion="status-weiter" data-modul="${modulId}" data-id="${e.id}"
-    data-fokus="status-${e.id}" aria-label="${e.titel}: Status ${s.label}. Antippen zum Weiterschalten">${s.label}</button>`;
+    ${imWidget ? 'data-widget="1"' : ""} data-fokus="status-${e.id}"
+    aria-label="${e.titel}: Status ${s.label}. ${rueck ? "Antippen setzt zurück auf offen" : "Antippen zum Weiterschalten"}">${s.label}</button>`;
 }
 
 // ---------- 4) Register (Sidebar) ----------
@@ -484,15 +490,18 @@ function widgetKopf(titel, iconName, modulId, tabId) {
 function widgetLernplan(m, d) {
   const stand = lernstand(m.id);
   const aufgaben = naechsteAufgaben(d.lernplan)
-    .map((a) => `
-      <li class="zeile">
+    .map((a) => {
+      const rest = a.status === "erledigt" ? zustand.nachlauf[a.id] - Date.now() : 0;
+      return `
+      <li class="zeile ${rest > 0 ? "verblasst" : ""}" ${rest > 0 ? `style="animation-delay:${rest - NACHLAUF_MS}ms"` : ""}>
         <span class="nr">${a.nr}</span>
         <div class="zeile-text">
           <p class="zeile-titel">${a.titel}</p>
-          <p class="klein">${a.kapitel}</p>
+          <p class="klein">${rest > 0 ? "Erledigt · antippen macht es rückgängig" : a.kapitel}</p>
         </div>
-        ${statusKnopf(m.id, a)}
-      </li>`)
+        ${statusKnopf(m.id, a, true)}
+      </li>`;
+    })
     .join("");
 
   return `
@@ -1097,8 +1106,23 @@ document.addEventListener("click", (event) => {
     // --- Lernplan ---
     case "status-weiter": {
       const e = findeEintrag(ds.modul, ds.id);
+      if (ds.widget && e.status === "erledigt" && zustand.nachlauf[ds.id] > Date.now()) {
+        delete zustand.nachlauf[ds.id]; // in der Übersicht: versehentlich erledigt → zurück auf offen
+        setzeStatus(ds.modul, ds.id, "offen");
+        neuZeichnen();
+        break;
+      }
       const pos = STATUS_REIHENFOLGE.indexOf(e.status);
-      setzeStatus(ds.modul, ds.id, STATUS_REIHENFOLGE[(pos + 1) % STATUS_REIHENFOLGE.length]);
+      const neu = STATUS_REIHENFOLGE[(pos + 1) % STATUS_REIHENFOLGE.length];
+      setzeStatus(ds.modul, ds.id, neu);
+      if (neu === "erledigt") {
+        const bis = zustand.nachlauf[ds.id] = Date.now() + NACHLAUF_MS;
+        setTimeout(() => {
+          if (zustand.nachlauf[ds.id] !== bis) return; // inzwischen zurückgesetzt oder neu erledigt
+          delete zustand.nachlauf[ds.id];
+          if (document.querySelector(`[data-widget][data-id="${ds.id}"]`)) neuZeichnen();
+        }, NACHLAUF_MS);
+      }
       neuZeichnen();
       break;
     }

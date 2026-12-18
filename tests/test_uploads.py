@@ -134,3 +134,44 @@ def test_upload_by_path_from_native_dialog(client, tmp_path):
     nothing = http.post("/api/upload/paths", json={"course": "Analysis", "paths": []}, headers=AUTH)
     assert nothing.status_code == 400
     assert http.post("/api/upload/paths", json=body).status_code == 403
+
+
+def test_import_tree_from_folder_and_zip(client, tmp_path):
+    """Eigener Download (Takeout) mit Gliederung: Unterlagen in den Spiegel, Videos nur in den Zielordner."""
+    import zipfile
+    http, target = client
+    quelle = tmp_path / "ecoreps-FIMA"
+    (quelle / "01 Zinsen").mkdir(parents=True)
+    (quelle / "01 Zinsen/01.01 Zahlungsströme.pdf").write_bytes(b"%PDF-1.4 a")
+    (quelle / "01 Zinsen/Video 1.mp4").write_bytes(b"\x00video")
+    (quelle / ".DS_Store").write_bytes(b"x")
+    (quelle / "setup.exe").write_bytes(b"MZ")
+    r = http.post("/api/import/takeout", json={"course": "Analysis", "path": str(quelle)}, headers=AUTH).json()
+    assert (r["dokumente"], r["videos"], r["vorhanden"]) == (1, 1, 0)
+    assert r["fehler"] == ["setup.exe: Dateityp wird nicht übernommen"]
+    pdf = core.MIRROR_DIR / "Analysis/Eigene Dateien/ecoreps-FIMA/01 Zinsen/01.01 Zahlungsströme.pdf"
+    assert pdf.read_bytes() == b"%PDF-1.4 a"
+    assert (target / "Analysis/Videos/ecoreps-FIMA/01 Zinsen/Video 1.mp4").read_bytes() == b"\x00video"
+    assert not (core.MIRROR_DIR / "Analysis/Eigene Dateien/ecoreps-FIMA/01 Zinsen/Video 1.mp4").exists()
+    # veröffentlicht
+    assert (target / "Analysis/Eigene Dateien/ecoreps-FIMA/01 Zinsen/01.01 Zahlungsströme.pdf").exists()
+
+    again = http.post("/api/import/takeout", json={"course": "Analysis", "path": str(quelle)}, headers=AUTH).json()
+    assert (again["dokumente"], again["videos"], again["vorhanden"]) == (0, 0, 2)
+
+    archiv = tmp_path / "Mitschriften.zip"
+    with zipfile.ZipFile(archiv, "w") as z:
+        z.writestr("Woche 1/Notizen.md", "# Hallo")
+        z.writestr("../../boese.pdf", "%PDF")
+        z.writestr("__MACOSX/._Notizen.md", "x")
+    r = http.post("/api/import/takeout", json={"course": "Analysis", "path": str(archiv)}, headers=AUTH).json()
+    assert r["dokumente"] == 1
+    notizen = core.MIRROR_DIR / "Analysis/Eigene Dateien/Mitschriften/Woche 1/Notizen.md"
+    assert notizen.read_text(encoding="utf-8") == "# Hallo"
+    assert not list(tmp_path.glob("boese.pdf")) and not list(core.MIRROR_DIR.rglob("boese.pdf"))
+
+    fremd = {"course": "Fremd", "path": str(quelle)}
+    assert http.post("/api/import/takeout", json=fremd, headers=AUTH).status_code == 400
+    assert http.post("/api/import/takeout", json={"course": "Analysis", "path": str(tmp_path / "fehlt")},
+                     headers=AUTH).status_code == 400
+    assert http.post("/api/import/takeout", json={"course": "Analysis", "path": str(quelle)}).status_code == 403

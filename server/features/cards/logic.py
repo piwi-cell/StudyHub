@@ -41,7 +41,8 @@ def card_id(source: str, front: str) -> str:
 
 
 def load(data_dir: Path) -> dict:
-    return core.load_json(data_dir / STORE_NAME, {"reviews": {}, "imported": {}})
+    # hidden: gelöschte KI-Karten (IDs); sie stehen weiter im KI-Cache ihrer Datei, StudyHub zeigt sie nicht mehr
+    return core.load_json(data_dir / STORE_NAME, {"reviews": {}, "imported": {}, "hidden": []})
 
 
 def save(data_dir: Path, data: dict) -> None:
@@ -108,6 +109,42 @@ def add_cards(data_dir: Path, course: str, cards: list[tuple[str, str]], origin:
     return {"neu": added, "doppelt": len(cards[:MAX_IMPORT]) - added, "gekuerzt": len(cards) > MAX_IMPORT}
 
 
+def delete_card(data_dir: Path, cid: str) -> str:
+    """Karte löschen: eigene/importierte ganz, KI-Karten ausblenden (auch nach erneutem Erzeugen mit derselben
+    Frage). Der Lernstand geht mit. Liefert „eigene“ oder „ki“."""
+    if not re.fullmatch(r"[0-9a-f]{16}", cid or ""):
+        raise CardError("Ungültige Karten-ID")
+    data = load(data_dir)
+    data["reviews"].pop(cid, None)
+    if data["imported"].pop(cid, None) is not None:
+        kind = "eigene"
+    else:
+        data["hidden"] = sorted(set(data["hidden"]) | {cid})
+        kind = "ki"
+    save(data_dir, data)
+    return kind
+
+
+def delete_origin(data_dir: Path, course: str, origin: str) -> int:
+    """Alle eigenen Karten eines Kurses aus einer Herkunft löschen (z. B. „Anki · Deck“). Liefert die Anzahl."""
+    course, data = core.nfc(course), load(data_dir)
+    gone = [cid for cid, c in data["imported"].items() if c["kurs"] == course and c["quelle"] == origin]
+    for cid in gone:
+        del data["imported"][cid]
+        data["reviews"].pop(cid, None)
+    save(data_dir, data)
+    core.log(f"Karten: {len(gone)} aus {origin} in {course} gelöscht")
+    return len(gone)
+
+
+def origins(data_dir: Path, course: str) -> list[dict]:
+    """Herkünfte der eigenen Karten eines Kurses mit Anzahl (für „Eigene Karten löschen“)."""
+    count: dict[str, int] = {}
+    for c in course_cards(data_dir, course):
+        count[c["quelle"]] = count.get(c["quelle"], 0) + 1
+    return [{"quelle": html.escape(q), "roh": q, "anzahl": n} for q, n in count.items()]
+
+
 def rename_folder(data_dir: Path, old: str, new: str, ai_entries: dict[str, dict]) -> None:
     """Kursordner umbenannt: Der Lernstand der KI-Karten hängt an Dateipfad und Vorderseite, eigene Karten
     am Kursnamen. ai_entries: Pfad → KI-Cache-Eintrag, schon mit den neuen Pfaden."""
@@ -135,12 +172,13 @@ def course_cards(data_dir: Path, course: str, data: dict | None = None) -> list[
 
 def all_for_course(data_dir: Path, course: str, ai_entries: dict[str, dict]) -> list[tuple[str, str]]:
     """Alle Karten eines Kurses für den Export: KI-Karten aus dem KI-Cache und eigene Karten."""
-    course = core.nfc(course)
+    course, hidden = core.nfc(course), set(load(data_dir)["hidden"])
     result = []
     for path, entry in sorted(ai_entries.items()):
         if core.nfc(path).split("/", 1)[0] == course:
             result += [(c["front"], c["back"])
-                       for c in ((entry.get("flashcards") or {}).get("output") or {}).get("cards", [])]
+                       for c in ((entry.get("flashcards") or {}).get("output") or {}).get("cards", [])
+                       if card_id(path, c["front"]) not in hidden]
     return result + [(c["front"], c["back"]) for c in course_cards(data_dir, course)]
 
 
@@ -164,16 +202,18 @@ def stack(data_dir: Path, course: str, files: list[dict], ai_entries: dict[str, 
         return {"id": cid, "frage": html.escape(front), "antwort": html.escape(back), "formel": {"text": ""},
                 "quelle": html.escape(source), **state_of(data["reviews"].get(cid), now), **extra}
 
-    liste = []
+    liste, hidden = [], set(data["hidden"])
     for f in files:
         own = f["folder"] == uploads.SUMMARY_FOLDER
         liste += [card(card_id(f["path"], c["front"]), f["name"], c["front"], c["back"], pfad=f["path"],
-                       lernplan=None if own else f["path"]) for c in _ai_cards(ai_entries.get(f["path"]))]
-    liste += [card(c["id"], c["quelle"], c["front"], c["back"], pfad=None, lernplan=None)
+                       lernplan=None if own else f["path"]) for c in _ai_cards(ai_entries.get(f["path"]))
+                  if card_id(f["path"], c["front"]) not in hidden]
+    liste += [card(c["id"], c["quelle"], c["front"], c["back"], pfad=None, lernplan=None, eigene=True)
               for c in course_cards(data_dir, course, data)]
     liste.sort(key=lambda k: (not k["faellig"], k["neu"], k["inTagen"]))
     return {"liste": liste, "faellig": sum(1 for k in liste if k["faellig"]), "gesamt": len(liste),
-            "naechste": min((k["inTagen"] for k in liste if not k["faellig"]), default=None)}
+            "naechste": min((k["inTagen"] for k in liste if not k["faellig"]), default=None),
+            "herkuenfte": origins(data_dir, course)}
 
 
 # --- Textdateien (Anki: „Notizen als Text“) -----------------------------------------

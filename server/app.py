@@ -485,19 +485,20 @@ def ai_run(body: AIRequest) -> dict:
 class ShareRequest(BaseModel):
     path: str
     task: Literal["summary", "thema", "flashcards", "original"]
-    target: Literal["telegram", "remarkable"]
+    target: Literal["telegram", "remarkable", "goodnotes"]
 
 
 @app.post("/api/share", dependencies=[api])
 def share(body: ShareRequest) -> dict:
     file = mirror_path(body.path)
     try:
+        send_pdf = {"remarkable": integrations.send_remarkable, "goodnotes": integrations.send_goodnotes}
         if body.task == "original":
-            if body.target != "remarkable":
-                raise HTTPException(400, "Originaldateien gehen nur ans reMarkable")
+            if body.target not in send_pdf:
+                raise HTTPException(400, "Originaldateien gehen nur ans reMarkable oder an GoodNotes")
             if file.suffix.lower() != ".pdf":
-                raise HTTPException(400, "Ans reMarkable gehen nur PDFs")
-            return {"ok": True, "via": integrations.send_remarkable(file)}
+                raise HTTPException(400, "Weitergegeben werden nur PDFs")
+            return {"ok": True, "via": send_pdf[body.target](file)}
         result = ai.load_entry(file).get(body.task)
         if not result:
             raise HTTPException(400, "Noch kein Ergebnis vorhanden")
@@ -511,7 +512,7 @@ def share(body: ShareRequest) -> dict:
         label = "Lernkarten" if body.task == "flashcards" else "Zusammenfassung"
         pdf = integrations.text_to_pdf(integrations.result_as_text(file.stem, body.task, result["output"]),
                                        f"{file.stem} – {label}")
-        return {"ok": True, "via": integrations.send_remarkable(pdf)}
+        return {"ok": True, "via": send_pdf[body.target](pdf)}
     except integrations.ShareError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -531,6 +532,7 @@ def settings() -> dict:
         "telegram": config["telegram"],
         "goodnotes": config["goodnotes"],
         "goodnotes_available": goodnotes.find_app() is not None,
+        "theme": config.get("theme", "system"),
         "notion": bool(config["notion"]),
         "ai_provider": ai_provider(config),
         "claude_model": config.get("claude_model", ai.DEFAULT_CLAUDE_MODEL),
@@ -600,6 +602,7 @@ class SettingsUpdate(BaseModel):
     interval: int | None = None
     schedule_active: bool | None = None
     goodnotes: bool | None = None
+    theme: Literal["system", "hell", "dunkel"] | None = None
     ai_provider: str | None = None
     claude_model: str | None = None
     api_key: str | None = None
@@ -630,6 +633,8 @@ def update_settings(body: SettingsUpdate) -> dict:
         config["interval_minutes"] = body.interval
     if body.goodnotes is not None:
         config["goodnotes"] = body.goodnotes and goodnotes.find_app() is not None
+    if body.theme is not None:
+        config["theme"] = body.theme
     if body.ai_provider in ai.PROVIDERS:
         config["ai_provider"], config["abo_standard"] = body.ai_provider, True
     if body.claude_model in ai.CLAUDE_MODELS:
@@ -742,6 +747,7 @@ def studyhub_data() -> dict:
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
     data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus
+    data["theme"] = config.get("theme", "system")  # Hell/Dunkel (Einstellungen › Darstellung)
     off = features.off_by_course()
     for detail in data["details"].values():
         detail["bausteineAus"] = off.get(detail["kurs"], [])  # in diesem Kurs ausgeblendet
@@ -894,6 +900,25 @@ def _after_upload(config: dict) -> None:
         sync.publish(config, state)
         core.save_state(state)
     _index_wake.set()
+
+
+class TreeImport(BaseModel):
+    course: str
+    path: str
+
+
+@app.post("/api/import/takeout", dependencies=[api])
+def import_takeout(body: TreeImport) -> dict:
+    """Eigenen Download (Ordner oder ZIP, im nativen Dialog gewählt) mit Gliederung in einen Kurs übernehmen
+    (Einstellungen › Eigene Downloads importieren, siehe uploads.import_tree)."""
+    config = core.load_config()
+    try:
+        result = uploads.import_tree(config, body.course, Path(body.path))
+    except uploads.UploadError as error:
+        raise HTTPException(400, str(error)) from None
+    if result["dokumente"]:
+        _after_upload(config)
+    return result
 
 
 class SummaryText(BaseModel):

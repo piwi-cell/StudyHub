@@ -82,10 +82,14 @@
   color-scheme: light dark;  /* Scrollbalken, Formularelemente folgen dem System */
 }
 
-/* Dark Mode: folgt der Systemeinstellung (macOS „Erscheinungsbild: Dunkel“).
+/* Hell/Dunkel: index.html setzt <html data-theme="hell|dunkel"> nach der Wahl in den Einstellungen
+   (System folgt macOS „Erscheinungsbild“, auch beim Umschalten im laufenden Betrieb).
+   Ohne JavaScript greift die Systemeinstellung über die Media-Query.
    Nur Variablen; alle Regeln darunter bleiben unverändert. */
+:root[data-theme="hell"] { color-scheme: light; }
+:root[data-theme="dunkel"] { color-scheme: dark; }
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="hell"]) {
     --canvas: #161514;
     --screen: linear-gradient(180deg, #201E1C 0%, #1B1A18 55%, #181715 100%);
 
@@ -128,6 +132,50 @@
     --schieber: #F3F0EB;
   }
 }
+/* Manuell „Dunkel“ bei hellem System: dieselben Werte wie oben (test_ui_dark_mode prüft die Gleichheit) */
+:root[data-theme="dunkel"] {
+    --canvas: #161514;
+    --screen: linear-gradient(180deg, #201E1C 0%, #1B1A18 55%, #181715 100%);
+
+    --glas: linear-gradient(180deg, rgba(58, 55, 51, .72), rgba(42, 40, 37, .56));
+    --glas-stark: linear-gradient(180deg, rgba(56, 53, 49, .96), rgba(44, 42, 39, .9));
+    --glas-kante: 1px solid rgba(255, 255, 255, .07);
+    --glas-rim: inset 0 0 0 1px rgba(255, 255, 255, .05), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -3px 6px rgba(0, 0, 0, .18);
+
+    --ink: #F3F0EB;
+    --body: #D2CDC6;
+    --muted: #A7A098;   /* ≥ 4,5:1 auf den Glasflächen */
+
+    /* Haupt-Buttons hell auf dunklem Grund (wie macOS) */
+    --pille: linear-gradient(180deg, #F5F2ED, #DCD7D0);
+    --pille-text: #1C1B1A;
+    --schatten-pille: inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 4px rgba(0, 0, 0, .12), 0 8px 18px -6px rgba(0, 0, 0, .6);
+
+    /* Grün: --gruen-dunkel ist meist Text auf --gruen-hell → hier hell auf dunkel */
+    --gruen-dunkel: #A8D2B8;
+    --gruen: #5E9C7B;
+    --gruen-hell: #23382D;
+    --akzent-flaeche: #2F5A44;
+    --akzent-flaeche-2: #3C6E54;
+
+    --warn-text: #F0A79C;
+    --warn-bg: #3D2522;
+    --sand-text: #E2C48E;
+    --sand-bg: #3A3022;
+
+    --schatten-1: 0 1px 2px rgba(0, 0, 0, .3), 0 4px 10px -2px rgba(0, 0, 0, .3);
+    --schatten-2: 0 2px 4px rgba(0, 0, 0, .25), 0 12px 28px -8px rgba(0, 0, 0, .5);
+    --schatten-3: 0 4px 8px rgba(0, 0, 0, .25), 0 24px 56px -16px rgba(0, 0, 0, .6);
+
+    --trenner: rgba(255, 245, 230, .1);
+    --tint: 255, 245, 230;
+    --heben: 78, 74, 69;
+    --kopfleiste: linear-gradient(180deg, rgba(30, 28, 26, .92), rgba(30, 28, 26, .72));
+    --aura-gruen: rgba(47, 90, 68, .35);
+    --aura-sand: rgba(150, 120, 80, .22);
+    --schieber: #F3F0EB;
+  }
+
 
 /* Barrierefreiheit: weniger Transparenz gewünscht → Glas wird opak */
 @media (prefers-reduced-transparency: reduce) {
@@ -138,8 +186,8 @@
   }
   .aura { display: none; }
 }
-@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
-  :root {
+@media (prefers-reduced-transparency: reduce) {
+  :root[data-theme="dunkel"] {
     --glas: #2A2826;
     --glas-stark: #2A2826;
   }
@@ -866,6 +914,9 @@ main:focus, main:focus-visible { outline: none; }
 
 /* Status-Chips (antippen schaltet weiter) */
 .status {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 32px;
   padding: 0 12px;
   border: 0;
@@ -880,6 +931,10 @@ main:focus, main:focus-visible { outline: none; }
 .status-arbeit { background: var(--sand-bg); color: var(--sand-text); }
 .status-erledigt { background: var(--gruen-hell); color: var(--gruen-dunkel); }
 .status-nochmal { background: var(--warn-bg); color: var(--warn-text); }
+
+/* Lernplan-Kachel: gerade erledigter Eintrag bleibt kurz stehen und verblasst (app.js, NACHLAUF_MS) */
+.zeile.verblasst { animation: verblassen 3s linear forwards; }
+@keyframes verblassen { 0%, 55% { opacity: 1; } 100% { opacity: .2; } }
 
 /* Karteikarten-Widget */
 .widget-karten { justify-content: space-between; }
@@ -1416,6 +1471,8 @@ body.ablegen #inhalt { outline: 2px dashed var(--gruen); outline-offset: -6px; b
 .bewertung-gewusst { background: var(--gruen-hell); color: var(--gruen-dunkel); }
 
 .karten-fuss { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.link-leise.link-warnung, .knopf-hell.knopf-warnung { color: var(--warn-text); }
+.knopf-hell.knopf-warnung { background: var(--warn-bg); }
 .runde-stats { display: flex; align-items: center; flex-wrap: wrap; gap: 16px; font-size: 14px; }
 .runde-stats span { display: inline-flex; align-items: center; gap: 6px; }
 .runde-stats b { color: var(--ink); }
@@ -1572,8 +1629,12 @@ textarea.eingabe { resize: vertical; min-height: 240px; line-height: 1.55; }
 .nav-unten { font-weight: 500; }
 a.avatar { display: grid; place-items: center; text-decoration: none; }
 
-.einst-raster { display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start; }
-.einst-karte { display: flex; flex-direction: column; gap: 12px; padding: 24px; }
+/* Spalten statt Raster: Karten unterschiedlicher Höhe lassen keine Lücken */
+.einst-raster { columns: 2 380px; column-gap: 16px; }
+.einst-karte { display: flex; flex-direction: column; gap: 12px; padding: 24px; min-width: 0;
+  break-inside: avoid; margin-bottom: 16px; }
+.einst-karte .segment { flex-wrap: wrap; border-radius: var(--r-20); }
+.einst-karte .segment-knopf { white-space: normal; }
 .einst-kopf h2 { display: flex; align-items: center; gap: 10px; font-size: var(--gr-ueberschrift); }
 .einst-kopf h2 .icon { color: var(--gruen); }
 .einst-kopf .klein { margin-top: 4px; }
@@ -1593,9 +1654,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .einst-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1 1 180px; }
 .einst-titel { color: var(--ink); font-weight: 500; }
 .einst-titel b { font-weight: 600; }
-.einst-rechts { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.einst-rechts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .einst-form { display: flex; gap: 8px; flex-wrap: wrap; }
-.einst-form .tutor-feld { flex: 1; min-width: 160px; }
+.einst-form .tutor-feld { flex: 1; min-width: 160px; max-width: 100%; }
 .einst-form-zugang .pille { min-height: 40px; }
 .einst-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .einst-unter {
