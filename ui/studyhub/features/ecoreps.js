@@ -8,7 +8,12 @@
 // Kachel in der Übersicht und Leiste über der Seite: geladene Videos in QuickTime (POST …/video/<id>/oeffnen) und
 // „Im Browser öffnen“ (POST /api/ecoreps/seite/<kurs>/browser: Kursseite.html, läuft auch ohne StudyHub).
 // Klick auf eine Videokarte im PDF mit Einstellung „StudyHub“: main.py ruft ecorepsOeffnen(Kursordner, Video).
+//
+// Vollbild (Knopf in der Leiste, Esc beendet): nur noch der Kurs, ohne Register, Suche und Tabs. Im App-Fenster
+// schaltet macOS dazu auf Vollbild (main.py, Bridge.fullscreen), im Browser die Seite selbst.
 // =====================================================
+
+const ECOREPS_VOLLBILD = { an: false, fenster: false }; // fenster: Vollbild kam von uns, also auch wieder beenden
 
 const ECOREPS_SEITE = { video: "" }; // Sprungziel für die nächste Anzeige (#v-<vimeo-id>)
 
@@ -36,6 +41,43 @@ function widgetEcoreps(m, d) {
     </article>`;
 }
 
+const ecorepsVollbildText = () => (ECOREPS_VOLLBILD.an ? "Vollbild beenden" : "Vollbild");
+
+// Nur Klasse und Knopf ändern, nicht neu zeichnen: Lesestelle und laufendes Video bleiben
+async function ecorepsVollbild(an) {
+  const v = ECOREPS_VOLLBILD;
+  if (v.an === an) return;
+  v.an = an;
+  document.body.classList.toggle("ecoreps-vollbild", an);
+  const knopf = document.getElementById("ecoreps-vollbild");
+  if (knopf) knopf.textContent = ecorepsVollbildText();
+  const fenster = window.pywebview?.api?.fullscreen;
+  try {
+    if (an) v.fenster = fenster ? await fenster(true) : (await document.documentElement.requestFullscreen(), true);
+    else if (v.fenster) {
+      v.fenster = false;
+      if (fenster) await fenster(false);
+      else if (document.fullscreenElement) await document.exitFullscreen();
+    }
+  } catch (_) {
+    v.fenster = false; // ohne Vollbild des Fensters: die Ansicht füllt trotzdem das ganze Fenster
+  }
+}
+
+function ecorepsEsc(e) {
+  if (e.key !== "Escape" || e.target.closest?.("input") || e.target.ownerDocument?.fullscreenElement) return;
+  if (ECOREPS_VOLLBILD.an) {
+    e.preventDefault();
+    ecorepsVollbild(false);
+  }
+}
+document.addEventListener("keydown", ecorepsEsc);
+// Tasten in der Kursseite (iframe) kommen hier sonst nicht an
+window.ecorepsTasten = (rahmen) => rahmen.contentDocument?.addEventListener("keydown", ecorepsEsc);
+// Browser: Esc beendet dort das Vollbild selbst
+document.addEventListener("fullscreenchange", () => { if (!document.fullscreenElement) ecorepsVollbild(false); });
+window.addEventListener("hashchange", () => { if (aktuelleRoute().tab !== "ecoreps") ecorepsVollbild(false); });
+
 function tabEcoreps(m, d) {
   const { kurs, videos = [] } = d.features.ecoreps;
   const ziel = ECOREPS_SEITE.video ? `#v-${encodeURIComponent(ECOREPS_SEITE.video)}` : "";
@@ -47,9 +89,10 @@ function tabEcoreps(m, d) {
         ${videos.length ? `<details class="ecoreps-videos"><summary class="knopf-hell">${anzahl(videos.length, "Video", "Videos")} in QuickTime</summary>
           <ul class="glas-stark liste-karte">${videos.map((v) => ecorepsVideoZeile(kurs, v)).join("")}</ul></details>`
     : '<span class="klein">Noch keine Videos geladen (Einstellungen › ecoreps)</span>'}
-        ${ecorepsBrowserKnopf(kurs)}
+        <div class="ecoreps-knoepfe">${ecorepsBrowserKnopf(kurs)}
+          <button class="knopf-hell" id="ecoreps-vollbild" data-aktion="ecoreps-vollbild">${ecorepsVollbildText()}</button></div>
       </div>
-      <iframe class="ecoreps-rahmen" src="${esc(src)}" title="ecoreps-Kursseite ${esc(m.name)}"></iframe>
+      <iframe class="ecoreps-rahmen" onload="ecorepsTasten(this)" src="${esc(src)}" title="ecoreps-Kursseite ${esc(m.name)}"></iframe>
     </section>`;
 }
 
@@ -84,6 +127,7 @@ FEATURES.register({
         zeigeToast(fehler.message);
       }
     },
+    "ecoreps-vollbild": () => ecorepsVollbild(!ECOREPS_VOLLBILD.an),
     "ecoreps-browser": async (ds) => {
       zeigeToast("Kursseite wird im Browser geöffnet …");
       try {
