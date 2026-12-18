@@ -230,7 +230,7 @@ def test_share_to_goodnotes(client, monkeypatch):
     pdf.write_bytes(b"%PDF-1.4")
     original = {"path": "Statistik/Vorlesung/Folien.pdf", "task": "original", "target": "goodnotes"}
     assert client.post("/api/share", json=original, headers=AUTH).json() == {"ok": True, "via": "GoodNotes"}
-    assert opened == [pdf]
+    assert [path.resolve() for path in opened] == [pdf.resolve()]  # macOS: /var ist ein Link auf /private/var
 
     path = "Statistik/Vorlesung/07 Tests.txt"
     entry = ai.load_entry(core.MIRROR_DIR / path)

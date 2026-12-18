@@ -18,6 +18,7 @@ import hashlib
 import json
 import re
 import shutil
+import threading
 from pathlib import Path
 
 import core
@@ -139,6 +140,30 @@ def set_logged_in(on: bool) -> None:
 def logged_in() -> bool | None:
     """None: unbekannt (Profil aus einer älteren Fassung)."""
     return (load_raw(login_file()) or {}).get("angemeldet")
+
+
+_progress_lock = threading.Lock()
+
+
+def progress(slug: str) -> dict[str, list[str]]:
+    """Lernstand der Kursseite: „erledigt“ (Kapitel-IDs) und „zu“ (eingeklappte Themen und Bereiche)."""
+    data = load_raw(tech_dir() / _slug(slug) / "fortschritt.json") or {}
+    return {kind: list(data.get(kind) or []) for kind in ("erledigt", "zu")}
+
+
+def set_progress(slug: str, kind: str, item: str, on: bool) -> dict[str, list[str]]:
+    """Kapitel abhaken („erledigt“) oder Thema einklappen („zu“) bzw. beides zurücknehmen."""
+    if kind not in ("erledigt", "zu"):
+        raise StoreError(f"Unbekannter Lernstand: {kind!r}")
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,80}", item):
+        raise StoreError("Ungültige Kennung")
+    with _progress_lock:
+        data = progress(slug)
+        items = set(data[kind])
+        items.add(item) if on else items.discard(item)
+        data[kind] = sorted(items)
+        save_raw(tech_dir() / _slug(slug) / "fortschritt.json", data)
+    return data
 
 
 def safe_file_name(name: str) -> str:

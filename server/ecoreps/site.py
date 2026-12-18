@@ -10,6 +10,7 @@ Videos), ohne Netz. Dieselbe Seite gibt es zweimal:
 Anker: #k-<kapitel-id> für Kapitel, #v-<vimeo-id> für Videos (klappt das Video auf und springt hin).
 """
 
+import json
 import re
 import shutil
 from collections.abc import Callable
@@ -34,9 +35,35 @@ body { margin:0; font:15px/1.5 -apple-system, "Helvetica Neue", Helvetica, Arial
   background:var(--bg); display:flex; }
 nav { width:300px; flex:none; height:100vh; position:sticky; top:0; overflow:auto; background:var(--side);
   border-right:1px solid var(--line); padding:14px 10px 40px; font-size:13.5px; }
+nav .kopf { position:sticky; top:-14px; z-index:1; background:var(--side); margin:-14px 0 0; padding:14px 0 2px; }
 nav h1 { font-size:16px; margin:0 6px 8px; }
+.balken { height:6px; border-radius:3px; background:var(--line); overflow:hidden; margin:0 6px 4px; }
+.balken i { display:block; height:100%; width:0; background:var(--accent); transition:width .2s; }
+#stand { font-size:12px; color:var(--sub); margin:0 6px 8px; }
 nav input { width:100%; padding:6px 9px; border:1px solid var(--line); border-radius:7px; background:var(--bg);
   color:var(--ink); margin-bottom:10px; font:inherit; }
+nav details { margin:0; }
+nav summary { display:flex; align-items:baseline; list-style:none; color:inherit; font-size:inherit;
+  border-radius:6px; }
+nav summary::-webkit-details-marker { display:none; }
+nav summary:hover { background:var(--line); }
+nav summary::before { content:"›"; flex:none; width:12px; text-align:center; color:var(--sub); }
+nav details[open] > summary::before { transform:rotate(90deg); }
+nav summary > :first-child { flex:1; }
+nav .zahl { font-size:11px; font-weight:400; color:var(--sub); padding-right:6px; letter-spacing:0; }
+nav .zeile { display:flex; align-items:center; }
+nav .zeile a { flex:1; min-width:0; }
+nav .unter { padding-left:12px; }
+nav button.haken { flex:none; width:16px; height:16px; margin-left:4px; padding:0; border:1.5px solid var(--sub);
+  border-radius:50%; background:none; color:#fff; font:700 10px/1 sans-serif; cursor:pointer; }
+button.haken[aria-pressed=true] { background:var(--accent); border-color:var(--accent); }
+button.haken[aria-pressed=true]::before { content:"✓"; }
+nav .zeile.fertig a { color:var(--sub); }
+section.kapitel .titel { display:flex; align-items:center; gap:12px; }
+section.kapitel .titel h2 { flex:1; }
+button.fertig { padding:5px 12px; font:inherit; font-size:13px; color:var(--ink); background:var(--bg);
+  border:1px solid var(--line); border-radius:7px; cursor:pointer; white-space:nowrap; }
+button.fertig[aria-pressed=true] { background:var(--accent); border-color:var(--accent); color:#fff; }
 nav .bereich { font-weight:600; color:var(--sub); text-transform:uppercase; font-size:11px; letter-spacing:.05em;
   margin:14px 6px 4px; }
 nav a, nav span.gruppe { display:block; padding:3px 6px; border-radius:6px; color:inherit; text-decoration:none; }
@@ -90,12 +117,83 @@ document.addEventListener("click", async (e) => {
   const antwort = await fetch(knopf.dataset.player, { method: "POST" }).catch(() => null);
   if (!antwort?.ok) knopf.textContent = "Video ließ sich nicht öffnen";
 });
-document.getElementById("suche").addEventListener("input", (e) => {
-  const q = e.target.value.toLowerCase();
-  document.querySelectorAll("nav a").forEach((a) => {
-    a.style.display = !q || a.textContent.toLowerCase().includes(q) ? "" : "none";
+
+// Lernstand: abgehakte Kapitel und eingeklappte Themen. Mit Adresse (STAND.src) speichert StudyHub, sonst (Datei
+// im Browser) dieser Browser; dort gilt der beim Schreiben der Datei mitgegebene Stand als Anfang.
+const gruppen = [...document.querySelectorAll("nav details")];
+const lies = (art) => { try { return JSON.parse(localStorage.getItem(STAND.key + art)) || []; } catch { return []; } };
+const menge = (art, weg) => {
+  const s = new Set(STAND[art]);
+  if (!STAND.src) { lies(art).forEach((x) => s.add(x)); lies(weg).forEach((x) => s.delete(x)); }
+  return s;
+};
+const erledigt = menge("done", "undone"), zu = menge("zu", "auf");
+async function merke(art, id, an) {
+  if (STAND.src) {
+    const ziel = `${STAND.src}&art=${art === "done" ? "erledigt" : "zu"}&id=${encodeURIComponent(id)}&an=${an}`;
+    return Boolean((await fetch(ziel, { method: "POST" }).catch(() => null))?.ok);
+  }
+  try {
+    const weg = art === "done" ? "undone" : "auf";
+    for (const [name, drin] of [[art, an], [weg, !an]]) {
+      const s = new Set(lies(name));
+      drin ? s.add(id) : s.delete(id);
+      localStorage.setItem(STAND.key + name, JSON.stringify([...s]));
+    }
+    return true;
+  } catch { return false; }
+}
+function zeigeStand() {
+  document.querySelectorAll("[data-fertig]").forEach((k) => {
+    const an = erledigt.has(k.dataset.fertig);
+    k.setAttribute("aria-pressed", an);
+    if (k.matches(".fertig")) k.textContent = an ? "✓ Erledigt" : "Als erledigt markieren";
+    else k.parentElement.classList.toggle("fertig", an);
   });
+  const zaehle = (e) => {
+    const alle = [...e.querySelectorAll("button.haken")];
+    return [alle.filter((k) => erledigt.has(k.dataset.fertig)).length, alle.length];
+  };
+  gruppen.forEach((d) => { d.querySelector(".zahl").textContent = zaehle(d).join("/"); });
+  const [fertig, alle] = zaehle(document.querySelector("nav"));
+  const prozent = alle ? Math.round(100 * fertig / alle) : 0;
+  document.querySelector(".balken i").style.width = `${prozent}%`;
+  document.getElementById("stand").textContent = `${fertig} von ${alle} Kapiteln erledigt · ${prozent} %`;
+}
+document.addEventListener("click", async (e) => {
+  const knopf = e.target.closest("[data-fertig]");
+  if (!knopf) return;
+  e.preventDefault(); // im Kopf eines Themas: nicht auch auf- oder zuklappen
+  const id = knopf.dataset.fertig, an = !erledigt.has(id);
+  an ? erledigt.add(id) : erledigt.delete(id);
+  zeigeStand();
+  if (await merke("done", id, an)) return;
+  an ? erledigt.delete(id) : erledigt.add(id);
+  zeigeStand();
+  document.getElementById("stand").textContent = "Ließ sich nicht speichern";
 });
+const suche = document.getElementById("suche");
+const klappe = () => gruppen.forEach((d) => { d.open = !zu.has(d.dataset.gruppe); });
+gruppen.forEach((d) => d.querySelector("summary").addEventListener("click", (e) => {
+  if (e.target.closest("a, button") || suche.value) return;
+  const id = d.dataset.gruppe, an = d.open; // vor dem Umschalten: offen heißt, es klappt jetzt zu
+  an ? zu.add(id) : zu.delete(id);
+  merke("zu", id, an);
+}));
+suche.addEventListener("input", () => {
+  const q = suche.value.toLowerCase();
+  document.querySelectorAll("nav .zeile").forEach((z) => {
+    z.style.display = !q || z.textContent.toLowerCase().includes(q) ? "" : "none";
+  });
+  gruppen.forEach((d) => {
+    const treffer = !q || [...d.querySelectorAll(".zeile")].some((z) => z.style.display !== "none");
+    d.style.display = treffer ? "" : "none";
+    if (q) d.open = true;
+  });
+  if (!q) klappe();
+});
+klappe();
+zeigeStand();
 """
 
 
@@ -123,40 +221,68 @@ def load_course(slug: str) -> tuple[Course, dict[str, dict]]:
 
 
 def page_html(slug: str, image_src: Callable[[Path], str], video_src: Callable[[str], str | None],
-              player_src: Callable[[str], str] | None = None) -> str:
+              player_src: Callable[[str], str] | None = None, progress_src: str | None = None) -> str:
     """Die Kursseite als HTML. image_src(bilddatei) und video_src(vimeo_id) liefern die Adressen;
     video_src gibt None, wenn das Video nicht geladen ist (dann Link auf ecoreps).
-    player_src(vimeo_id): Adresse, die das Video per POST in QuickTime öffnet (nur in StudyHub, sonst ohne Knopf)."""
+    player_src(vimeo_id): Adresse, die das Video per POST in QuickTime öffnet (nur in StudyHub, sonst ohne Knopf).
+    progress_src: Adresse (mit Abfrageteil), die Haken und Einklappen per POST speichert; None: im Browser."""
     course, raws = load_course(slug)
-    nav, body, current = [], [], None
-    for column, chapter, parents in course.walk_paths():
-        if column is not current:
-            current = column
-            nav.append(f'<div class="bereich">{escape(column.title)}</div>')
-        indent = f' style="padding-left:{6 + 12 * len(parents)}px"'
-        label = f'<span class="nr">{escape(chapter.nr)}</span>{escape(chapter.title)}'
+    saved = store.progress(slug)
+    state = json.dumps({"src": progress_src, "key": f"ecodl:{slug}:", "done": saved["erledigt"], "zu": saved["zu"]})
+    body = []
+    for column, chapter in course.walk():
         if not chapter.has_content:
-            nav.append(f'<span class="gruppe"{indent}>{label}</span>')
-        elif chapter.id not in raws:
-            nav.append(f'<a class="leer" href="#k-{chapter.id}"{indent}>{label}</a>')
+            continue
+        if chapter.id not in raws:
             body.append(_missing(course, column.title, chapter))
         else:
-            nav.append(f'<a href="#k-{chapter.id}"{indent}>{label}</a>')
             body.append(_chapter(slug, course, column.title, chapter, image_src, video_src, player_src))
+    nav = [_group(f"b-{column.position}", f'<span class="bereich">{escape(column.title)}</span>',
+                  "".join(_nav(chapter, raws) for chapter in column.chapters)) for column in course.columns]
     return (
         '<!doctype html><html lang="de"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
         f"<title>{escape(course.title)} · ecoreps</title><style>{CSS}</style></head><body>"
-        f'<nav><h1>{escape(course.title)}</h1><input id="suche" type="search" placeholder="Kapitel suchen" '
-        f'aria-label="Kapitel suchen">{"".join(nav)}</nav><main>{"".join(body)}</main>'
-        f"<script>{SCRIPT}</script></body></html>"
+        f'<nav><div class="kopf"><h1>{escape(course.title)}</h1><div class="balken"><i></i></div><div id="stand"></div>'
+        '<input id="suche" type="search" placeholder="Kapitel suchen" aria-label="Kapitel suchen"></div>'
+        f'{"".join(nav)}</nav><main>{"".join(body)}</main>'
+        f"<script>const STAND = {state.replace('<', chr(92) + 'u003c')};{SCRIPT}</script></body></html>"
     )
+
+
+def _group(key: str, label: str, inner: str) -> str:
+    """Einklappbarer Punkt im Verzeichnis; die Zahl (erledigt/alle) setzt das Skript."""
+    return (f'<details open data-gruppe="{key}"><summary>{label}<span class="zahl"></span></summary>'
+            f'<div class="unter">{inner}</div></details>')
+
+
+def _nav(chapter: Chapter, raws: dict) -> str:
+    """Kapitel im Verzeichnis mit Haken; Themen mit Unterkapiteln einklappbar."""
+    label = f'<span class="nr">{escape(chapter.nr)}</span>{escape(chapter.title)}'
+    if chapter.has_content:
+        empty = "" if chapter.id in raws else ' class="leer"'
+        name = escape(f"{_name(chapter)} erledigt", quote=True)
+        row = (f'<span class="zeile"><button class="haken" data-fertig="{chapter.id}" aria-label="{name}"></button>'
+               f'<a{empty} href="#k-{chapter.id}">{label}</a></span>')
+    else:
+        row = f'<span class="gruppe">{label}</span>'
+    if not chapter.children:
+        return row
+    return _group(chapter.id, row, "".join(_nav(child, raws) for child in chapter.children))
+
+
+def _done_button(chapter: Chapter) -> str:
+    return f'<button class="fertig" data-fertig="{chapter.id}">Als erledigt markieren</button>'
+
+
+def _title(chapter: Chapter) -> str:
+    return (f'<div class="titel"><h2><span class="nr">{escape(chapter.nr)}</span>{escape(chapter.title)}</h2>'
+            f'{_done_button(chapter)}</div>')
 
 
 def _missing(course: Course, column_title: str, chapter: Chapter) -> str:
     return (f'<section class="kapitel" id="k-{chapter.id}"><div class="crumb">{escape(course.title)} · '
-            f'{escape(column_title)}</div><h2><span class="nr">{escape(chapter.nr)}</span>{escape(chapter.title)}'
-            '</h2><p class="hinweis">Noch nicht abgeglichen.</p></section>')
+            f'{escape(column_title)}</div>{_title(chapter)}<p class="hinweis">Noch nicht abgeglichen.</p></section>')
 
 
 def _chapter(slug, course, column_title, chapter, image_src, video_src, player_src=None) -> str:
@@ -187,8 +313,9 @@ def _chapter(slug, course, column_title, chapter, image_src, video_src, player_s
     meta = [f"{number} Video{'s' if number != 1 else ''}" if number else "",
             render.duration_text(chapter.videos_duration)]
     return (f'<section class="kapitel" id="k-{chapter.id}"><div class="crumb">{escape(course.title)} · '
-            f'{escape(column_title)}</div><h2><span class="nr">{escape(chapter.nr)}</span>{escape(chapter.title)}</h2>'
-            f'<div class="meta">{escape(" · ".join(m for m in meta if m))}</div>{"".join(parts)}</section>')
+            f'{escape(column_title)}</div>{_title(chapter)}'
+            f'<div class="meta">{escape(" · ".join(m for m in meta if m))}</div>{"".join(parts)}'
+            f'{_done_button(chapter)}</section>')
 
 
 def _video(video, number: int, chapter: Chapter, video_src, player_src=None) -> str:

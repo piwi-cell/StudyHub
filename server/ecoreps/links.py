@@ -99,9 +99,19 @@ def create_app(show_in_app: ShowInApp | None = None) -> FastAPI:
         try:
             return site.page_html(
                 slug, lambda p: f"/medien/{quote(slug)}/bild/{quote(p.name)}{suffix}",
-                lambda v: f"/medien/{quote(slug)}/video/{v}{suffix}" if site.local_video(slug, v) else None)
+                lambda v: f"/medien/{quote(slug)}/video/{v}{suffix}" if site.local_video(slug, v) else None,
+                progress_src=f"/kurs/{quote(slug)}/stand{suffix}")
         except store.StoreError as error:
             raise HTTPException(404, str(error)) from None
+
+    @app.post("/kurs/{slug}/stand")
+    def save_progress(slug: str, art: str, id: str, an: bool, k: str = Query("")) -> dict:
+        check(k)
+        course_folder(slug)
+        try:
+            return store.set_progress(slug, art, id, an)
+        except store.StoreError as error:
+            raise HTTPException(400, str(error)) from None
 
     @app.get("/medien/{slug}/bild/{name}")
     def image(slug: str, name: str, k: str = Query("")) -> FileResponse:
