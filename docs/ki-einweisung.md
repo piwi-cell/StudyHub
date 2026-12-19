@@ -15,6 +15,8 @@ echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeig
   Google AI Studio). Über den MCP-Server arbeitet Claude Desktop mit dem normalen Claude-Abo.
 - Nur macOS. Windows ist zurückgestellt.
 
+Die Build-Kennung unter Einstellungen › Über die App identifiziert den geladenen Programmcode auch ohne Git.
+
 ## 2. Wo was liegt
 
 Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter „Diese Installation“.

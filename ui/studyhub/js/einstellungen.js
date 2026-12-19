@@ -257,6 +257,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
 
     const info = karte("Über die App", "uebersicht", `
       ${zeile("Version", esc(s.version), "")}
+      ${s.build_id ? zeile("Build-Kennung", esc(s.build_id), "") : ""}
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}
       ${zeile("Kurze Tour", "Zeigt auf der Startseite, wo was ist, auch die eingeschalteten Bausteine",

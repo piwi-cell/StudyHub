@@ -420,6 +420,11 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Der Hinweis auf neue Dateien öffnet den jeweiligen Kurs mit aktivem Filter „Neu“.
 - [x] „Alles“ zeigt die ungekürzte Dokumentliste wieder an.
 
+### H43 · Build-Kennung in der App
+
+- [x] Über die App zeigt eine vom installierten Code abgeleitete Kennung neben der Versionsnummer.
+- [x] Die Kennung funktioniert auch in einer Installation ohne Git.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

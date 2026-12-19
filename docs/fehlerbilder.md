@@ -262,3 +262,9 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** App nicht geöffnet (der Ordner wird nur abgeholt, solange StudyHub läuft), Baustein „Eingang“ aus, Dateityp nicht erlaubt (z. B. Programme, Videos als Einzeldatei), Download noch nicht fertig (`.crdownload`, `.part`, `.download`) oder die Datei liegt in einem Unterordner.
 - **Prüfung:** Einstellungen › Bausteine; Protokoll `ILIAS-Sync.log` nach „bleibt im Eingangsordner“ durchsuchen.
 - **Lösung:** StudyHub öffnen und den Baustein einschalten; Unterordner als Ordner über „Eingang › Ordner wählen …“ übernehmen; nicht erlaubte Typen bleiben absichtlich liegen.
+
+### F36 · Gleiche Versionsnummer nach einem Update
+- **Prüfung:** Unter Einstellungen › Über die App die Build-Kennung vergleichen. Sie hängt vom Programmcode ab und kann sich auch bei gleicher Versionsnummer ändern.
+- **Erkennung:** `gleiche Versionsnummer`
+- **Ursache:** Mehrere Programmstände können dieselbe Versionsnummer haben.
+- **Lösung:** Die Build-Kennung statt der Versionsnummer zur Unterscheidung der installierten Stände verwenden.

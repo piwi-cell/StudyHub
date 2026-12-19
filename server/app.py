@@ -10,6 +10,7 @@ import sys
 import threading
 import tomllib
 from contextlib import asynccontextmanager
+from hashlib import sha256
 from pathlib import Path
 from typing import Annotated, Literal
 
@@ -63,6 +64,21 @@ from deps import (  # noqa: E402  (für Bausteine ausgelagert, hier unter den al
 
 UI_DIR = ROOT / "ui"
 VERSION = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+
+def build_id(root: Path) -> str:
+    """Kennung des ausgelieferten Programmcodes, auch in Installationen ohne Git."""
+    paths = [root / name for name in ("main.py", "menubar.py", "pyproject.toml", "uv.lock")]
+    for folder in ("core", "server", "ui/studyhub"):
+        paths.extend(path for path in (root / folder).rglob("*")
+                     if path.suffix in {".py", ".js", ".css", ".html"})
+    digest = sha256()
+    for path in sorted(paths):
+        digest.update(path.relative_to(root).as_posix().encode("utf-8") + b"\0")
+        digest.update(sha256(path.read_bytes()).digest())
+    return digest.hexdigest()[:12]
+
+
+BUILD_ID = build_id(ROOT)
 
 APP_DIR.mkdir(parents=True, exist_ok=True)
 _sync_thread: threading.Thread | None = None
@@ -576,6 +592,7 @@ def settings() -> dict:
         "demo": DEMO,
         "data_dir": str(APP_DIR),
         "version": VERSION,
+        "build_id": BUILD_ID,
         "code_dir": str(ROOT),
         "folder_suggestions": folder_suggestions(),
     }
