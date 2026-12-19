@@ -43,6 +43,9 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 - Die API bindet nur an `127.0.0.1` und prüft bei jedem Endpunkt den Sitzungs-Token (`api`-Dependency).
 - Dateipfade aus Anfragen immer über `mirror_path()` auflösen (verhindert Zugriff außerhalb des Spiegels).
 - Dateien immer mit `encoding="utf-8"` lesen und schreiben.
+- JSON-Dateien im Datenordner: Lesen-Ändern-Schreiben nur über `core.update_config`, `core.update_state`,
+  `core.update_json` oder `with core.locked(path)` (flock, Reihenfolge bei zwei Dateien: config vor state).
+  `core.save_json` ist nur atomar und sperrt nicht. Neue Speicherstellen halten sich daran (Fehlerbild F31).
 - Protokoll über `core.log()`, nicht `print`.
 - Betriebssystem-Aufrufe (`open`, `osascript`, `fcntl`, `getuid`) nur über `app_platform`. Noch direkt und
   als Nächstes umzustellen: `open -a`, `cupsfilter`, `mdfind` (Plattformplan Schritt 4). Hintergrund-Jobs nur über
