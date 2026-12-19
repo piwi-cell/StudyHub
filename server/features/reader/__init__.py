@@ -8,6 +8,8 @@ Teilrichtiges kommt nach der Bewertung hinein (fehler.json), POST /api/reader/wi
 DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über MCP (read_study_mistakes).
 """
 
+from typing import Annotated
+
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
 
@@ -15,7 +17,7 @@ import ai
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import logic
+from features.reader import logic, mock_exam
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -165,6 +167,57 @@ def discard(ctx: FeatureContext, pfad: str, runde: str) -> dict:
     return _answer(ctx, relative)
 
 
+class MockExamStart(BaseModel):
+    minuten: int = Field(default=30, ge=5, le=60)
+
+
+class MockExamAnswers(BaseModel):
+    id: str
+    antworten: list[Annotated[str, Field(max_length=4000)]] = Field(max_length=mock_exam.TASK_COUNT)
+
+
+@router.get("/api/reader/probeklausur")
+def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
+    return {"versuch": mock_exam.current(ctx.data_dir, deps.require_course(kurs))}
+
+
+@router.post("/api/reader/probeklausur")
+def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        attempt = mock_exam.start(ctx.data_dir, course, body.minuten, deps.mirror_files())
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"versuch": attempt}
+
+
+@router.patch("/api/reader/probeklausur")
+def save_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"versuch": attempt}
+
+
+@router.post("/api/reader/probeklausur/auswerten")
+def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dict:
+    course = deps.require_course(kurs)
+    provider, model = _ai()
+    try:
+        mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten, submit=True)
+        attempt = mock_exam.evaluate(ctx.data_dir, course, body.id, provider, model)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"versuch": attempt}
+
+
+def rename_course(ctx: Context, old: str, new: str) -> None:
+    logic.rename_folder(ctx.data_dir, old, new)
+    mock_exam.rename_course(ctx.data_dir, old, new)
+
+
 def overview(ctx: Context, course: CourseView) -> dict:
     """Stand je Dokument für den Tab „Dokumente“ (Schlüssel: Pfad im Spiegel)."""
     return {"stand": logic.course_stats(ctx.data_dir, course.name)}
@@ -174,10 +227,10 @@ FEATURE = Feature(
     id="reader",
     name="Reader",
     kind="werkzeug",
-    description="Dokumente im Vollbild lesen, mit Fragen oder Altklausuraufgabe zur aktuellen Seite und Bewertung.",
+    description="Dokumente im Vollbild lesen, passende Aufgaben üben und zeitgesteuerte Probeklausuren bearbeiten.",
     data_version=1,
     router=router,
-    ui=("reader.js",),
+    ui=("probeklausur.js", "reader.js"),
     overview=overview,
-    on_course_renamed=lambda ctx, old, new: logic.rename_folder(ctx.data_dir, old, new),
+    on_course_renamed=rename_course,
 )

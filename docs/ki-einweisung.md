@@ -17,6 +17,10 @@ echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeig
 
 Die Build-Kennung unter Einstellungen › Über die App identifiziert den geladenen Programmcode auch ohne Git.
 
+Bei aktivem Reader bietet der Kurs-Tab „Probeklausur“ eine zeitgesteuerte Übung aus nummerierten Originalaufgaben.
+Je Kurs liegt der aktuelle Versuch in `reader/probeklausuren.json`. Die serverseitige Frist läuft auch bei geschlossener App weiter.
+Die KI bewertet erst nach Abgabe oder Ablauf der Zeit.
+
 ## 2. Wo was liegt
 
 Im Reader sucht „Passende Übung“ in nummerierten Aufgaben der textlesbaren Übungsunterlagen desselben Kurses. Die Auswahl nutzt den Stoff der letzten Seiten und den optionalen Schwerpunkt.

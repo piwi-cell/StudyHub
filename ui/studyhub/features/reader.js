@@ -374,6 +374,10 @@ document.addEventListener("keydown", (e) => {
 
 FEATURES.register({
   id: "reader",
+  kursTabs: [{
+    id: "probeklausur", name: "Probeklausur", icon: "probeklausur", gruppe: "Lernen", rang: 40,
+    nurLive: true, zeichnen: PROBEKLAUSUR.zeichnen,
+  }],
   aktionen: {
     "reader-schliessen": () => READER.schliessen(),
     "reader-extern": () => api("/api/open", { method: "POST", body: { path: READER.pfad } }).catch((f) => zeigeToast(f.message)),

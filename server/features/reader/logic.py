@@ -259,14 +259,11 @@ def select_exam_pages(exams: list[tuple[str, str]], material: str, page: int, fo
     return [(path, number, pages[path, number]) for path, number in sorted(chosen)]
 
 
-def exercise_task(path: Path, relative: str, page: int, files: list[Path], focus: str = "") -> dict:
-    """Eine nummerierte Originalaufgabe aus Übungsunterlagen des Kurses auswählen."""
-    material, _, _ = _material(path, relative, page)
-    course = relative.split("/", 1)[0]
-    exercises = _practice_documents(course, relative, files, EXERCISE_PATH)
+def numbered_tasks(course: str, current: str, files: list[Path], source_pattern: re.Pattern) -> dict:
+    """Originaltext nummerierter Aufgaben nach Quelldatei und Seite."""
     pool = {}
-    for source, text in exercises:
-        if EXAM_PATH.search(source):
+    for source, text in _practice_documents(course, current, files, source_pattern):
+        if source_pattern is EXERCISE_PATH and EXAM_PATH.search(source):
             continue
         tasks = []
         for source_page, content in split_pages(text).items():
@@ -279,6 +276,14 @@ def exercise_task(path: Path, relative: str, page: int, files: list[Path], focus
         if tasks:
             pool[source] = tasks
 
+    return pool
+
+
+def exercise_task(path: Path, relative: str, page: int, files: list[Path], focus: str = "") -> dict:
+    """Eine nummerierte Originalaufgabe aus Übungsunterlagen des Kurses auswählen."""
+    material, _, _ = _material(path, relative, page)
+    course = relative.split("/", 1)[0]
+    pool = numbered_tasks(course, relative, files, EXERCISE_PATH)
     indexed = [(source, "\n".join(f"## Seite {number}\n{task}" for number, (_, task) in enumerate(tasks, 1)))
                for source, tasks in pool.items()]
     ranked = select_exam_pages(indexed, material, page, clean_focus(focus), first_only=True)
