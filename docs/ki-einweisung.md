@@ -17,6 +17,9 @@ echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeig
 
 ## 2. Wo was liegt
 
+Im Reader sucht „Passende Übung“ in nummerierten Aufgaben der textlesbaren Übungsunterlagen desselben Kurses. Die Auswahl nutzt den Stoff der letzten Seiten und den optionalen Schwerpunkt.
+
+
 Standardorte; die echten Pfade dieser Installation nennt `studyhub_guide` unter „Diese Installation“.
 
 | Was | Ort |

@@ -415,6 +415,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Entwürfe werden schon beim Tippen gesichert (⌘Q mitten in der Antwort); eine späte KI-Antwort landet nicht im inzwischen geöffneten anderen Dokument
 - [ ] Am Mac: absichtlich falsch antworten, Fehler wiederholen, zweimal richtig; Fehlerliste nach App-Neustart; in Claude Desktop `read_study_mistakes` aufrufen
 
+### H44 · Passende Übung im Reader
+
+- [x] Der Reader findet zu Seite und Schwerpunkt eine nummerierte Originalaufgabe aus Übungsunterlagen des Kurses.
+- [x] Die Runde nennt Datei und Seite. Altklausuren und Lösungsdateien bleiben bei der Übungsauswahl außen vor.
+- [x] Fehlen passende Textaufgaben, zeigt der Reader eine Meldung und speichert keine Runde.
+
 ### H42 · Neue Dateien direkt aus „Heute dran“ öffnen
 
 - [x] Der Hinweis auf neue Dateien öffnet den jeweiligen Kurs mit aktivem Filter „Neu“.
