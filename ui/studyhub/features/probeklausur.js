@@ -6,13 +6,17 @@ const PROBEKLAUSUR = (() => {
     return route.tab === "probeklausur" && MODUL_DETAILS[route.modul]?.kurs === kurs;
   };
   const zeichneNeu = (kurs) => { if (aktiv(kurs)) neuZeichnen(); };
-  const sekunden = (versuch) => Math.max(0, Math.ceil(versuch.ende - Date.now() / 1000));
+  const sekunden = (stand) => Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
+  function uebernehmen(stand, antwort) {
+    stand.versuch = antwort.versuch;
+    stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
+  }
   const zeit = (rest) => `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
   const urteile = { richtig: "Richtig", teilweise: "Teilweise richtig", falsch: "Falsch", offen: "Offen" };
 
   async function laden(kurs, stand) {
     try {
-      stand.versuch = (await api(url(kurs))).versuch;
+      uebernehmen(stand, await api(url(kurs)));
     } catch (error) {
       stand.fehler = error.message;
     } finally {
@@ -44,7 +48,7 @@ const PROBEKLAUSUR = (() => {
           <button class="knopf-hell" ${stand.beschaeftigt ? "disabled" : ""}>Klausur starten</button>
         </form></section>`;
     }
-    const rest = sekunden(v);
+    const rest = sekunden(stand);
     const abgelaufen = rest === 0;
     const editierbar = !v.abgegeben && !abgelaufen && !stand.beschaeftigt;
     const aufgaben = v.aufgaben.map((aufgabe, index) => {
@@ -75,6 +79,9 @@ const PROBEKLAUSUR = (() => {
   }
 
   function speichern(kurs, stand) {
+    if (!stand.entwurfUhr) return;
+    clearTimeout(stand.entwurfUhr);
+    stand.entwurfUhr = null;
     const v = stand.versuch;
     const body = { id: v.id, antworten: [...v.antworten] };
     stand.entwurf = stand.entwurf.then(() => api(url(kurs), { method: "PATCH", body })).then(() => {
@@ -92,7 +99,21 @@ const PROBEKLAUSUR = (() => {
     const kurs = feld.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
     stand.versuch.antworten[Number(feld.dataset.klausurAntwort)] = feld.value;
-    speichern(kurs, stand);
+    clearTimeout(stand.entwurfUhr);
+    stand.entwurfUhr = setTimeout(() => speichern(kurs, stand), sekunden(stand) <= 1 ? 0 : 350);
+  });
+
+  document.addEventListener("focusout", (event) => {
+    const feld = event.target.closest("[data-klausur-antwort]");
+    if (!feld) return;
+    const kurs = feld.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    speichern(kurs, kurse.get(kurs));
+  });
+
+  document.addEventListener("visibilitychange", () => {
+    if (document.hidden) {
+      for (const [kurs, stand] of kurse) speichern(kurs, stand);
+    }
   });
 
   document.addEventListener("submit", async (event) => {
@@ -105,16 +126,17 @@ const PROBEKLAUSUR = (() => {
     if (stand.beschaeftigt) return;
     const body = start ? { minuten: Number(form.elements.minuten.value) }
       : { id: stand.versuch.id, antworten: [...stand.versuch.antworten] };
+    speichern(kurs, stand);
     Object.assign(stand, { beschaeftigt: true, fehler: "" });
     zeichneNeu(kurs);
     try {
       await stand.entwurf;
-      stand.versuch = (await api(url(kurs, start ? "" : "/auswerten"), { method: "POST", body })).versuch;
+      uebernehmen(stand, await api(url(kurs, start ? "" : "/auswerten"), { method: "POST", body }));
     } catch (error) {
       stand.fehler = error.message;
       if (!start) {
         try {
-          stand.versuch = (await api(url(kurs))).versuch;
+          uebernehmen(stand, await api(url(kurs)));
         } catch { /* ursprünglichen Fehler sichtbar lassen */ }
       }
     } finally {
@@ -135,7 +157,7 @@ const PROBEKLAUSUR = (() => {
     const uhr = document.querySelector("[data-klausur-uhr]");
     if (!uhr) return;
     const kurs = uhr.closest("[data-klausur-kurs]").dataset.klausurKurs;
-    const rest = sekunden(kurse.get(kurs).versuch);
+    const rest = sekunden(kurse.get(kurs));
     if (rest) uhr.textContent = zeit(rest);
     else zeichneNeu(kurs);
   }, 250);

@@ -488,7 +488,8 @@ def _change_mistakes(data_dir: Path, change) -> object:
         return result
 
 
-def record_mistakes(data_dir: Path, relative: str, items: list[dict], rated: list[dict], answers: list[str]) -> None:
+def record_mistakes(data_dir: Path, relative: str, items: list[dict], rated: list[dict], answers: list[str],
+                    *, attempt_id: str | None = None) -> None:
     """Nach der Bewertung: falsch und teilweise richtig kommen in die Fehlerliste (oder zählen dort hoch). Eine richtige
     Antwort auf eine bekannte Frage zählt als Wiederholung; nach REPEAT_DONE in Folge ist der Fehler erledigt."""
     def change(entries):
@@ -496,12 +497,16 @@ def record_mistakes(data_dir: Path, relative: str, items: list[dict], rated: lis
         for item, verdict, answer in zip(items, rated, answers, strict=True):
             key = mistake_id(relative, item["frage"])
             old = entries.get(key)
+            if attempt_id and old and attempt_id in old.get("probeklausuren", ()):
+                continue
             result = verdict["urteil"]
             if result in ("falsch", "teilweise"):
                 entry = old or {"id": key, "pfad": core.nfc(relative), "frage": item["frage"], "seite": item["seite"],
                                 "quelle": item.get("quelle", ""), "erstmals": now, "falsch": 0}
                 entry.update(falsch=entry["falsch"] + 1, serie=0, erledigt=False, zuletzt=now, letzte_antwort=answer,
                              rueckmeldung=verdict["rueckmeldung"], musterantwort=verdict["musterantwort"])
+                if attempt_id:
+                    entry.setdefault("probeklausuren", []).append(attempt_id)
                 entries[key] = entry
             elif result == "richtig" and old:
                 old["serie"] = old.get("serie", 0) + 1
