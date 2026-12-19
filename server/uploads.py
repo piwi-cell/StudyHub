@@ -19,6 +19,10 @@ import core
 
 FOLDER = "Eigene Dateien"
 GENERAL = "Allgemein"  # kursübergreifender Bereich (Lernstrategien, Uni-Material); im Spiegel wie ein Kursordner
+# Kategorien unter <Kurs>/Eigene Dateien/ (Baustein „Eingang“ sortiert dorthin, im Tab „Dokumente“ per Klick änderbar);
+# „Organisatorisches“: Verwaltungsunterlagen wie erlaubte Taschenrechner, Anmeldung, Prüfungsordnung
+CATEGORIES = ("Skript", "Übung", "Altklausur", "Lösung", "Lernstrategie", "Organisatorisches", "Formelsammlung",
+              "Sonstiges")
 SUMMARY_FOLDER = "Eigene Zusammenfassungen"  # StudyHub zeigt sie im Tab „Zusammenfassung“
 MAX_TEXT = 200_000  # Zeichen für eine in StudyHub geschriebene Zusammenfassung
 MAX_BYTES = 100_000_000
@@ -129,6 +133,35 @@ def place(config: dict, course: str, category: str, source: Path) -> str:
     relative = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
     core.log(f"Eingang: {relative}")
     return relative
+
+
+def recategorize(config: dict, relative: str, category: str) -> str:
+    """Eigene Datei <Kurs>/Eigene Dateien[/<alt>]/<Name> in eine andere Kategorie verschieben (Korrektur im Tab
+    „Dokumente“). Bleibt im selben Kurs, überschreibt nie; liefert den neuen relativen Pfad."""
+    if category not in CATEGORIES:
+        raise UploadError(f"Unbekannte Kategorie: {category}")
+    parts = PurePosixPath(core.nfc(relative)).parts
+    if len(parts) not in (3, 4) or parts[1] != FOLDER:
+        raise UploadError("Nur eigene Dateien lassen sich neu einsortieren")
+    source = (core.MIRROR_DIR / relative).resolve()
+    if core.MIRROR_DIR.resolve() not in source.parents or not source.is_file():
+        raise UploadError("Datei nicht gefunden")
+    if len(parts) == 4 and parts[2] == category:
+        return core.nfc(relative)
+    folder = (core.MIRROR_DIR / parts[0] / FOLDER / category).resolve()
+    name = source.name
+    path, n = folder / name, 2
+    while path.exists():
+        path, n = folder / f"{Path(name).stem} ({n}){Path(name).suffix}", n + 1
+    folder.mkdir(parents=True, exist_ok=True)
+    shutil.move(source, path)
+    old = source.parent
+    while old.name != FOLDER and old != core.MIRROR_DIR.resolve() and not any(old.iterdir()):
+        old.rmdir()  # leer gewordene Kategorie aufräumen
+        old = old.parent
+    new = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+    core.log(f"Neu einsortiert: {relative} → {new}")
+    return new
 
 
 def _clean_part(part: str) -> str:

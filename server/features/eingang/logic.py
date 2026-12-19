@@ -21,7 +21,7 @@ import uploads
 
 STORE_NAME = "eingang.json"
 WAITING_DIR = "wartend"
-CATEGORIES = ("Skript", "Übung", "Altklausur", "Lösung", "Lernstrategie", "Formelsammlung", "Sonstiges")
+CATEGORIES = uploads.CATEGORIES
 GENERAL = uploads.GENERAL
 BATCH = 8  # Dateien je KI-Anfrage
 EXCERPT = 2500  # Zeichen Text je Datei (erste Seiten)
@@ -39,7 +39,9 @@ SYSTEM = (
     f"(z. B. Lernstrategie, Lerntechnik, Prüfungsorganisation, Angebote von Uni oder Initiativen), wähle „{GENERAL}“. "
     "Wähle die Kategorie: Skript (Vorlesungsfolien, Skript, Kapitel), Übung (Übungsblatt, Tutorium, Aufgaben), "
     "Altklausur (frühere Klausur, Probeklausur), Lösung (Musterlösung zu Übung oder Klausur), Lernstrategie "
-    "(Lernmethoden, Lernplan, Tipps zum Lernen), Formelsammlung (Formeln, Spickzettel, Merkblatt), Sonstiges. "
+    "(Lernmethoden, Lernplan, Tipps zum Lernen), Organisatorisches (Verwaltung und Prüfungsregeln: erlaubte "
+    "Taschenrechner und Hilfsmittel, Anmeldung, Prüfungsordnung, Termine), Formelsammlung (Formeln, Spickzettel, "
+    "Merkblatt), Sonstiges. "
     "sicher ist nur true, wenn Kurs und Kategorie eindeutig aus Name oder Text hervorgehen; im Zweifel false. "
     "grund: höchstens ein kurzer Satz auf Deutsch."
 )

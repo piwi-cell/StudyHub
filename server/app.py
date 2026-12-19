@@ -786,6 +786,7 @@ def studyhub_data() -> dict:
     data["theme"] = config.get("theme", "system")  # Hell/Dunkel (Einstellungen › Darstellung)
     data["tour_gesehen"] = bool(config.get("tour_gesehen"))  # geführte Tour einmal nach der Einrichtung
     data["zugeklappt"] = config.get("zugeklappt", [])  # eingeklappte Gruppen im Tab „Dokumente“ (app.js)
+    data["kategorien"] = list(uploads.CATEGORIES)  # Ziele für „Neu einsortieren“ im Tab „Dokumente“
     off = features.off_by_course()
     for detail in data["details"].values():
         detail["bausteineAus"] = off.get(detail["kurs"], [])  # in diesem Kurs ausgeblendet
@@ -845,6 +846,26 @@ def studyhub_ausblenden(body: Ausblenden) -> dict:
     studyhub.set_hidden(body.pfad, body.ausgeblendet)
     core.log(f"StudyHub: {body.pfad} {'ausgeblendet' if body.ausgeblendet else 'wieder eingeblendet'}")
     return {"ok": True, "ausgeblendet": body.ausgeblendet}
+
+
+class Einsortieren(BaseModel):
+    pfad: str
+    kategorie: str
+
+
+@app.patch("/api/studyhub/kategorie", dependencies=[api])
+def studyhub_kategorie(body: Einsortieren) -> dict:
+    """Eigene Datei in eine andere Kategorie unter „Eigene Dateien“ verschieben (Korrektur der KI-Sortierung)."""
+    mirror_path(body.pfad)
+    config = core.load_config()
+    try:
+        neu = uploads.recategorize(config, body.pfad, body.kategorie)
+    except uploads.UploadError as error:
+        raise HTTPException(400, str(error)) from None
+    if neu != core.nfc(body.pfad):
+        studyhub.move_file(body.pfad, neu)
+        _after_upload(config)
+    return {"ok": True, "pfad": neu}
 
 
 class KlausurUpdate(BaseModel):

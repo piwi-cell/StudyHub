@@ -423,13 +423,21 @@ function seiteModul(modulId, tabId) {
   const herkunft = d?.live ? `<span class="badge badge-neu">● Live aus ILIAS</span>`
     : m.beispiel && LIVE.aktiv ? `<span class="badge">Beispieldaten</span>` : "";
 
+  // Echte Kurse: Fortschritt oben rechts neben dem Kursnamen statt als große Karte im Tab „Dokumente“
+  const stand = d?.live && d.lernplan ? lernstand(m.id) : null;
+  const fortschritt = stand?.gesamt ? `
+      <div class="modul-fortschritt" title="${stand.erledigt} von ${stand.gesamt} Dateien erledigt · ${stand.nochmal} nochmal üben">
+        ${ring(stand.prozent, 56, 5)}
+        <span class="klein">${stand.erledigt} von ${stand.gesamt}<br>erledigt</span>
+      </div>` : "";
+
   return `
     <header class="modul-kopf">
       <div>
         <p class="eyebrow">${m.semester.name} · ${m.semester.status}</p>
         <h1>${m.name}</h1>
         <div class="modul-kopf-infos">${herkunft}${klausur}${neu}<span class="badge">${m.zeile}</span></div>
-      </div>
+      </div>${fortschritt}
     </header>
 
     ${tabbar(m.id, tab.id)}
@@ -510,10 +518,10 @@ function widgetLernplan(m, d) {
   return `
     <article class="widget glas">
       ${widgetKopf("Lernplan", "lernplan", m.id, "lernplan")}
-      <div class="lernplan-stand">
+      ${MODUL_DETAILS[m.id]?.live ? "" : `<div class="lernplan-stand">
         <span class="zahl-gross">${stand.prozent} %</span>
         <span class="klein">${stand.erledigt} von ${stand.gesamt} Einträgen erledigt</span>
-      </div>
+      </div>`}
       <div class="balken" role="progressbar" aria-valuenow="${stand.prozent}" aria-valuemin="0" aria-valuemax="100"
         aria-label="Lernplan-Fortschritt"><span style="width:${stand.prozent}%"></span></div>
       <div class="lernplan-zahlen">
@@ -631,6 +639,15 @@ function tabDokumente(m, d) {
 
 // Echte Kurse: Dokumente und Lernplan in einem. Jede Datei ist ein Lernplan-Eintrag (gleiche Kurz-ID,
 // siehe aufbereiten() in live.js): Haken setzen = erledigt, Status-Chip für „in Arbeit“ und „nochmal üben“.
+function kategorieWahl(f) {
+  const teile = (f.pfad || "").split("/");
+  if (teile[1] !== "Eigene Dateien" || ![3, 4].includes(teile.length)) return "";
+  const aktuell = teile.length === 4 ? teile[2] : "";
+  const optionen = (DATEN.kategorien || []).map((k) => `<option ${k === aktuell ? "selected" : ""}>${k}</option>`).join("");
+  return `<select class="kategorie-wahl" data-pfad="${esc(f.pfad)}" aria-label="Kategorie von ${f.name} ändern"
+    title="Falsch einsortiert? Kategorie ändern verschiebt die Datei">${aktuell ? "" : "<option value=\"\" selected disabled>Einsortieren …</option>"}${optionen}</select>`;
+}
+
 function dokumentZeile(m, f) {
   const e = findeEintrag(m.id, f.id); // eigene Zusammenfassungen haben keinen Eintrag
   const erledigt = e?.status === "erledigt";
@@ -653,6 +670,7 @@ function dokumentZeile(m, f) {
         </button>
         ${f.zusammengefasst ? `<span class="dok-status">${icon("haken", 14)} In Zusammenfassung</span>` : ""}
         ${f.neu ? '<span class="badge badge-neu">neu</span>' : ""}
+        ${kategorieWahl(f)}
         <button class="icon-knopf klein-knopf dok-ausblenden" data-aktion="live-ausblenden" data-id="${f.id}" data-name="${f.name}"
           aria-label="${f.name} in der App ausblenden" title="In der App ausblenden (bleibt auf dem Mac)">${icon("ausblenden", 16)}</button>
         ${e ? `
@@ -672,7 +690,6 @@ function tabDokumenteLernplan(m, d) {
   const dateien = alleDateien(d);
   const neu = dateien.filter((f) => f.neu).length;
   const stand = lernstand(m.id);
-  const lernplanOffen = !zustand.zugeklappt.has(`${m.id}|lernplan`);
   const filter = [
     { id: "alles", name: "Alles" },
     { id: "offen", name: "Noch nicht erledigt" },
@@ -693,13 +710,14 @@ function tabDokumenteLernplan(m, d) {
            <span class="klein">${z.erledigt} / ${z.gesamt} erledigt</span>`
         : `<span class="klein">${g.dateien.length} ${g.dateien.length === 1 ? "Datei" : "Dateien"}</span>`;
       const schluessel = `${m.id}|${g.gruppe}`;
+      const titel = g.eigen && g.gruppe.startsWith("Eigene Dateien") ? g.gruppe.replace(/^Eigene Dateien\/?/, "") || "Nicht einsortiert" : g.gruppe;
       const offen = !zustand.zugeklappt.has(schluessel);
       const listeId = `gruppe-${m.id}-${g.gruppe.replace(/[^\p{L}\p{N}]+/gu, "-")}`;
       return `
         <section class="dok-gruppe" aria-label="${g.gruppe}">
           <button class="abschnitt-kopf dok-gruppe-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(schluessel)}"
             data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
-            <h2>${icon("chevron", 16)} ${g.gruppe}</h2>
+            <h2>${icon("chevron", 16)} ${titel}</h2>
             <span class="dok-gruppe-stand">${zahl}</span>
           </button>
           <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, f)).join("") : ""}</ul>
@@ -707,7 +725,7 @@ function tabDokumenteLernplan(m, d) {
   };
 
   // Offizielle Unterlagen (ILIAS) und eigene Dateien getrennt, jeweils mit eigenem Stand
-  const quelle = (titel, gruppenListe) => {
+  const quelle = (titel, kurz, gruppenListe) => {
     const html = gruppenListe.map(gruppeZeigen).join("");
     if (!html) return "";
     const liste = gruppenListe.flatMap((g) => g.dateien);
@@ -716,17 +734,21 @@ function tabDokumenteLernplan(m, d) {
     const teile = [anzahl(liste.length, "Datei", "Dateien")];
     if (z.gesamt) teile.push(`${z.erledigt} von ${z.gesamt} erledigt`);
     teile.push(`${zusammen} zusammengefasst`);
+    const schluessel = `${m.id}|quelle-${kurz}`;
+    const offen = !zustand.zugeklappt.has(schluessel);
+    const listeId = `quelle-${m.id}-${kurz}`;
     return `
       <div class="dok-quelle">
-        <div class="abschnitt-kopf dok-quelle-kopf">
-          <h2>${titel}</h2>
+        <button class="abschnitt-kopf dok-quelle-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(schluessel)}"
+          data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
+          <h2>${icon("chevron", 16)} ${titel}</h2>
           <span class="klein">${teile.join(" · ")}</span>
-        </div>
-        ${html}
+        </button>
+        <div id="${listeId}" ${offen ? "" : "hidden"}>${offen ? html : ""}</div>
       </div>`;
   };
-  const gruppen = quelle("Offizielle Unterlagen (ILIAS)", d.dokumente.filter((g) => !g.eigen))
-    + quelle("Selbst hochgeladen", d.dokumente.filter((g) => g.eigen));
+  const gruppen = quelle("Offizielle Unterlagen (ILIAS)", "offiziell", d.dokumente.filter((g) => !g.eigen))
+    + quelle("Eigene Dateien", "eigen", d.dokumente.filter((g) => g.eigen));
 
   const versteckt = d.ausgeblendet || [];
   const verstecktOffen = zustand.ausgeblendetOffen.has(m.id);
@@ -753,27 +775,7 @@ function tabDokumenteLernplan(m, d) {
 
   return `
     <div class="tab-inhalt">
-      ${lernplanOffen ? `
-      <section class="lp-kopf glas mit-aura">
-        <div class="aura" aria-hidden="true"></div>
-        ${ring(stand.prozent, 96, 8)}
-        <div class="lp-kopf-text">
-          <h2><button class="klapp-kopf lp-klapp" data-aktion="klappen" data-schluessel="${m.id}|lernplan" data-fokus="klapp-lernplan"
-            aria-expanded="true" title="Lernplan einklappen">${icon("chevron", 16)} Lernplan</button></h2>
-          <p class="lp-kopf-zahl"><b>${stand.prozent} %</b> · ${stand.erledigt} von ${stand.gesamt} Dateien erledigt</p>
-          <div class="lp-kopf-chips">
-            <span class="status status-erledigt">${stand.erledigt} erledigt</span>
-            <span class="status status-offen">${stand.offen} offen</span>
-            <span class="status status-nochmal">${stand.nochmal} nochmal üben</span>
-          </div>
-          <p class="klein">${anzahl(dateien.filter((f) => !f.eigen).length, "Datei", "Dateien")} aus ILIAS · ${dateien.filter((f) => f.eigen).length} eigene · ${neu} neu · sortiert nach Vorlesung, Tutorium und Übung</p>
-        </div>
-      </section>` : `
-      <button class="lp-kopf-klein glas klapp-kopf" data-aktion="klappen" data-schluessel="${m.id}|lernplan" data-fokus="klapp-lernplan"
-        aria-expanded="false" title="Lernplan aufklappen">
-        ${icon("chevron", 16)} <b>Lernplan</b> <span class="klein">${stand.prozent} % · ${stand.erledigt} von ${stand.gesamt} erledigt · ${stand.nochmal} nochmal üben · ${neu} neu</span>
-      </button>`}
-
+      <p class="klein dok-stand">${anzahl(dateien.filter((f) => !f.eigen).length, "Datei", "Dateien")} aus ILIAS · ${dateien.filter((f) => f.eigen).length} eigene · ${neu} neu · ${stand.nochmal} nochmal üben</p>
       <div class="lp-werkzeuge">
         <div class="segment" role="group" aria-label="Dateien filtern"
           title="Haken setzen: erledigt · Chip antippen: offen → in Arbeit → erledigt → nochmal üben · Name öffnet die Datei">${filter}</div>

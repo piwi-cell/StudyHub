@@ -107,6 +107,16 @@ def search_hits(query: str, files: list[dict], text_hits: list[dict], limit: int
     return (names[:10] + pages)[:limit]
 
 
+def move_file(old: str, new: str) -> None:
+    """Datei neu einsortiert: Lernplan-Status und Ausblendung ziehen mit."""
+    old, new = core.nfc(old), core.nfc(new)
+    for file in (STATE_FILE, HIDDEN_FILE):
+        data = core.load_json(file, {})
+        if old in data:
+            data[new] = data.pop(old)
+            core.save_json(file, data)
+
+
 def rename_folder(old: str, new: str) -> None:
     """Kursordner umbenannt: Lernplan-Status, Ausblendungen und Klausurtermin hängen am Pfad bzw. Kursnamen."""
     for file in (STATE_FILE, HIDDEN_FILE, EXAM_FILE):
