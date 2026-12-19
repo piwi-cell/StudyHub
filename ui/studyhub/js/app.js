@@ -343,7 +343,10 @@ function seiteStart() {
   const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "uebersicht";
 
   const heuteChips = DATEN.heuteDran
-    .map((a) => `<a class="chip" href="#/modul/${a.modulId}/${a.tab}">${icon(a.icon, 18)}${a.text}</a>`)
+    .map((a) => {
+      const filter = a.filter === "neu" ? "/neu" : "";
+      return `<a class="chip" href="#/modul/${a.modulId}/${a.tab}${filter}">${icon(a.icon, 18)}${a.text}</a>`;
+    })
     .join("");
 
   return `
@@ -688,21 +691,24 @@ function dokumentZeile(m, f) {
 }
 
 function tabDokumenteLernplan(m, d) {
+  const nurNeu = aktuelleRoute().filter === "neu";
+  const aktiverFilter = nurNeu ? "neu" : zustand.lernplanFilter;
   const dateien = alleDateien(d);
   const neu = dateien.filter((f) => f.neu).length;
   const stand = lernstand(m.id);
   const filter = [
     { id: "alles", name: "Alles" },
+    { id: "neu", name: "Neu" },
     { id: "offen", name: "Noch nicht erledigt" },
     { id: "nochmal", name: "Nur „nochmal üben“" },
   ]
-    .map((f) => `<button class="segment-knopf" data-aktion="lernplan-filter" data-wert="${f.id}" data-fokus="filter-${f.id}"
-      aria-pressed="${zustand.lernplanFilter === f.id}">${f.name}</button>`)
+    .map((f) => `<button class="segment-knopf" data-aktion="dokumente-filter" data-wert="${f.id}" data-fokus="filter-${f.id}"
+      aria-pressed="${aktiverFilter === f.id}">${f.name}</button>`)
     .join("");
 
   const gruppeZeigen = (g) => {
       const eintraege = g.dateien.map((f) => findeEintrag(m.id, f.id)).filter(Boolean);
-      const sichtbar = zustand.lernplanFilter === "alles" ? g.dateien
+      const sichtbar = (nurNeu || aktiverFilter === "alles") ? g.dateien
         : g.dateien.filter((f) => { const e = findeEintrag(m.id, f.id); return e && passtZumFilter(e); });
       if (!sichtbar.length) return "";
       const z = zaehleStatus(eintraege);
@@ -712,12 +718,13 @@ function tabDokumenteLernplan(m, d) {
         : `<span class="klein">${g.dateien.length} ${g.dateien.length === 1 ? "Datei" : "Dateien"}</span>`;
       const schluessel = `${m.id}|${g.gruppe}`;
       const titel = g.eigen && g.gruppe.startsWith("Eigene Dateien") ? g.gruppe.replace(/^Eigene Dateien\/?/, "") || "Nicht einsortiert" : g.gruppe;
-      const offen = !zustand.zugeklappt.has(schluessel);
+      const klappSchluessel = nurNeu ? `neu|${schluessel}` : schluessel;
+      const offen = !zustand.zugeklappt.has(klappSchluessel);
       const aktionen = offen && g.eigen && g.gruppe === "Eigene Dateien" ? FEATURES.dokumentKnoepfe(m, d, g) : ""; // lose Dateien
       const listeId = `gruppe-${m.id}-${g.gruppe.replace(/[^\p{L}\p{N}]+/gu, "-")}`;
       return `
         <section class="dok-gruppe" aria-label="${g.gruppe}">
-          <button class="abschnitt-kopf dok-gruppe-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(schluessel)}"
+          <button class="abschnitt-kopf dok-gruppe-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(klappSchluessel)}"
             data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
             <h2>${icon("chevron", 16)} ${titel}</h2>
             <span class="dok-gruppe-stand">${zahl}</span>
@@ -738,11 +745,12 @@ function tabDokumenteLernplan(m, d) {
     if (z.gesamt) teile.push(`${z.erledigt} von ${z.gesamt} erledigt`);
     teile.push(`${zusammen} zusammengefasst`);
     const schluessel = `${m.id}|quelle-${kurz}`;
-    const offen = !zustand.zugeklappt.has(schluessel);
+    const klappSchluessel = nurNeu ? `neu|${schluessel}` : schluessel;
+    const offen = !zustand.zugeklappt.has(klappSchluessel);
     const listeId = `quelle-${m.id}-${kurz}`;
     return `
       <div class="dok-quelle">
-        <button class="abschnitt-kopf dok-quelle-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(schluessel)}"
+        <button class="abschnitt-kopf dok-quelle-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(klappSchluessel)}"
           data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
           <h2>${icon("chevron", 16)} ${titel}</h2>
           <span class="klein">${teile.join(" · ")}</span>
@@ -750,8 +758,11 @@ function tabDokumenteLernplan(m, d) {
         <div id="${listeId}" ${offen ? "" : "hidden"}>${offen ? html : ""}</div>
       </div>`;
   };
-  const gruppen = quelle("Offizielle Unterlagen (ILIAS)", "offiziell", d.dokumente.filter((g) => !g.eigen))
-    + quelle("Eigene Dateien", "eigen", d.dokumente.filter((g) => g.eigen));
+  const dokumentGruppen = nurNeu
+    ? d.dokumente.map((g) => ({ ...g, dateien: g.dateien.filter((f) => f.neu) }))
+    : d.dokumente;
+  const gruppen = quelle("Offizielle Unterlagen (ILIAS)", "offiziell", dokumentGruppen.filter((g) => !g.eigen))
+    + quelle("Eigene Dateien", "eigen", dokumentGruppen.filter((g) => g.eigen));
 
   const versteckt = d.ausgeblendet || [];
   const verstecktOffen = zustand.ausgeblendetOffen.has(m.id);
@@ -792,7 +803,7 @@ function tabDokumenteLernplan(m, d) {
             title="Projektpaket im Finder zeigen">Im Finder</button>
         </div>
       </div>
-      ${gruppen}${leer}${ausgeblendet}
+      ${gruppen}${leer}${nurNeu ? "" : ausgeblendet}
     </div>`;
 }
 
@@ -1053,7 +1064,10 @@ const TAB_INHALT = {
 
 function aktuelleRoute() {
   const teile = (location.hash || "#/").replace(/^#\/?/, "").split("/");
-  if (teile[0] === "modul") return { modul: teile[1], tab: teile[2] || "uebersicht" };
+  if (teile[0] === "modul") {
+    const tab = teile[2] || "uebersicht";
+    return { modul: teile[1], tab, filter: tab === "dokumente" ? teile[3] : undefined };
+  }
   if (["kurse", "einstellungen", "einrichtung"].includes(teile[0]) || FEATURES.seite(teile[0])) {
     return { modul: null, seite: teile[0] };
   }
@@ -1159,6 +1173,16 @@ document.addEventListener("click", (event) => {
       zustand.ausgeblendetOffen.has(ds.modul) ? zustand.ausgeblendetOffen.delete(ds.modul) : zustand.ausgeblendetOffen.add(ds.modul);
       neuZeichnen();
       break;
+    case "dokumente-filter": {
+      const { modul, filter } = aktuelleRoute();
+      if (ds.wert !== "neu") zustand.lernplanFilter = ds.wert;
+      if (ds.wert === "neu" || filter === "neu") {
+        const ziel = `#/modul/${modul}/dokumente${ds.wert === "neu" ? "/neu" : ""}`;
+        history.replaceState(null, "", ziel);
+      }
+      neuZeichnen();
+      break;
+    }
     case "lernplan-filter":
       zustand.lernplanFilter = ds.wert;
       neuZeichnen();

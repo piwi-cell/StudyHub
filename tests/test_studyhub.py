@@ -79,6 +79,9 @@ def test_overview_matches_mock_format():
     assert karte["lernplan"] == karte["pfad"] == "Accounting/Vorlesung/01 Bilanz.pdf"
     assert details["accounting"]["kurs"] == "Accounting"
     assert {c["tab"] for c in daten["heuteDran"]} == {"karteikarten", "lernplan", "dokumente"}
+    assert [(c["modulId"], c["tab"], c["filter"]) for c in daten["heuteDran"] if "filter" in c] == [
+        ("accounting", "dokumente", "neu"),
+    ]
 
 
 def test_long_topic_text_keeps_paragraphs_and_bullets():

@@ -415,6 +415,11 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Entwürfe werden schon beim Tippen gesichert (⌘Q mitten in der Antwort); eine späte KI-Antwort landet nicht im inzwischen geöffneten anderen Dokument
 - [ ] Am Mac: absichtlich falsch antworten, Fehler wiederholen, zweimal richtig; Fehlerliste nach App-Neustart; in Claude Desktop `read_study_mistakes` aufrufen
 
+### H42 · Neue Dateien direkt aus „Heute dran“ öffnen
+
+- [x] Der Hinweis auf neue Dateien öffnet den jeweiligen Kurs mit aktivem Filter „Neu“.
+- [x] „Alles“ zeigt die ungekürzte Dokumentliste wieder an.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

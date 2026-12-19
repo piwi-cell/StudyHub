@@ -467,7 +467,7 @@ def _today(rows: dict[str, dict], ids: dict[str, str]) -> list[dict]:
         if row["neu"]:
             dateien = "neue Datei" if row["neu"] == 1 else "neue Dateien"
             chips.append({"text": f"{row['neu']} {dateien} in {row['name']}", "modulId": ids[name],
-                          "tab": "dokumente", "icon": "dokument", "art": "dokument"})
+                          "tab": "dokumente", "filter": "neu", "icon": "dokument", "art": "dokument"})
     beitraege = [(name, c) for name, row in rows.items() for c in row["heute"]]  # von Bausteinen, z. B. Karten
     for name, chip in sorted(beitraege, key=lambda nc: -nc[1].get("gewicht", 0)):
         chips.append({"text": chip["text"], "modulId": ids[name], "tab": chip["tab"], "icon": chip["icon"],
