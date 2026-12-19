@@ -650,7 +650,8 @@ def read_study_mistakes(
     """Fehlerliste des Readers: Fragen, die die Person falsch oder nur teilweise richtig beantwortet hat, mit Seite,
     ihrer letzten Antwort, Rückmeldung und Musterantwort. falsch = wie oft falsch, serie = richtige Wiederholungen in
     Folge (zweimal = erledigt). Nutze sie, um gezielt zu üben: die Schwächen erklären, ähnliche Aufgaben stellen oder
-    Lernseiten dazu anlegen. Die Liste ändert sich nur, wenn die Person im Reader übt."""
+    Lernseiten dazu anlegen. Die Liste enthält auch Fehler aus Probeklausuren, sofort nach „Antwort prüfen“
+    oder gesammelt nach Abgabe."""
     name = _course_name(course)
     found = reader.mistakes(core.APP_DIR / "reader", course=name, only_open=only_open)
     keys = ("pfad", "seite", "frage", "quelle", "letzte_antwort", "rueckmeldung", "musterantwort", "falsch", "serie",

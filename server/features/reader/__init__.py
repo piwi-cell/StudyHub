@@ -9,7 +9,7 @@ DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über M
 """
 
 import time
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, Field
@@ -171,6 +171,7 @@ def discard(ctx: FeatureContext, pfad: str, runde: str) -> dict:
 class MockExamStart(BaseModel):
     minuten: int | None = Field(default=None, ge=5, le=60)
     layout_revision: int | None = Field(default=None, ge=1)
+    modus: Literal["klausur", "sofort"] = "klausur"
 
 
 class MockExamAnswers(BaseModel):
@@ -193,7 +194,7 @@ def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict
     try:
         template = exam_layout.get(ctx.data_dir, course)
         if body.layout_revision is not None:
-            attempt = mock_exam.start_from_layout(ctx.data_dir, course, template, body.layout_revision)
+            attempt = mock_exam.start_from_layout(ctx.data_dir, course, template, body.layout_revision, body.modus)
         elif body.minuten is not None and not template["layout"]:
             # Ältere API-Clients setzen die Dauer ausdrücklich; der native Tab verwendet immer ein Layout.
             attempt = mock_exam.start(ctx.data_dir, course, body.minuten, deps.mirror_files())
@@ -209,6 +210,23 @@ def save_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dic
     course = deps.require_course(kurs)
     try:
         attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return _exam_response(attempt)
+
+
+class MockExamFeedback(BaseModel):
+    id: str
+    aufgabe: int = Field(ge=0, lt=exam_layout.MAX_TASKS)
+    antwort: str = Field(max_length=4000)
+
+
+@router.post("/api/reader/probeklausur/feedback")
+def check_mock_exam_answer(ctx: FeatureContext, kurs: str, body: MockExamFeedback) -> dict:
+    course = deps.require_course(kurs)
+    provider, model = _ai()
+    try:
+        attempt = mock_exam.feedback(ctx.data_dir, course, body.id, body.aufgabe, body.antwort, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     return _exam_response(attempt)

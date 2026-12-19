@@ -478,7 +478,7 @@ def test_mock_exam_can_retry_evaluation_after_provider_failure(doc, monkeypatch)
     retry = _post(client, finish_url, id=attempt["id"], antworten=["Neuer Text"])
     assert retry.status_code == 200
     assert retry.json()["versuch"]["antworten"] == answer["antworten"]
-    assert retry.json()["versuch"]["bewertung"] == [{"urteil": "teilweise"}]
+    assert retry.json()["versuch"]["bewertung"] == [{"urteil": "teilweise", "fehlerpool": True}]
     assert _post(client, finish_url, **answer).status_code == 200
     mistakes = logic.mistakes(DATA, EXAM)
     assert len(mistakes) == 1 and mistakes[0]["falsch"] == 1
@@ -535,3 +535,52 @@ def test_layout_rejects_missing_sources_and_inconsistent_totals(doc):
     layout["punkte"] = 2
     assert client.put(url, headers=AUTH, json={"revision": 0, "layout": layout}).status_code == 400
     assert client.get(url, headers=AUTH).json()["layout"] is None
+
+
+@pytest.mark.parametrize("modus", ["klausur", "sofort"])
+def test_exam_feedback_mode_controls_when_solutions_and_mistakes_appear(doc, fake_ai, modus):
+    import mcp_server
+
+    client = TestClient(app)
+    prefix = "/api/reader/probeklausur"
+    url = f"{prefix}?kurs=Statistik"
+    layout = {
+        "minuten": 60, "punkte": 2,
+        "abschnitte": [{"titel": "A", "format": "multiple-choice", "anzahl": 2, "punkte_pro_aufgabe": 1}],
+        "belege": [{"art": "altklausur", "pfad": EXAM, "seite": 1, "nachweis": "Vorgaben auf dem Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }
+    assert client.put("/api/reader/klausurlayout?kurs=Statistik", headers=AUTH,
+                      json={"revision": 0, "layout": layout}).status_code == 200
+    draft = {"revision": 1, "aufgaben": [
+        {"abschnitt": "A", "frage": f"Was ergibt {n}+1?", "optionen": [str(n), str(n+1)],
+         "richtig": [1], "loesung": f"{n}+1={n+1}."} for n in (2, 4)
+    ]}
+    assert client.put("/api/reader/klausurentwurf?kurs=Statistik", headers=AUTH, json=draft).status_code == 200
+    v = _post(client, url, layout_revision=1, modus=modus).json()["versuch"]
+    assert v["modus"] == modus and (v["ende"] is None) == (modus == "sofort")
+    assert all("loesung" not in task for task in v["aufgaben"])
+    question = {"id": v["id"], "aufgabe": 0, "antwort": "0"}
+    checked = _post(client, f"{prefix}/feedback?kurs=Statistik", **question)
+    if modus == "sofort":
+        assert checked.status_code == 200
+        attempt = checked.json()["versuch"]
+        assert attempt["sofortfeedback"]["0"]["urteil"] == "falsch"
+        assert attempt["sofortfeedback"]["0"]["fehlerpool"] is True
+        assert "2+1=3" in attempt["sofortfeedback"]["0"]["musterantwort"]
+        assert "1" not in attempt["sofortfeedback"] and attempt["bewertung"] is None
+        before = mcp_server.read_study_mistakes("Statistik")
+        assert before["gesamt"] == 1 and before["fehler"][0]["letzte_antwort"] == "2"
+        replay = _post(client, f"{prefix}/feedback?kurs=Statistik", **{**question, "antwort": "1"})
+        assert replay.json()["versuch"]["antworten"][0] == "0"
+    else:
+        assert checked.status_code == 400
+        assert mcp_server.read_study_mistakes("Statistik")["gesamt"] == 0
+    answers = ["1" if modus == "sofort" else "0", "1"]
+    finished = _post(client, f"{prefix}/auswerten?kurs=Statistik", id=v["id"], antworten=answers)
+    assert finished.status_code == 200
+    result = finished.json()["versuch"]
+    assert result["antworten"] == ["0", "1"]
+    assert [g["urteil"] for g in result["bewertung"]] == ["falsch", "richtig"]
+    assert mcp_server.read_study_mistakes("Statistik")["fehler"][0]["falsch"] == 1
+    assert not fake_ai

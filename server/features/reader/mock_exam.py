@@ -30,18 +30,18 @@ def start(data_dir: Path, course: str, minutes: int, files: list[Path]) -> dict:
     return _start_attempt(data_dir, course, minutes, [pool[task] for task in chosen])
 
 
-def start_from_layout(data_dir: Path, course: str, config: dict, revision: int) -> dict:
+def start_from_layout(data_dir: Path, course: str, config: dict, revision: int, mode: str = "klausur") -> dict:
     if revision != config["revision"]:
         raise ai.AIError("Das Klausurlayout wurde geändert. Lade es neu, bevor du startest.")
     if not config.get("layout") or not config.get("entwurf"):
         raise ai.AIError("Es fehlt ein belegtes Klausurlayout oder ein passender Entwurf aus dem KI-Client")
     layout = exam_layout.Layout.model_validate(config["layout"])
     tasks = exam_layout.ordered_tasks(layout, [exam_layout.Task.model_validate(item) for item in config["entwurf"]])
-    return _start_attempt(data_dir, course, layout.minuten, tasks, revision=revision, points=layout.punkte)
+    return _start_attempt(data_dir, course, layout.minuten, tasks, revision=revision, points=layout.punkte, mode=mode)
 
 
 def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict], *,
-                   revision: int | None = None, points: int | None = None) -> dict:
+                   revision: int | None = None, points: int | None = None, mode: str = "klausur") -> dict:
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
@@ -50,7 +50,8 @@ def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict],
             raise ai.AIError("Diese Probeklausur muss zuerst ausgewertet werden")
         attempt = {
             "id": uuid4().hex,
-            "ende": time.time() + minutes * 60,
+            "ende": time.time() + minutes * 60 if mode == "klausur" else None,
+            "modus": mode,
             "aufgaben": tasks,
             "antworten": [""] * len(tasks),
             "abgegeben": False,
@@ -75,10 +76,12 @@ def save_answers(data_dir: Path, course: str, attempt_id: str, answers: list[str
     with core.locked(file):
         courses = core.load_json(file, {})
         attempt = _attempt(courses, course, attempt_id)
-        if not attempt["abgegeben"] and time.time() < attempt["ende"]:
+        if not attempt["abgegeben"] and not _expired(attempt):
             if len(answers) != len(attempt["aufgaben"]):
                 raise ai.AIError("Die Anzahl der Antworten passt nicht zu den Aufgaben")
-            attempt["antworten"] = answers
+            checked = attempt.get("sofortfeedback", {})
+            attempt["antworten"] = [old if str(i) in checked else new
+                                    for i, (old, new) in enumerate(zip(attempt["antworten"], answers, strict=True))]
         if submit:
             attempt["abgegeben"] = True
         core.save_json(file, courses)
@@ -95,21 +98,79 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
             course, attempt = _find_attempt(courses, course, attempt_id)
             if attempt["bewertung"] is not None:
                 return attempt
-            if not attempt["abgegeben"] and time.time() < attempt["ende"]:
+            if not attempt["abgegeben"] and not _expired(attempt):
                 raise ai.AIError("Gib die Probeklausur zuerst ab")
             attempt["abgegeben"] = True
             core.save_json(file, courses)
-        rated = _grade(attempt, provider, model)
+        checked = attempt.get("sofortfeedback", {})
+        pending = [i for i in range(len(attempt["aufgaben"])) if str(i) not in checked]
+        remainder = _grade({"aufgaben": [attempt["aufgaben"][i] for i in pending],
+                            "antworten": [attempt["antworten"][i] for i in pending]}, provider, model)
+        results = iter(remainder)
+        rated = [checked[str(i)] if str(i) in checked else next(results) for i in range(len(attempt["aufgaben"]))]
         with core.locked(file):
             courses = core.load_json(file, {})
-            _, attempt = _find_attempt(courses, course, attempt_id)
-            for task, verdict, answer in zip(attempt["aufgaben"], rated, attempt["antworten"], strict=True):
-                if task.get("pfad") and verdict["urteil"] in ("falsch", "teilweise"):
-                    feedback = {"rueckmeldung": "", "musterantwort": "", **verdict}
-                    logic.record_mistakes(data_dir, task["pfad"], [task], [feedback], [answer], attempt_id=attempt_id)
+            current_course, attempt = _find_attempt(courses, course, attempt_id)
+            for i in pending:
+                if _record_feedback(data_dir, current_course, attempt, i, rated[i]):
+                    rated[i]["fehlerpool"] = True
             attempt["bewertung"] = rated
             core.save_json(file, courses)
             return attempt
+
+
+def _expired(attempt: dict) -> bool:
+    return attempt["ende"] is not None and time.time() >= attempt["ende"]
+
+
+def feedback(data_dir: Path, course: str, attempt_id: str, number: int, answer: str,
+             provider: str, model: str | None) -> dict:
+    file = data_dir / FILE_NAME
+    attempt = _attempt(core.load_json(file, {}), course, attempt_id)
+    with core.locked(data_dir / f"auswertung-{attempt['id']}"):
+        with core.locked(file):
+            courses = core.load_json(file, {})
+            _, attempt = _find_attempt(courses, course, attempt_id)
+            if attempt.get("modus") != "sofort":
+                raise ai.AIError("Im Klausurmodus erscheint Feedback erst nach der Abgabe")
+            if not 0 <= number < len(attempt["aufgaben"]):
+                raise ai.AIError("Diese Aufgabe gibt es in diesem Versuch nicht")
+            key = str(number)
+            if key in attempt.get("sofortfeedback", {}):
+                return attempt
+            if attempt["abgegeben"]:
+                raise ai.AIError("Dieser Übungsversuch wurde bereits abgegeben")
+            if not answer.strip():
+                raise ai.AIError("Gib zuerst eine Antwort ein oder wähle eine Option")
+            task = attempt["aufgaben"][number]
+        grade, = _grade({"aufgaben": [task], "antworten": [answer]}, provider, model)
+        with core.locked(file):
+            courses = core.load_json(file, {})
+            current_course, attempt = _find_attempt(courses, course, attempt_id)
+            if attempt["abgegeben"]:
+                raise ai.AIError("Dieser Übungsversuch wurde inzwischen abgegeben")
+            attempt["antworten"][number] = answer
+            if _record_feedback(data_dir, current_course, attempt, number, grade):
+                grade["fehlerpool"] = True
+            attempt.setdefault("sofortfeedback", {})[key] = grade
+            core.save_json(file, courses)
+            return attempt
+
+
+def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, grade: dict) -> bool:
+    if grade["urteil"] not in ("falsch", "teilweise"):
+        return False
+    task = attempt["aufgaben"][number]
+    path = task.get("pfad") or f"{course}/Probeklausur"
+    item = {"seite": None, "quelle": "Probeklausur", **task}
+    answer = attempt["antworten"][number]
+    options = task.get("optionen", [])
+    if options:
+        selected = set(answer.split(","))
+        answer = ", ".join(option for i, option in enumerate(options) if str(i) in selected)
+    verdict = {"rueckmeldung": "", "musterantwort": "", **grade}
+    logic.record_mistakes(data_dir, path, [item], [verdict], [answer], attempt_id=attempt["id"])
+    return True
 
 
 def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dict]:

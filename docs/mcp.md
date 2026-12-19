@@ -183,3 +183,10 @@ Beispielauftrag für den KI-Client: „Lies die Altklausur, das Mock-Examen und 
 Kurs. Ermittle Zeit, Gesamtpunkte und Aufgabenabschnitte mit überprüfbaren Quellen. Frage mich, wenn
 eine Angabe fehlt oder sich Quellen widersprechen. Speichere das belegte Layout und einen dazu
 passenden Probeklausurentwurf in StudyHub. Starte die Klausur nicht.“
+
+### Feedback zu Klausuraufgaben
+
+`read_study_mistakes(course)` liefert auch falsche und teilweise richtige Antworten aus
+Probeklausuren. Im Modus „Sofortfeedback“ erscheint ein Fehler direkt nach „Antwort prüfen“;
+im Klausurmodus erst nach Abgabe. Ohne Quelldokument werden generierte Aufgaben unter
+`<Kurs>/Probeklausur` geführt. Ein separater KI-Chat liest den aktuellen Stand über MCP.

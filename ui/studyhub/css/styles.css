@@ -2119,3 +2119,29 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-fehler-eintrag .icon-knopf { position: absolute; top: 0; right: 0; }
 .reader-fehler-eintrag.ist-erledigt { opacity: .6; }
 .reader-fehler-eintrag p { margin: 0 0 2px; }
+
+/* Probeklausur */
+.klausur { display: grid; gap: 14px; }
+.klausur-karte { padding: clamp(14px, 2vw, 22px); border-radius: var(--r-20); }
+.klausur-kopf, .klausur-werkzeuge {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
+}
+.klausur-kopf h2, .klausur-kopf h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
+.klausur-start { display: grid; justify-items: start; gap: 10px; }
+.klausur-start p, .klausur-aufgabe p { margin: 0; }
+.klausur-vorlage > summary { cursor: pointer; font-weight: 600; }
+.klausur-werkzeuge { justify-content: start; margin-top: 12px; }
+.klausur-datei { position: relative; }
+.klausur-datei input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
+.klausur-datei:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
+.klausur-aufgaben { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }
+.klausur-aufgabe { display: grid; gap: 10px; }
+.klausur-aufgabe > button, .klausur > button { justify-self: start; }
+.klausur-frage { white-space: pre-wrap; overflow-wrap: anywhere; }
+.klausur-optionen { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
+.klausur-option { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border: 1px solid var(--trenner);
+  border-radius: var(--r-10); cursor: pointer; }
+.klausur-option:has(input:checked) { background: var(--gruen-hell); color: var(--gruen-dunkel); }
+.klausur-optionen:disabled .klausur-option { cursor: default; }
+.klausur-aufgabe textarea { width: 100%; resize: vertical; }
+.klausur [data-klausur-speicher]:empty { display: none; }

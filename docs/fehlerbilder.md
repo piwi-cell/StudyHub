@@ -281,3 +281,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** `Ein belegtes Klausurlayout und ein passender Entwurf sind erforderlich`
 - **Ursache:** Für den Kurs fehlt die Vorlage oder ihr aktuelles Aufgabenformat passt nicht zum gespeicherten Entwurf.
 - **Lösung:** Die Altklausur oder das Mock-Examen durch einen verbundenen KI-Client auswerten lassen und Layout samt Entwurf speichern. Danach im Kurs die Vorlage neu laden.
+
+### F39 · Probeklausur zeigt Feedback erst nach Abgabe
+- **Erkennung:** `Im Klausurmodus erscheint Feedback erst nach der Abgabe`
+- **Ursache:** Der Versuch wurde als zeitgesteuerte Klausur gestartet. Der Modus gilt für den gesamten Versuch.
+- **Lösung:** Die Klausur abschließen und vor dem nächsten Start „Sofortfeedback“ wählen.

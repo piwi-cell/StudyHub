@@ -22,7 +22,7 @@ Je Kurs liegt der aktuelle Versuch in `reader/probeklausuren.json`. Die serverse
 Die KI bewertet erst nach Abgabe oder Ablauf der Zeit. Falsche und teilweise richtige Antworten neuer Probeklausuren erscheinen
 beim Quelldokument in der Fehlerliste des Readers. Die native Probeklausur verwendet das belegte Kurslayout in
 `reader/klausurlayouts.json`. KI-Clients lesen und schreiben es über `get_exam_layout`,
-`save_exam_layout` und `save_exam_draft`. Laufende Versuche behalten ihre Layout-Revision.
+`save_exam_layout` und `save_exam_draft`. Laufende Versuche behalten ihre Layout-Revision und ihren Feedbackmodus. Im Übungsmodus erscheinen Fehler sofort nach der Einzelprüfung, im Klausurmodus nach der Abgabe.
 
 ## 2. Wo was liegt
 
