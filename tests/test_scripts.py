@@ -425,3 +425,5 @@ def test_app_starts_native_on_apple_chips():
     script = (Path(__file__).parents[1] / "scripts/make_app.sh").read_text(encoding="utf-8")
     plist = script.split("<<PLIST\n")[1].split("\nPLIST\n")[0]
     assert plistlib.loads(plist.encode())["LSArchitecturePriority"] == ["arm64", "x86_64"]
+    launcher = script.split("<<LAUNCHER\n")[1].split("\nLAUNCHER\n")[0]
+    assert "hw.optional.arm64" in launcher and "NATIV=(/usr/bin/arch -arm64)" in launcher
