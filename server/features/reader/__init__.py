@@ -98,6 +98,18 @@ def exam(ctx: FeatureContext, body: ExamRequest) -> dict:
     return _answer(ctx, relative, entry)
 
 
+@router.post("/api/reader/uebung")
+def exercise(ctx: FeatureContext, body: ExamRequest) -> dict:
+    """Eine passende Originalübung zum aktuellen Stoff speichern."""
+    path, relative = _target(body.pfad)
+    try:
+        task = logic.exercise_task(path, relative, body.seite, deps.mirror_files(), body.schwerpunkt)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    entry = logic.add_round(ctx.data_dir, relative, "uebung", body.seite, body.schwerpunkt, [task])
+    return _answer(ctx, relative, entry)
+
+
 @router.patch("/api/reader/runde")
 def draft(ctx: FeatureContext, body: AnswersRequest) -> dict:
     """Entwurf der Antworten sichern (sie bleiben nach Schließen und Neustart stehen)."""

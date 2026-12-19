@@ -201,6 +201,42 @@ def test_discarding_a_round_removes_it_and_the_status(doc, fake_ai):
     assert logic.rounds(DATA, doc) == [] and logic.load(DATA)["dokumente"] == {}
 
 
+def test_matching_exercise_uses_original_task_and_excludes_solutions(doc, monkeypatch, fake_ai):
+    exercise = "Statistik/Übungen/Blatt 1.pdf"
+    solution = "Statistik/Übungen/Blatt 1 Lösung.pdf"
+    other_course = "Mathematik/Übungen/Blatt 1.pdf"
+    lecture = "## Seite 1\nMedian und Quartile\n## Seite 2\nLineare Regression und Residuen"
+    sources = {
+        doc: lecture,
+        exercise: "## Seite 1\nAufgabe 1: Bestimme den Median.\nAufgabe 2: Berechne die Residuen der Regression.",
+        solution: "## Seite 1\nAufgabe 1: Residuen und Regression – Musterlösung.",
+        other_course: "## Seite 1\nAufgabe 1: Residuen und Regression.",
+    }
+    for source in (exercise, solution, other_course):
+        path = core.MIRROR_DIR / source
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"%PDF-1.4 test")
+    monkeypatch.setattr(markdown_docs, "ensure", lambda path, relative: (sources.get(relative, EXAM_TEXT), "text"))
+
+    response = _post(TestClient(app), "/api/reader/uebung", pfad=doc, seite=2)
+    assert response.status_code == 200
+    entry = response.json()["runde"]
+    assert entry["art"] == "uebung"
+    assert entry["fragen"] == [{
+        "frage": "Aufgabe 2: Berechne die Residuen der Regression.",
+        "seite": 2,
+        "quelle": "Blatt 1.pdf, S. 1",
+    }]
+    assert not fake_ai
+
+
+def test_matching_exercise_reports_empty_pool(doc, fake_ai):
+    response = _post(TestClient(app), "/api/reader/uebung", pfad=doc, seite=2)
+    assert response.status_code == 400
+    assert "Keine passende nummerierte Übung" in response.json()["detail"]
+    assert not fake_ai
+
+
 def test_exam_task_picks_from_exams_without_solutions(doc, fake_ai):
     client = TestClient(app)
     answer = _post(client, "/api/reader/altklausur", pfad=doc, seite=5, schwerpunkt="Folie 5")

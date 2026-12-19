@@ -26,6 +26,8 @@ REPEAT_COUNT = 4  # Fragen je Wiederholungsrunde
 KEEP_ROUNDS = 30  # so viele Runden bleiben je Dokument gespeichert
 MAX_FOCUS = 200  # Zeichen des Wunschfelds „Schwerpunkt“
 EXAM_PATH = re.compile(r"klausur|exam|midterm", re.I)  # Altklausuren: Kategorie „Altklausur“ oder Name
+EXERCISE_PATH = re.compile(r"übung|uebung|tutorium|exercise|problem[ _-]?set", re.I)
+TASK_START = re.compile(r"^\s*(?:#{1,6} +)?(?:Aufgabe|Exercise|Problem) +\d[\w.]*[):. ]", re.I | re.M)
 SOLUTION_PATH = re.compile(r"lösung|loesung|solution", re.I)
 
 PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
@@ -186,13 +188,14 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
     return {"bewertung": rated, "richtig": sum(1 for r in rated if r["urteil"] == "richtig"), "gesamt": len(rated)}
 
 
-def _exam_documents(course: str, current: str, files: list[Path]) -> list[tuple[str, str]]:
-    """(Pfad, Text) der Altklausuren des Kurses mit Text (ohne Lösungen und ohne das offene Dokument)."""
+def _practice_documents(course: str, current: str, files: list[Path],
+                        source: re.Pattern) -> list[tuple[str, str]]:
+    """Textquellen des Kurses lesen, ohne Lösungsdateien und das offene Dokument."""
     found: list[tuple[str, str]] = []
     for path in files:  # aus deps.mirror_files(): Pfade unter MIRROR_DIR, nicht aufgelöst (Symlinks)
         relative = core.nfc(path.relative_to(core.MIRROR_DIR).as_posix())
         if (relative.split("/", 1)[0] != course or relative == current or path.suffix.lower() not in
-                markdown_docs.EXTENSIONS or not EXAM_PATH.search(relative) or SOLUTION_PATH.search(relative)):
+                markdown_docs.EXTENSIONS or not source.search(relative) or SOLUTION_PATH.search(relative)):
             continue
         try:
             text, art = markdown_docs.ensure(path, relative)
@@ -213,7 +216,8 @@ def _exam_pages(text: str) -> dict[int, str]:
     return pages or {i + 1: text[start:start + 3000] for i, start in enumerate(range(0, len(text), 3000))}
 
 
-def select_exam_pages(exams: list[tuple[str, str]], material: str, page: int, focus: str) -> list[tuple[str, int, str]]:
+def select_exam_pages(exams: list[tuple[str, str]], material: str, page: int, focus: str,
+                      *, first_only: bool = False) -> list[tuple[str, int, str]]:
     """(Pfad, Seite, Text) der Klausurseiten, die zum Stoff um `page` passen, bis EXAM_CHARS. Ein Kurs hat schnell 20
     Altklausuren: Gleich viel von jeder reichte nur für die Deckblätter. Gewichtet nach Seltenheit der Wörter (BM25),
     Wörter von jeder Folie (Kopfzeile) zählen kaum. Leer, wenn nichts passt."""
@@ -249,8 +253,40 @@ def select_exam_pages(exams: list[tuple[str, str]], material: str, page: int, fo
             if key not in pages or size + len(pages[key]) > EXAM_CHARS:
                 break  # ohne die Seite selbst hilft auch die Folgeseite nicht
             chosen.add(key)
+            if first_only:
+                return [(path, number, pages[path, number])]
             size += len(pages[key])
     return [(path, number, pages[path, number]) for path, number in sorted(chosen)]
+
+
+def exercise_task(path: Path, relative: str, page: int, files: list[Path], focus: str = "") -> dict:
+    """Eine nummerierte Originalaufgabe aus Übungsunterlagen des Kurses auswählen."""
+    material, _, _ = _material(path, relative, page)
+    course = relative.split("/", 1)[0]
+    exercises = _practice_documents(course, relative, files, EXERCISE_PATH)
+    pool = {}
+    for source, text in exercises:
+        if EXAM_PATH.search(source):
+            continue
+        tasks = []
+        for source_page, content in split_pages(text).items():
+            headings = list(TASK_START.finditer(content))
+            for index, heading in enumerate(headings):
+                end = headings[index + 1].start() if index + 1 < len(headings) else len(content)
+                task = content[heading.start():end].strip()
+                if len(task) <= 3000 and not SOLUTION_PATH.search(task):
+                    tasks.append((source_page, task))
+        if tasks:
+            pool[source] = tasks
+
+    indexed = [(source, "\n".join(f"## Seite {number}\n{task}" for number, (_, task) in enumerate(tasks, 1)))
+               for source, tasks in pool.items()]
+    ranked = select_exam_pages(indexed, material, page, clean_focus(focus), first_only=True)
+    if not ranked:
+        raise ai.AIError(f"Keine passende nummerierte Übung mit lesbarem Text zu Seite {page} gefunden")
+    source, number, task = ranked[0]
+    source_page, _ = pool[source][number - 1]
+    return {"frage": task, "seite": page, "quelle": f"{Path(source).name}, S. {source_page}"}
 
 
 def exam_task(path: Path, relative: str, page: int, files: list[Path], provider: str, model: str | None = None,
@@ -259,7 +295,7 @@ def exam_task(path: Path, relative: str, page: int, files: list[Path], provider:
     focus = clean_focus(focus)
     course = relative.split("/", 1)[0]
     material, first, total = _material(path, relative, page)
-    exams = _exam_documents(course, relative, files)
+    exams = _practice_documents(course, relative, files, EXAM_PATH)
     if not exams:
         raise ai.AIError("Keine Altklausur mit Text in diesem Kurs (Datei im Eingang ablegen oder im Tab „Dokumente“ "
                          "die Kategorie „Altklausur“ wählen; gescannte PDFs brauchen erst eine Textfassung)")

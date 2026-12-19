@@ -172,7 +172,7 @@ READER.rundeZeichnen = function (r) {
   const b = r.bewertung;
   const titel = r.art === "wiederholung"
     ? `Fehler wiederholen · ${readerDatum(r.zeit)}`
-    : `${r.art === "altklausur" ? "Altklausuraufgabe" : "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
+    : `${({ altklausur: "Altklausuraufgabe", uebung: "Passende Übung" })[r.art] || "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
   const fragen = r.fragen.map((f, i) => {
     const urteil = b?.bewertung[i];
     return `
@@ -208,7 +208,7 @@ READER.leisteZeichnen = function () {
   if (stand) stand.textContent = READER.statusText();
   const neu = [...READER.runden].reverse(); // neueste zuerst
   const aelter = neu.slice(1);
-  const wartetText = { fragen: "Claude stellt Fragen …", altklausur: "Claude sucht eine Altklausuraufgabe …", bewerten: "Claude prüft deine Antworten …" }[READER.wartet];
+  const wartetText = { fragen: "Claude stellt Fragen …", altklausur: "Claude sucht eine Altklausuraufgabe …", uebung: "Passende Übung wird gesucht …", bewerten: "Claude prüft deine Antworten …" }[READER.wartet];
   leiste.innerHTML = `
     <h3>${icon("funken", 18)} Teste mich</h3>
     <div class="reader-seitenwahl">
@@ -223,6 +223,7 @@ READER.leisteZeichnen = function () {
         placeholder="z. B. vor allem Rechenaufgaben"></label>
     <div class="reader-start">
       <button class="pille" data-aktion="reader-fragen" ${READER.wartet ? "disabled" : ""}>Fragen zu Seite ${READER.seite}</button>
+      <button class="knopf-hell" data-aktion="reader-uebung" ${READER.wartet ? "disabled" : ""}>Passende Übung</button>
       <button class="knopf-hell" data-aktion="reader-altklausur" ${READER.wartet ? "disabled" : ""}>Altklausuraufgabe</button>
       ${READER.stand.fehler ? `<button class="knopf-hell" data-aktion="reader-wiederholen" ${READER.wartet ? "disabled" : ""}>Fehler wiederholen (${READER.stand.fehler})</button>` : ""}
     </div>
@@ -378,6 +379,7 @@ FEATURES.register({
     "reader-extern": () => api("/api/open", { method: "POST", body: { path: READER.pfad } }).catch((f) => zeigeToast(f.message)),
     "reader-blaettern": (ds) => READER.seiteSetzen(READER.seite + Number(ds.schritt)),
     "reader-fragen": () => READER.starten("fragen", "fragen"),
+    "reader-uebung": () => READER.starten("uebung", "uebung"),
     "reader-altklausur": () => READER.starten("altklausur", "altklausur"),
     "reader-wiederholen": () => READER.wiederholen(),
     "reader-fehler-loeschen": (ds) => READER.fehlerLoeschen(ds.id),

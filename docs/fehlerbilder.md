@@ -147,6 +147,9 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Prüfung:** Wird der MCP-Server mit dem Python aus `.venv` des Programmordners gestartet?
 - **Lösung:** Pfad in `claude_desktop_config.json` auf `.venv/bin/python` des Programmordners setzen.
 
+Wenn der Reader keine passende Übung findet, prüfe die nummerierten Aufgabenüberschriften
+in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorlesungsseite oder gib einen Schwerpunkt an.
+
 ### F19 · Gemma antwortet nicht
 - **Symptom:** KI-Aufträge mit Gemma scheitern.
 - **Ursache:** Ollama nicht installiert, nicht gestartet oder Modell nicht geladen.
