@@ -48,11 +48,12 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "update_learning_profile", "log_change", "get_course_index", "get_slide", "get_task",
                           "build_project_package", "list_learning_pages", "read_learning_page",
                           "save_learning_page", "delete_learning_page", "list_course_links", "add_course_link",
-                          "remove_course_link", "read_study_mistakes"}
+                          "remove_course_link", "read_study_mistakes", "get_exam_layout", "save_exam_layout",
+                          "save_exam_draft"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
-                       "remove_course_link"}
+                       "remove_course_link", "save_exam_layout", "save_exam_draft"}
     assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page",
                                                                                 "remove_course_link"}
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
@@ -72,6 +73,35 @@ def test_study_mistakes_are_readable_per_course():
     assert _call("read_study_mistakes", {"course": "Statistik I", "only_open": False})["gesamt"] == 1
     with pytest.raises(ToolError, match="nicht gefunden"):
         _call("read_study_mistakes", {"course": "Erfunden"})
+
+
+def test_exam_layout_mcp_handoff_is_visible_in_studyhub():
+    source = "Statistik I/Altklausuren/2024.txt"
+    _mirror(source, "Deckblatt: 45 Minuten, 20 Punkte, 1 Freitextaufgabe.")
+    assert _call("get_exam_layout", {"course": "Statistik I"})["revision"] == 0
+    write = {"course": "Statistik I", "update": {"revision": 0, "layout": {
+        "minuten": 45, "punkte": 20,
+        "abschnitte": [{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 20}],
+        "belege": [{"art": "altklausur", "pfad": source, "seite": 1, "nachweis": "Vorgaben auf dem Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }}}
+    assert _call("save_exam_layout", write)["revision"] == 1
+    assert _call("save_exam_draft", {"course": "Statistik I", "draft": {"revision": 1, "aufgaben": [
+        {"abschnitt": "A", "frage": "Was ist eine Nullhypothese?", "loesung": "Die zu prüfende Ausgangsannahme."}
+    ]}})["entwurf"]
+    core.save_config({**core.load_config(), "features": {"reader": {"enabled": True}}})
+    client = TestClient(app)
+    response = client.get("/api/reader/probeklausur", params={"kurs": "Statistik I"}, headers=AUTH).json()
+    assert response["vorlage"]["layout"]["minuten"] == 45
+    assert response["vorlage"]["entwurf"] and response["versuch"] is None
+    write["update"]["revision"] = 1
+    evidence = write["update"]["layout"]["belege"][0]
+    evidence.pop("pfad")
+    evidence["externe_datei"] = "Mock im KI-Chat.pdf"
+    evidence["art"] = "mock-examen"
+    saved = _call("save_exam_layout", write)
+    assert saved["revision"] == 2 and saved["entwurf"]
+    assert saved["layout"]["belege"][0]["externe_datei"] == "Mock im KI-Chat.pdf"
 
 
 def test_lerncoach_prompt():

@@ -462,7 +462,7 @@ def test_mock_exam_can_retry_evaluation_after_provider_failure(doc, monkeypatch)
     client = TestClient(app)
     url = "/api/reader/probeklausur?kurs=Statistik"
     finish_url = "/api/reader/probeklausur/auswerten?kurs=Statistik"
-    attempt = _post(client, url).json()["versuch"]
+    attempt = _post(client, url, minuten=30).json()["versuch"]
 
     def fail(*args):
         raise ai.AIError("Testfehler")
@@ -482,3 +482,56 @@ def test_mock_exam_can_retry_evaluation_after_provider_failure(doc, monkeypatch)
     assert _post(client, finish_url, **answer).status_code == 200
     mistakes = logic.mistakes(DATA, EXAM)
     assert len(mistakes) == 1 and mistakes[0]["falsch"] == 1
+
+
+def test_external_layout_controls_future_exams_and_keeps_running_exam_stable(doc, fake_ai):
+    client = TestClient(app)
+    url = "/api/reader/probeklausur?kurs=Statistik"
+    layout_url = "/api/reader/klausurlayout?kurs=Statistik"
+    draft_url = "/api/reader/klausurentwurf?kurs=Statistik"
+    layout = {
+        "minuten": 45, "punkte": 60,
+        "abschnitte": [{"titel": "Teil A", "format": "multiple-choice", "anzahl": 1, "punkte_pro_aufgabe": 60}],
+        "belege": [{"art": "altklausur", "pfad": EXAM, "seite": 1, "nachweis": "Vorgaben auf dem Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }
+    assert _post(client, url).status_code == 400
+    assert client.put(layout_url, headers=AUTH, json={"revision": 0, "layout": layout}).json()["revision"] == 1
+    assert _post(client, url, layout_revision=1).status_code == 400
+    draft = {"revision": 1, "aufgaben": [{"abschnitt": "Teil A", "frage": "Was ergibt 2 + 2?",
+                                         "optionen": ["3", "4"], "richtig": [1], "loesung": "2 + 2 = 4."}]}
+    assert client.put(draft_url, headers=AUTH, json=draft).status_code == 200
+    started = _post(client, url, layout_revision=1).json()
+    attempt = started["versuch"]
+    assert attempt["gesamtpunkte"] == 60 and attempt["layout_revision"] == 1
+    assert 2699 < attempt["ende"] - started["serverzeit"] <= 2700
+    assert {"richtig", "loesung"}.isdisjoint(attempt["aufgaben"][0])
+    layout["minuten"] = 60
+    layout["punkte"] = layout["abschnitte"][0]["punkte_pro_aufgabe"] = 45
+    changed = client.put(layout_url, headers=AUTH, json={"revision": 1, "layout": layout})
+    assert changed.json()["revision"] == 2 and changed.json()["entwurf"]
+    assert client.put(layout_url, headers=AUTH, json={"revision": 1, "layout": layout}).status_code == 400
+    running = client.get(url, headers=AUTH).json()["versuch"]
+    assert running["ende"] == attempt["ende"] and running["gesamtpunkte"] == 60
+    graded = _post(client, "/api/reader/probeklausur/auswerten?kurs=Statistik", id=attempt["id"], antworten=["1"])
+    assert graded.json()["versuch"]["bewertung"][0]["punkte"] == 60
+    assert not fake_ai
+    assert _post(client, url, layout_revision=1).status_code == 400
+    newer = _post(client, url, layout_revision=2).json()
+    assert newer["versuch"]["gesamtpunkte"] == 45
+    assert 3599 < newer["versuch"]["ende"] - newer["serverzeit"] <= 3600
+
+
+def test_layout_rejects_missing_sources_and_inconsistent_totals(doc):
+    client = TestClient(app)
+    url = "/api/reader/klausurlayout?kurs=Statistik"
+    layout = {
+        "minuten": 45, "punkte": 3,
+        "abschnitte": [{"titel": "Teil A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 2}],
+        "belege": [{"art": "mock-examen", "pfad": "Statistik/Fehlt.pdf", "nachweis": "Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }
+    assert client.put(url, headers=AUTH, json={"revision": 0, "layout": layout}).status_code == 422
+    layout["punkte"] = 2
+    assert client.put(url, headers=AUTH, json={"revision": 0, "layout": layout}).status_code == 400
+    assert client.get(url, headers=AUTH).json()["layout"] is None

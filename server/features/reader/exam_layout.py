@@ -1,0 +1,177 @@
+"""Austauschformat für belegte Klausurlayouts und extern erstellte Probeklausuren."""
+
+from pathlib import Path
+from typing import Annotated, Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+import ai
+import core
+
+MAX_TASKS = 40
+FILE_NAME = "klausurlayouts.json"
+ShortText = Annotated[str, Field(min_length=1, max_length=300)]
+
+
+class Format(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+
+class Evidence(Format):
+    art: Literal["altklausur", "mock-examen", "lernstrategie", "vorgabe"]
+    belegt: list[Literal["dauer", "punkte", "abschnitte"]] = Field(min_length=1, max_length=3)
+    pfad: str | None = Field(default=None, max_length=1000)
+    externe_datei: ShortText | None = None
+    seite: int | None = Field(default=None, ge=1)
+    nachweis: ShortText
+
+    @model_validator(mode="after")
+    def evidence_has_source(self):
+        if self.pfad and self.externe_datei:
+            raise ValueError("Ein Beleg nennt entweder einen Kurspfad oder eine im KI-Client gelesene Datei")
+        if self.art != "vorgabe" and not (self.pfad or self.externe_datei):
+            raise ValueError("Dokumentbelege brauchen einen Kurspfad oder eine im KI-Client gelesene Datei")
+        return self
+
+
+class Section(Format):
+    titel: ShortText
+    format: Literal["multiple-choice", "freitext"]
+    anzahl: int = Field(ge=1, le=MAX_TASKS)
+    punkte_pro_aufgabe: int = Field(ge=1, le=100)
+
+
+class Layout(Format):
+    schema_version: Literal[1] = 1
+    minuten: int = Field(ge=1, le=360)
+    punkte: int = Field(ge=1, le=4000)
+    abschnitte: list[Section] = Field(min_length=1, max_length=20)
+    belege: list[Evidence] = Field(min_length=1, max_length=30)
+
+    @model_validator(mode="after")
+    def consistent(self):
+        if len({s.titel for s in self.abschnitte}) != len(self.abschnitte):
+            raise ValueError("Abschnittstitel müssen eindeutig sein")
+        if sum(s.anzahl for s in self.abschnitte) > MAX_TASKS:
+            raise ValueError(f"Maximal {MAX_TASKS} Aufgaben pro Klausur")
+        if sum(s.anzahl * s.punkte_pro_aufgabe for s in self.abschnitte) != self.punkte:
+            raise ValueError("Die Summe der Abschnittspunkte muss den Gesamtpunkten entsprechen")
+        if {field for source in self.belege for field in source.belegt} != {"dauer", "punkte", "abschnitte"}:
+            raise ValueError("Bearbeitungszeit, Punkte und Abschnitte brauchen jeweils einen Beleg")
+        if not any(source.art in ("altklausur", "mock-examen") for source in self.belege):
+            raise ValueError("Mindestens eine Altklausur oder ein Mock-Examen muss als Quelle angegeben werden")
+        return self
+
+
+class Task(Format):
+    abschnitt: ShortText
+    frage: str = Field(min_length=1, max_length=5000)
+    optionen: list[ShortText] = Field(default_factory=list, max_length=10)
+    richtig: list[int] = Field(default_factory=list, max_length=10)
+    loesung: str = Field(min_length=1, max_length=3000)
+
+    @model_validator(mode="after")
+    def valid_choices(self):
+        if self.optionen:
+            if len(set(self.optionen)) < 2 or len(set(self.optionen)) != len(self.optionen):
+                raise ValueError("Multiple Choice braucht mindestens zwei unterschiedliche Optionen")
+            if not self.richtig or len(set(self.richtig)) != len(self.richtig) or any(
+                n < 0 or n >= len(self.optionen) for n in self.richtig
+            ):
+                raise ValueError("Richtige Antwortoptionen müssen als gültige Indizes ab 0 angegeben werden")
+        elif self.richtig:
+            raise ValueError("Antwortindizes sind nur bei Multiple Choice möglich")
+        return self
+
+
+class LayoutUpdate(Format):
+    revision: int = Field(ge=0)
+    layout: Layout
+
+
+class Draft(Format):
+    revision: int = Field(ge=1)
+    aufgaben: list[Task] = Field(min_length=1, max_length=MAX_TASKS)
+
+
+def get(data_dir: Path, course: str) -> dict:
+    return core.load_json(data_dir / FILE_NAME, {}).get(course, {"revision": 0, "layout": None})
+
+
+def public(data_dir: Path, course: str) -> dict:
+    config = get(data_dir, course)
+    return {"revision": config["revision"], "layout": config["layout"], "entwurf": bool(config.get("entwurf"))}
+
+
+def save(data_dir: Path, course: str, update: LayoutUpdate, files: list[Path]) -> dict:
+    available = {core.nfc(path.relative_to(core.MIRROR_DIR).as_posix()) for path in files}
+    for evidence in update.layout.belege:
+        if evidence.pfad:
+            path = core.nfc(evidence.pfad)
+            if not path.startswith(course + "/") or path not in available:
+                raise ai.AIError(f"Belegdatei fehlt im Kurs: {path}")
+            evidence.pfad = path
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        before = courses.get(course, {"revision": 0, "layout": None})
+        if before["revision"] != update.revision:
+            raise ai.AIError("Das Klausurlayout wurde inzwischen geändert. Lade die aktuelle Revision neu.")
+        layout = update.layout.model_dump(mode="json")
+        if before["layout"] != layout:
+            # Zeit und Punkte können geändert werden, ohne einen strukturell passenden Entwurf zu verlieren.
+            draft = before.get("entwurf")
+            if draft:
+                try:
+                    ordered_tasks(update.layout, [Task.model_validate(task) for task in draft])
+                except ai.AIError:
+                    draft = None
+            courses[course] = {"revision": before["revision"] + 1, "layout": layout, "entwurf": draft}
+            core.save_json(file, courses)
+    return public(data_dir, course)
+
+
+def ordered_tasks(layout: Layout, tasks: list[Task]) -> list[dict]:
+    sections = {section.titel: section for section in layout.abschnitte}
+    grouped: dict[str, list[Task]] = {title: [] for title in sections}
+    for task in tasks:
+        if task.abschnitt not in sections:
+            raise ai.AIError(f"Unbekannter Klausurabschnitt: {task.abschnitt}")
+        if bool(task.optionen) != (sections[task.abschnitt].format == "multiple-choice"):
+            raise ai.AIError(f"Falsches Aufgabenformat im Abschnitt {task.abschnitt}")
+        grouped[task.abschnitt].append(task)
+    ordered = []
+    for title, section in sections.items():
+        if len(grouped[title]) != section.anzahl:
+            raise ai.AIError(f"Abschnitt {title} braucht genau {section.anzahl} Aufgaben")
+        ordered.extend({**task.model_dump(mode="json"), "punkte": section.punkte_pro_aufgabe}
+                       for task in grouped[title])
+    return ordered
+
+
+def save_draft(data_dir: Path, course: str, draft: Draft) -> dict:
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        entry = courses.get(course)
+        if not entry or entry["revision"] != draft.revision:
+            raise ai.AIError("Lade zuerst das aktuelle Klausurlayout und verwende seine Revision")
+        ordered_tasks(Layout.model_validate(entry["layout"]), draft.aufgaben)
+        entry["entwurf"] = [task.model_dump(mode="json") for task in draft.aufgaben]
+        core.save_json(file, courses)
+    return public(data_dir, course)
+
+
+def rename_course(data_dir: Path, old: str, new: str) -> None:
+    file = data_dir / FILE_NAME
+    if not file.exists():
+        return
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        if old in courses:
+            entry = courses.pop(old)
+            for evidence in entry["layout"]["belege"]:
+                if evidence["pfad"]:
+                    evidence["pfad"] = core.moved_path(evidence["pfad"], old, new) or evidence["pfad"]
+            courses[new] = entry
+            core.save_json(file, courses)

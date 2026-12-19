@@ -18,7 +18,7 @@ import ai
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import logic, mock_exam
+from features.reader import exam_layout, logic, mock_exam
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -169,27 +169,39 @@ def discard(ctx: FeatureContext, pfad: str, runde: str) -> dict:
 
 
 class MockExamStart(BaseModel):
-    minuten: int = Field(default=30, ge=5, le=60)
+    minuten: int | None = Field(default=None, ge=5, le=60)
+    layout_revision: int | None = Field(default=None, ge=1)
 
 
 class MockExamAnswers(BaseModel):
     id: str
-    antworten: list[Annotated[str, Field(max_length=4000)]] = Field(max_length=mock_exam.TASK_COUNT)
+    antworten: list[Annotated[str, Field(max_length=4000)]] = Field(max_length=exam_layout.MAX_TASKS)
 
 
 @router.get("/api/reader/probeklausur")
 def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
-    return {"versuch": mock_exam.current(ctx.data_dir, deps.require_course(kurs)), "serverzeit": time.time()}
+    course = deps.require_course(kurs)
+    return {
+        **_exam_response(mock_exam.current(ctx.data_dir, course)),
+        "vorlage": exam_layout.public(ctx.data_dir, course),
+    }
 
 
 @router.post("/api/reader/probeklausur")
 def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict:
     course = deps.require_course(kurs)
     try:
-        attempt = mock_exam.start(ctx.data_dir, course, body.minuten, deps.mirror_files())
+        template = exam_layout.get(ctx.data_dir, course)
+        if body.layout_revision is not None:
+            attempt = mock_exam.start_from_layout(ctx.data_dir, course, template, body.layout_revision)
+        elif body.minuten is not None and not template["layout"]:
+            # Ältere API-Clients setzen die Dauer ausdrücklich; der native Tab verwendet immer ein Layout.
+            attempt = mock_exam.start(ctx.data_dir, course, body.minuten, deps.mirror_files())
+        else:
+            raise ai.AIError("Ein belegtes Klausurlayout und ein passender Entwurf sind erforderlich")
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return {"versuch": attempt, "serverzeit": time.time()}
+    return _exam_response(attempt)
 
 
 @router.patch("/api/reader/probeklausur")
@@ -199,7 +211,7 @@ def save_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dic
         attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return {"versuch": attempt, "serverzeit": time.time()}
+    return _exam_response(attempt)
 
 
 @router.post("/api/reader/probeklausur/auswerten")
@@ -211,12 +223,45 @@ def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) ->
         attempt = mock_exam.evaluate(ctx.data_dir, course, body.id, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
+    return _exam_response(attempt)
+
+
+def _exam_response(attempt: dict | None) -> dict:
+    if attempt:
+        attempt = {**attempt, "aufgaben": [
+            {key: value for key, value in task.items() if key not in {"richtig", "loesung"}}
+            for task in attempt["aufgaben"]
+        ]}
     return {"versuch": attempt, "serverzeit": time.time()}
+
+
+@router.get("/api/reader/klausurlayout")
+def get_exam_layout(ctx: FeatureContext, kurs: str) -> dict:
+    return exam_layout.public(ctx.data_dir, deps.require_course(kurs))
+
+
+@router.put("/api/reader/klausurlayout")
+def save_exam_layout(ctx: FeatureContext, kurs: str, body: exam_layout.LayoutUpdate) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return exam_layout.save(ctx.data_dir, course, body, deps.mirror_files())
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.put("/api/reader/klausurentwurf")
+def save_exam_draft(ctx: FeatureContext, kurs: str, body: exam_layout.Draft) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return exam_layout.save_draft(ctx.data_dir, course, body)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
 
 
 def rename_course(ctx: Context, old: str, new: str) -> None:
     logic.rename_folder(ctx.data_dir, old, new)
     mock_exam.rename_course(ctx.data_dir, old, new)
+    exam_layout.rename_course(ctx.data_dir, old, new)
 
 
 def overview(ctx: Context, course: CourseView) -> dict:

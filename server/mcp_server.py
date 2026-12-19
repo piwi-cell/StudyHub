@@ -47,6 +47,7 @@ import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 from features.artefakte import logic as artefakte  # noqa: E402
 from features.lernseiten import logic as lernseiten  # noqa: E402
+from features.reader import exam_layout  # noqa: E402
 from features.reader import logic as reader  # noqa: E402
 
 PROVIDER = "claude-desktop"
@@ -611,6 +612,33 @@ def _reader_note() -> str:
     feature = features.get("reader")
     return "" if features.enabled(feature) else (
         "Der Baustein „Reader“ ist in StudyHub ausgeschaltet: Die Liste zeigt den Stand, bis er ausgeschaltet wurde.")
+
+
+@mcp.tool(annotations=READ_ONLY)
+def get_exam_layout(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
+    """Aktuelles Klausurlayout mit Revision. Erst Originale mit get_course_index/read_file prüfen.
+    Fehlende Angaben zu Zeit, Punkten oder Struktur beim Nutzer erfragen. Keine Werte schätzen."""
+    name = _course_name(course)
+    return {"kurs": name, **exam_layout.public(core.APP_DIR / "reader", name)}
+
+
+@mcp.tool(annotations=WRITE)
+def save_exam_layout(course: str, update: exam_layout.LayoutUpdate) -> dict:
+    """Speichert ein quellenbelegtes Layout. Revision aus get_exam_layout verwenden.
+    Belege nennen einen Kurspfad aus list_files oder den Dateinamen eines im KI-Client gelesenen Dokuments.
+    Mindestens eine Altklausur oder ein Mock-Examen ist Pflicht. Nutzerkorrekturen als Vorgabe dokumentieren.
+    Eine Revision ändert nur künftige Versuche."""
+    name = _course_name(course)
+    return _package_call(exam_layout.save, core.APP_DIR / "reader", name, update, app.mirror_files())
+
+
+@mcp.tool(annotations=WRITE)
+def save_exam_draft(course: str, draft: exam_layout.Draft) -> dict:
+    """Legt einen extern erstellten, zum aktuellen Layout passenden Probeklausurentwurf ab.
+    Multiple Choice: richtige Optionen als Indizes ab 0. Jede Aufgabe enthält die Lösung bzw. Erwartung.
+    Der Versuch und sein Timer starten erst, wenn die Person in StudyHub auf „Klausur starten“ klickt."""
+    name = _course_name(course)
+    return _package_call(exam_layout.save_draft, core.APP_DIR / "reader", name, draft)
 
 
 @mcp.tool(annotations=READ_ONLY)

@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import ai
 import core
-from features.reader import logic
+from features.reader import exam_layout, logic
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
@@ -27,6 +27,21 @@ def start(data_dir: Path, course: str, minutes: int, files: list[Path]) -> dict:
     if not pool:
         raise ai.AIError("Keine nummerierten Aufgaben mit lesbarem Text in diesem Kurs gefunden")
     chosen = random.sample(list(pool), min(TASK_COUNT, len(pool)))
+    return _start_attempt(data_dir, course, minutes, [pool[task] for task in chosen])
+
+
+def start_from_layout(data_dir: Path, course: str, config: dict, revision: int) -> dict:
+    if revision != config["revision"]:
+        raise ai.AIError("Das Klausurlayout wurde geändert. Lade es neu, bevor du startest.")
+    if not config.get("layout") or not config.get("entwurf"):
+        raise ai.AIError("Es fehlt ein belegtes Klausurlayout oder ein passender Entwurf aus dem KI-Client")
+    layout = exam_layout.Layout.model_validate(config["layout"])
+    tasks = exam_layout.ordered_tasks(layout, [exam_layout.Task.model_validate(item) for item in config["entwurf"]])
+    return _start_attempt(data_dir, course, layout.minuten, tasks, revision=revision, points=layout.punkte)
+
+
+def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict], *,
+                   revision: int | None = None, points: int | None = None) -> dict:
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
@@ -36,11 +51,13 @@ def start(data_dir: Path, course: str, minutes: int, files: list[Path]) -> dict:
         attempt = {
             "id": uuid4().hex,
             "ende": time.time() + minutes * 60,
-            "aufgaben": [pool[task] for task in chosen],
-            "antworten": [""] * len(chosen),
+            "aufgaben": tasks,
+            "antworten": [""] * len(tasks),
             "abgegeben": False,
             "bewertung": None,
         }
+        if revision is not None:
+            attempt.update(layout_revision=revision, gesamtpunkte=points)
         courses[course] = attempt
         core.save_json(file, courses)
         return attempt
@@ -105,11 +122,13 @@ def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dic
 
 def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
     pairs = list(zip(attempt["aufgaben"], attempt["antworten"], strict=True))
-    answered = [(task, answer) for task, answer in pairs if answer.strip()]
+    answered = [(task, answer) for task, answer in pairs if answer.strip() and not task.get("optionen")]
     results = []
     if answered:
-        prompt = "\n\n".join(f"<aufgabe>{task['frage']}</aufgabe>\n<antwort>{answer}</antwort>"
-                             for task, answer in answered)
+        prompt = "\n\n".join(
+            f"<aufgabe>{task['frage']}</aufgabe>\n<antwort>{answer}</antwort>\n"
+            f"<erwartung>{task.get('loesung', '')}</erwartung>" for task, answer in answered
+        )
         prompt += ("\n\nBewerte jede Antwort in der gegebenen Reihenfolge als richtig, teilweise oder falsch. "
                    "Gib eine kurze Rückmeldung und Musterantwort. "
                    "Sind Angaben unvollständig, setze urteil auf offen.")
@@ -120,7 +139,26 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
             raise ai.AIFormatError("Die KI hat die Auswertung nicht vollständig geliefert. Erneut versuchen.")
     rated = iter(results)
     unanswered = {"urteil": "offen", "rueckmeldung": "Keine Antwort abgegeben.", "musterantwort": ""}
-    return [next(rated) if answer.strip() else unanswered for _, answer in pairs]
+    grades = []
+    for task, answer in pairs:
+        if task.get("optionen"):
+            choice = set(answer.split(","))
+            expected = {str(n) for n in task["richtig"]}
+            options = ", ".join(task["optionen"][number] for number in task["richtig"])
+            grade = {"urteil": "richtig" if choice == expected else "falsch",
+                     "rueckmeldung": "Richtige Auswahl." if choice == expected else "Die Auswahl stimmt nicht.",
+                     "musterantwort": f"{options}. {task['loesung']}"}
+            if not answer.strip():
+                grade.update(urteil="offen", rueckmeldung=unanswered["rueckmeldung"])
+        elif not answer.strip():
+            grade = dict(unanswered)
+        else:
+            grade = dict(next(rated))
+        if "punkte" in task:
+            factor = {"richtig": 1, "teilweise": 0.5}.get(grade["urteil"], 0)
+            grade.update(punkte=task["punkte"] * factor, max_punkte=task["punkte"])
+        grades.append(grade)
+    return grades
 
 
 def rename_course(data_dir: Path, old: str, new: str) -> None:
