@@ -372,6 +372,13 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Fortschritt oben rechts neben dem Kursnamen; große Lernplan-Karte im Tab entfällt (damit auch ihr Einklappen aus H36), Übersicht ohne doppelte Prozentzahl, engere Abstände
 - [ ] Am Mac: Tab Dokumente und Übersicht hell und dunkel ansehen, Datei neu einsortieren
 
+### H38 · „Von Claude einsortieren lassen“ für lose eigene Dateien
+**Branch:** `claude/project-thread-3dpkjt` · Wunsch Michael 19.12.
+
+- [x] Knopf über der Gruppe „Nicht einsortiert“ (Tab Dokumente, nur mit Baustein Eingang): holt alle losen Dateien unter `<Kurs>/Eigene Dateien/` in den Eingang (`POST /api/eingang/kurs`); der Kurs steht fest, die KI wählt nur die Kategorie
+- [x] Ergebnis wie im Eingang: Eindeutiges liegt gleich in der Kategorie (Tab aktualisiert sich), Unsicheres wartet unter „Eingang“, Rückgängig dort; Lernplan-Status und Ausblendung ziehen mit
+- [ ] Am Mac mit den FIMA-Dateien ausprobieren
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

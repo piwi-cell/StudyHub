@@ -105,6 +105,23 @@ def receive_paths(ctx: FeatureContext, body: Paths) -> dict:
     return _accepted(ctx, added, errors)
 
 
+class Course(BaseModel):
+    kurs: str
+
+
+@router.post("/api/eingang/kurs")
+def sort_course(ctx: FeatureContext, body: Course) -> dict:
+    """Lose eigene Dateien eines Kurses von der KI einsortieren lassen (Knopf im Tab „Dokumente“)."""
+    if body.kurs not in logic.courses(deps.mirror_files()) or body.kurs == logic.GENERAL:
+        raise HTTPException(400, f"Unbekannter Kurs: {body.kurs}")
+    try:
+        added = logic.add_unsorted(ctx.data_dir, body.kurs)
+    except logic.InboxError as error:
+        raise HTTPException(400, str(error)) from None
+    _wake.set()
+    return {"angenommen": len(added)}
+
+
 @router.post("/api/eingang/ordner/zeigen")
 def show_folder() -> dict:
     """Eingangsordner im Finder öffnen (wird bei Bedarf angelegt)."""

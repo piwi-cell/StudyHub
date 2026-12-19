@@ -11,6 +11,7 @@
 //   plusAbschnitte: [{ rang, zeichnen: (m, d) => html }]       Abschnitt im Tab „+“ eines Kurses (über „Bausteine in diesem Fach“)
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
+//   dokumentKnoepfe: [{ zeichnen: (m, d, gruppe) => html }]   Knöpfe über der Gruppe „Nicht einsortiert“ im Tab „Dokumente“
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
 //   aktionen: { "<data-aktion>": (ds, event) => {} }
 //   tasten:   (event, route) => true, wenn verbraucht
@@ -39,7 +40,7 @@ const FEATURES = (() => {
       return;
     }
     for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
-    alle.push({ kursTabs: [], widgets: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], aktionen: {}, tour: [], ...def });
+    alle.push({ kursTabs: [], widgets: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], dokumentKnoepfe: [], aktionen: {}, tour: [], ...def });
   }
 
   function eingeschaltet(id) {
@@ -91,6 +92,11 @@ const FEATURES = (() => {
     return sammelnImKurs("themaKnoepfe", d).filter((k) => k.ort === ort).map((k) => k.zeichnen(m, d, t)).join("");
   }
 
+  // Knöpfe der Bausteine für lose eigene Dateien (Tab „Dokumente“)
+  function dokumentKnoepfe(m, d, gruppe) {
+    return sammelnImKurs("dokumentKnoepfe", d).map((k) => k.zeichnen(m, d, gruppe)).join("");
+  }
+
   function seiten() {
     return sammeln("seiten");
   }
@@ -139,6 +145,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, plusAbschnitte, themaKnoepfe, seiten, seite, aktion, tasten, ablage,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, seiten, seite, aktion, tasten, ablage,
            beiRoute, tour, knoepfeZeichnen };
 })();

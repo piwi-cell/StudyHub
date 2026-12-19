@@ -17,6 +17,7 @@ from pathlib import Path
 import ai
 import core
 import ki_kontext
+import studyhub
 import uploads
 
 STORE_NAME = "eingang.json"
@@ -120,6 +121,34 @@ def add_file(data_dir: Path, filename: str, chunks) -> dict:
         items.append(entry)
         _save(data_dir, items)
     return entry
+
+
+def add_unsorted(data_dir: Path, course: str) -> list[dict]:
+    """Lose Dateien direkt unter <Kurs>/Eigene Dateien/ (ohne Kategorie) zum Einsortieren in den Eingang holen.
+    Der Kurs steht fest, die KI wählt nur die Kategorie. Der Lernplan-Status zieht beim Ablegen mit (Eintrag „alt“)."""
+    course = core.nfc(course)
+    folder = (core.MIRROR_DIR / course / uploads.FOLDER).resolve()
+    if core.MIRROR_DIR.resolve() not in folder.parents or not folder.is_dir():
+        raise InboxError("Keine eigenen Dateien in diesem Kurs")
+    hidden = set(studyhub.hidden_files())
+    added = []
+    for source in sorted(folder.iterdir()):
+        relative = core.nfc(source.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+        if not source.is_file() or source.name.startswith(".") or relative in hidden:
+            continue
+        entry = _new(source.name, "datei", kurs=course, alt=relative)
+        target = _waiting_file(data_dir, entry)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(source, target)
+        added.append(entry)
+    if not added:
+        raise InboxError("Alle eigenen Dateien dieses Kurses sind schon einsortiert")
+    with _locked(data_dir):
+        items = _load(data_dir)
+        items.extend(added)
+        _save(data_dir, items)
+    core.log(f"Eingang: {len(added)} lose Dateien aus {course} zum Einsortieren übernommen")
+    return added
 
 
 def add_folder(data_dir: Path, folder: Path) -> dict:
@@ -258,9 +287,14 @@ def process(data_dir: Path, config: dict, files: list[Path], provider: str, mode
     pending = [e for e in entries(data_dir) if e["status"] == "pruefe"]
     if not pending:
         return 0
-    known, placed = courses(files), 0
-    for start in range(0, len(pending), BATCH):
-        batch = pending[start:start + BATCH]
+    all_known, placed = courses(files), 0
+    # Einträge mit festem Kurs (lose Dateien aus einem Kurs) nur in diesem Kurs einordnen, die übrigen frei
+    groups: dict[str | None, list[dict]] = {}
+    for entry in pending:
+        groups.setdefault(entry.get("kurs") if entry.get("kurs") in all_known else None, []).append(entry)
+    batches = [(course, items[i:i + BATCH]) for course, items in groups.items() for i in range(0, len(items), BATCH)]
+    for course, batch in batches:
+        known = {course: all_known[course]} if course else all_known
         try:
             proposals, batch_error = classify(data_dir, batch, known, provider, model), ""
         except ai.AIError as failure:
@@ -318,6 +352,9 @@ def place(data_dir: Path, config: dict, entry_id: str, course: str, category: st
         if category == "Lernstrategie":
             _profile_hint()
     changes = {"status": "abgelegt", "ziel": target, "fehler": "", "zeit": time.time()}
+    if entry.get("alt") and target.get("pfad") and entry["art"] == "datei":
+        studyhub.move_file(entry["alt"], target["pfad"])  # Lernplan-Status und Ausblendung ziehen mit
+        changes["alt"] = target["pfad"]
     if proposal is not None:
         changes["vorschlag"] = proposal
     return _update(data_dir, entry_id, **changes)
