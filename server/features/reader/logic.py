@@ -3,9 +3,12 @@
 Grundlage ist die Markdown-Fassung (markdown_docs.py), Seiten als „## Seite n“. Material sind die Seiten 1 bis N,
 die Fragen zielen auf die letzten Seiten davor. Jede Runde (Fragen oder eine Altklausuraufgabe) liegt je Dokument in
 `APP_DIR/reader/verlauf.json` (Datenordner des Bausteins): Offene Fragen bleiben nach Schließen und Neustart, wegklicken
-löscht die Runde. Der Verlauf ist die Quelle für die Statusleiste („2 offen · 5 von 8 richtig“).
+löscht die Runde. Der Verlauf ist die Quelle für die Statusleiste („2 offen · 5 von 8 richtig“). Falsche und teilweise
+richtige Antworten landen zusätzlich in der Fehlerliste (`fehler.json`); „Fehler wiederholen“ stellt genau diese Fragen
+neu, nach zweimal richtig in Folge gilt ein Fehler als erledigt. Claude liest die Liste über MCP (read_study_mistakes).
 """
 
+import hashlib
 import re
 import time
 from pathlib import Path
@@ -15,6 +18,9 @@ import core
 import markdown_docs
 
 STORE_NAME = "verlauf.json"
+MISTAKES_NAME = "fehler.json"  # Fehlerliste: je Frage, die falsch oder nur teilweise richtig beantwortet wurde
+REPEAT_DONE = 2  # so oft in Folge richtig wiederholt, dann gilt ein Fehler als erledigt
+REPEAT_COUNT = 4  # Fragen je Wiederholungsrunde
 KEEP_ROUNDS = 30  # so viele Runden bleiben je Dokument gespeichert
 MAX_FOCUS = 200  # Zeichen des Wunschfelds „Schwerpunkt“
 EXAM_PATH = re.compile(r"klausur|exam|midterm", re.I)  # Altklausuren: Kategorie „Altklausur“ oder Name
@@ -58,6 +64,19 @@ GRADE_SCHEMA = {
     "required": ["bewertung"],
     "additionalProperties": False,
 }
+
+
+def page_count(path: Path) -> int | None:
+    """Zahl der PDF-Seiten, None bei einer nicht lesbaren Datei (dann blättert der Reader ohne Grenze)."""
+    if path.suffix.lower() != ".pdf":
+        return None
+    try:
+        from pypdf import PdfReader
+
+        return len(PdfReader(path).pages) or None
+    except Exception as error:  # pypdf wirft je nach Schaden sehr verschiedene Fehler
+        core.log(f"Reader: Seitenzahl von {path.name} nicht lesbar ({type(error).__name__})")
+        return None
 
 
 def split_pages(material: str) -> dict[int, str]:
@@ -167,8 +186,8 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
 def _exam_documents(course: str, current: str, files: list[Path]) -> list[tuple[str, str]]:
     """(Pfad, Text) der Altklausuren des Kurses mit Text (ohne Lösungen und ohne das offene Dokument)."""
     found: list[tuple[str, str]] = []
-    for path in files:
-        relative = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+    for path in files:  # aus deps.mirror_files(): Pfade unter MIRROR_DIR, nicht aufgelöst (Symlinks)
+        relative = core.nfc(path.relative_to(core.MIRROR_DIR).as_posix())
         if (relative.split("/", 1)[0] != course or relative == current or path.suffix.lower() not in
                 markdown_docs.EXTENSIONS or not EXAM_PATH.search(relative) or SOLUTION_PATH.search(relative)):
             continue
@@ -229,12 +248,12 @@ def last_page(data_dir: Path, relative: str) -> int:
     return done[-1]["seite"] if done else 1
 
 
-def stats(done: list[dict]) -> dict:
-    """Statusleiste: offene Fragen (Runden ohne Bewertung), richtig und bewertete Fragen insgesamt."""
+def stats(done: list[dict], open_mistakes: int = 0) -> dict:
+    """Statusleiste: offene Fragen (Runden ohne Bewertung), richtig und bewertete Fragen insgesamt, offene Fehler."""
     open_questions = sum(len(r["fragen"]) for r in done if not r.get("bewertung"))
     graded = [r["bewertung"] for r in done if r.get("bewertung")]
     return {"offen": open_questions, "richtig": sum(b["richtig"] for b in graded),
-            "gesamt": sum(b["gesamt"] for b in graded)}
+            "gesamt": sum(b["gesamt"] for b in graded), "fehler": open_mistakes}
 
 
 def _update(data_dir: Path, relative: str, change) -> object:
@@ -298,13 +317,19 @@ def _remove(done: list[dict], round_id: str) -> bool:
 
 
 def course_stats(data_dir: Path, course: str) -> dict[str, dict]:
-    """Pfad → Stand für alle Dokumente des Kurses mit Verlauf (für den Tab „Dokumente“)."""
+    """Pfad → Stand für alle Dokumente des Kurses mit Verlauf oder Fehlern (für den Tab „Dokumente“)."""
     prefix = core.nfc(course) + "/"
-    return {key: stats(done) for key, done in load(data_dir).get("dokumente", {}).items() if key.startswith(prefix)}
+    docs = load(data_dir).get("dokumente", {})
+    open_by_doc: dict[str, int] = {}
+    for entry in mistakes(data_dir, course=course, only_open=True):
+        open_by_doc[entry["pfad"]] = open_by_doc.get(entry["pfad"], 0) + 1
+    paths = {key for key in docs if key.startswith(prefix)} | set(open_by_doc)
+    return {key: stats(docs.get(key, []), open_by_doc.get(key, 0)) for key in paths}
 
 
 def rename_folder(data_dir: Path, old: str, new: str) -> None:
-    """Kursordner umbenannt: der Verlauf zieht mit."""
+    """Kursordner umbenannt: Verlauf und Fehlerliste ziehen mit."""
+    _rename_mistakes(data_dir, old, new)
     file = _file(data_dir)
     if not file.exists():
         return
@@ -315,3 +340,110 @@ def rename_folder(data_dir: Path, old: str, new: str) -> None:
         if moved.keys() != docs.keys():
             data["dokumente"] = moved
             core.save_json(file, data)
+
+
+# --- Fehlerliste ------------------------------------------------------------------
+
+
+def _mistakes_file(data_dir: Path) -> Path:
+    return data_dir / MISTAKES_NAME
+
+
+def _load_mistakes(data_dir: Path) -> dict:
+    return core.load_json(_mistakes_file(data_dir), {}).get("eintraege", {})
+
+
+def mistake_id(relative: str, question: str) -> str:
+    return hashlib.sha1(f"{core.nfc(relative)}\n{question.strip()}".encode()).hexdigest()[:12]
+
+
+def _change_mistakes(data_dir: Path, change) -> object:
+    data_dir.mkdir(parents=True, exist_ok=True)
+    file = _mistakes_file(data_dir)
+    with core.locked(file):
+        data = core.load_json(file, {})
+        entries = data.setdefault("eintraege", {})
+        result = change(entries)
+        core.save_json(file, data)
+        return result
+
+
+def record_mistakes(data_dir: Path, relative: str, items: list[dict], rated: list[dict], answers: list[str]) -> None:
+    """Nach der Bewertung: falsch und teilweise richtig kommen in die Fehlerliste (oder zählen dort hoch). Eine richtige
+    Antwort auf eine bekannte Frage zählt als Wiederholung; nach REPEAT_DONE in Folge ist der Fehler erledigt."""
+    def change(entries):
+        now = time.time()
+        for item, verdict, answer in zip(items, rated, answers, strict=True):
+            key = mistake_id(relative, item["frage"])
+            old = entries.get(key)
+            result = verdict["urteil"]
+            if result in ("falsch", "teilweise"):
+                entry = old or {"id": key, "pfad": core.nfc(relative), "frage": item["frage"], "seite": item["seite"],
+                                "quelle": item.get("quelle", ""), "erstmals": now, "falsch": 0}
+                entry.update(falsch=entry["falsch"] + 1, serie=0, erledigt=False, zuletzt=now, letzte_antwort=answer,
+                             rueckmeldung=verdict["rueckmeldung"], musterantwort=verdict["musterantwort"])
+                entries[key] = entry
+            elif result == "richtig" and old:
+                old["serie"] = old.get("serie", 0) + 1
+                old["zuletzt"] = now
+                old["erledigt"] = old["serie"] >= REPEAT_DONE
+
+    _change_mistakes(data_dir, change)
+
+
+def mistakes(data_dir: Path, relative: str | None = None, course: str | None = None, only_open: bool = False) -> list:
+    """Einträge der Fehlerliste, die zuletzt geübten zuerst. Nach Dokument (relative) oder Kurs filtern."""
+    found = []
+    for entry in _load_mistakes(data_dir).values():
+        if relative and entry["pfad"] != core.nfc(relative):
+            continue
+        if course and entry["pfad"].split("/", 1)[0] != core.nfc(course):
+            continue
+        if only_open and entry["erledigt"]:
+            continue
+        found.append(entry)
+    return sorted(found, key=lambda e: e["zuletzt"], reverse=True)
+
+
+def open_mistakes(data_dir: Path, relative: str) -> int:
+    return len(mistakes(data_dir, relative, only_open=True))
+
+
+def delete_mistake(data_dir: Path, relative: str, mistake: str) -> bool:
+    def change(entries):
+        entry = entries.get(mistake)
+        if entry and entry["pfad"] == core.nfc(relative):
+            del entries[mistake]
+            return True
+        return False
+
+    return bool(_change_mistakes(data_dir, change))
+
+
+def repeat_round(data_dir: Path, relative: str) -> dict:
+    """Wiederholungsrunde aus den offenen Fehlern des Dokuments: am wenigsten geübt und am längsten her zuerst.
+    Die Fragen stehen schon in der Fehlerliste, es braucht keinen KI-Aufruf."""
+    open_ones = sorted(mistakes(data_dir, relative, only_open=True), key=lambda e: (e.get("serie", 0), e["zuletzt"]))
+    if not open_ones:
+        raise ai.AIError("Keine offenen Fehler in diesem Dokument")
+    chosen = open_ones[:REPEAT_COUNT]
+    items = [{"frage": e["frage"], "seite": e["seite"], **({"quelle": e["quelle"]} if e.get("quelle") else {})}
+             for e in chosen]
+    return add_round(data_dir, relative, "wiederholung", max(i["seite"] for i in items), "", items)
+
+
+def _rename_mistakes(data_dir: Path, old: str, new: str) -> None:
+    if not _mistakes_file(data_dir).exists():
+        return
+
+    def change(entries):
+        moved = {}
+        for entry in entries.values():
+            path = core.moved_path(entry["pfad"], old, new) or entry["pfad"]
+            entry["pfad"] = path
+            entry["id"] = mistake_id(path, entry["frage"])
+            moved[entry["id"]] = entry
+        entries.clear()
+        entries.update(moved)
+
+    _change_mistakes(data_dir, change)

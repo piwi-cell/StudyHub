@@ -402,6 +402,18 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [ ] Am Mac: Reader schließen, App neu starten, Fragen wieder da? Altklausuraufgabe mit einer Altklausur mit Text; Statushinweis im Tab Dokumente (aktualisiert sich nach dem nächsten Abgleich)
 - Grenzen: gescannte Altklausuren gehen nicht; ohne Aufgabenindex passt die Aufgabe nur ungefähr
 
+### H41 · Reader 3: Fehlerliste, Fehler wiederholen, MCP, Halt auf der letzten Seite
+**Branch:** `claude/project-thread-eulqth` · Wunsch Michael 19.12. (Phase B)
+
+- [x] Falsche und teilweise richtige Antworten kommen nach der Bewertung in die Fehlerliste (`reader/fehler.json`, je Frage Seite, letzte Antwort, Rückmeldung, Musterantwort, Zähler); „offen“ (leer) zählt nicht
+- [x] Knopf „Fehler wiederholen (N)“ stellt die offenen Fehler des Dokuments neu (am wenigsten geübt zuerst, bis zu 4, ohne KI-Aufruf für die Fragen); zweimal in Folge richtig = erledigt, eine falsche Wiederholung setzt die Serie zurück
+- [x] Fehlerliste im Reader (offene zuerst, Musterantwort aufklappbar, × entfernt einen Eintrag); Wegklicken einer Runde lässt die Liste unberührt
+- [x] Statusleiste zeigt „3 Fehler offen“, auch als Hinweis je Datei im Tab „Dokumente“
+- [x] MCP `read_study_mistakes(course, only_open)`: Claude liest die Fehlerliste eines Kurses und übt gezielt
+- [x] Blättern hält auf der letzten Seite (Seitenzahl über pypdf im Verlauf; Fund des Mac-Tests, dort schon korrigiert)
+- [x] Entwürfe werden schon beim Tippen gesichert (⌘Q mitten in der Antwort); eine späte KI-Antwort landet nicht im inzwischen geöffneten anderen Dokument
+- [ ] Am Mac: absichtlich falsch antworten, Fehler wiederholen, zweimal richtig; Fehlerliste nach App-Neustart; in Claude Desktop `read_study_mistakes` aufrufen
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

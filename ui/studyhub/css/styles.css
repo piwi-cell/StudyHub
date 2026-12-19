@@ -2112,3 +2112,10 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-runde-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .reader-runde-kopf h4 { margin: 0; font-size: 14px; color: var(--ink); }
 .reader-frueher > summary { cursor: pointer; color: var(--muted); font-size: 14px; }
+.reader-fehlerliste { padding-top: 12px; border-top: 1px solid var(--trenner); }
+.reader-fehlerliste > summary, .reader-frueher > summary { cursor: pointer; }
+.reader-fehler-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.reader-fehler-eintrag { position: relative; padding-right: 30px; }
+.reader-fehler-eintrag .icon-knopf { position: absolute; top: 0; right: 0; }
+.reader-fehler-eintrag.ist-erledigt { opacity: .6; }
+.reader-fehler-eintrag p { margin: 0 0 2px; }

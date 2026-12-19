@@ -47,6 +47,7 @@ import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 from features.artefakte import logic as artefakte  # noqa: E402
 from features.lernseiten import logic as lernseiten  # noqa: E402
+from features.reader import logic as reader  # noqa: E402
 
 PROVIDER = "claude-desktop"
 MAX_FILES = 500
@@ -72,6 +73,7 @@ mcp = MCPServer(
         "Ablauf: list_courses → list_files (Pfad suchen) → read_file (Text lesen) → save_thema, "
         "save_summary bzw. save_flashcards. Für kursweite Lernhilfen (Formelsammlung, Glossar, Übungsaufgaben, "
         "Mindmap, Checkliste, alles Weitere, was beim Lernen hilft) eine Lernseite mit save_learning_page anlegen; "
+        "was die Person im Reader falsch beantwortet hat, steht in read_study_mistakes; "
         "sie erscheint als eigener Tab im Kurs. Steht der Inhalt einer PDF nicht im Text (gescannte Folien, "
         "Grafiken, Kästen als Bild), die Seiten mit view_pages als Bilder ansehen. Arbeite nur mit dem Inhalt "
         "des Dokuments, schreibe auf Deutsch (Fachbegriffe "
@@ -603,6 +605,30 @@ def _pages_note() -> str:
     return "" if features.enabled(feature) else (
         "Der Baustein „Lernseiten“ ist in StudyHub ausgeschaltet: Die Seite ist gespeichert, erscheint aber erst, "
         "wenn die Person ihn unter Einstellungen › Bausteine einschaltet.")
+
+
+def _reader_note() -> str:
+    feature = features.get("reader")
+    return "" if features.enabled(feature) else (
+        "Der Baustein „Reader“ ist in StudyHub ausgeschaltet: Die Liste zeigt den Stand, bis er ausgeschaltet wurde.")
+
+
+@mcp.tool(annotations=READ_ONLY)
+def read_study_mistakes(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    only_open: Annotated[bool, Field(description="Nur noch nicht erledigte Fehler")] = True,
+    limit: Annotated[int, Field(ge=1, le=MAX_FILES)] = 50,
+) -> dict:
+    """Fehlerliste des Readers: Fragen, die die Person falsch oder nur teilweise richtig beantwortet hat, mit Seite,
+    ihrer letzten Antwort, Rückmeldung und Musterantwort. falsch = wie oft falsch, serie = richtige Wiederholungen in
+    Folge (zweimal = erledigt). Nutze sie, um gezielt zu üben: die Schwächen erklären, ähnliche Aufgaben stellen oder
+    Lernseiten dazu anlegen. Die Liste ändert sich nur, wenn die Person im Reader übt."""
+    name = _course_name(course)
+    found = reader.mistakes(core.APP_DIR / "reader", course=name, only_open=only_open)
+    keys = ("pfad", "seite", "frage", "quelle", "letzte_antwort", "rueckmeldung", "musterantwort", "falsch", "serie",
+            "erledigt")
+    return {"kurs": name, "fehler": [{k: e.get(k) for k in keys} for e in found[:limit]], "gesamt": len(found),
+            "gekuerzt": len(found) > limit, "hinweis": _reader_note()}
 
 
 @mcp.tool(annotations=READ_ONLY)

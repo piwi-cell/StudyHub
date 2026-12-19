@@ -3,7 +3,9 @@
 Die Anzeige selbst übernimmt die Oberfläche (PDF aus /api/file im Rahmen). Der Server stellt Fragen zu einer Seite oder
 wählt eine Altklausuraufgabe, bewertet Antworten (logic.py) und merkt sich jede Runde je Dokument in
 `APP_DIR/reader/verlauf.json`: GET /api/reader/verlauf, POST /api/reader/fragen und /altklausur, PATCH /runde
-(Entwurf der Antworten), POST /api/reader/bewerten, DELETE /api/reader/runde (wegklicken).
+(Entwurf der Antworten), POST /api/reader/bewerten, DELETE /api/reader/runde (wegklicken). Fehlerliste: Falsches und
+Teilrichtiges kommt nach der Bewertung hinein (fehler.json), POST /api/reader/wiederholen stellt offene Fehler neu,
+DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über MCP (read_study_mistakes).
 """
 
 from fastapi import APIRouter, HTTPException
@@ -31,6 +33,10 @@ class ExamRequest(BaseModel):
     schwerpunkt: str = Field(default="", max_length=500)
 
 
+class DocumentRequest(BaseModel):
+    pfad: str
+
+
 class AnswersRequest(BaseModel):
     pfad: str
     runde: str
@@ -52,14 +58,18 @@ def _ai() -> tuple[str, str | None]:
 
 def _answer(ctx: Context, relative: str, entry: dict | None = None) -> dict:
     done = logic.rounds(ctx.data_dir, relative)
-    return {"runden": done, "stand": logic.stats(done), **({"runde": entry} if entry else {})}
+    listed = logic.mistakes(ctx.data_dir, relative)
+    return {"runden": done, "fehler": listed, "stand": logic.stats(done, sum(1 for e in listed if not e["erledigt"])),
+            **({"runde": entry} if entry else {})}
 
 
 @router.get("/api/reader/verlauf")
 def history(ctx: FeatureContext, pfad: str) -> dict:
-    """Alle Runden des Dokuments, Stand für die Statusleiste und die zuletzt benutzte Seite."""
-    _, relative = _target(pfad)
-    return {**_answer(ctx, relative), "zuletzt": logic.last_page(ctx.data_dir, relative)}
+    """Alle Runden des Dokuments, Stand für die Statusleiste, zuletzt benutzte Seite und Seitenzahl (damit das Blättern
+    am Ende stehen bleibt; null, wenn sie nicht lesbar ist)."""
+    path, relative = _target(pfad)
+    return {**_answer(ctx, relative), "zuletzt": logic.last_page(ctx.data_dir, relative),
+            "seiten": logic.page_count(path)}
 
 
 @router.post("/api/reader/fragen")
@@ -112,7 +122,27 @@ def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     logic.save_grade(ctx.data_dir, relative, body.runde, answers, result)
+    logic.record_mistakes(ctx.data_dir, relative, entry["fragen"], result["bewertung"], answers)
     return _answer(ctx, relative, logic.get_round(ctx.data_dir, relative, body.runde))
+
+
+@router.post("/api/reader/wiederholen")
+def repeat(ctx: FeatureContext, body: DocumentRequest) -> dict:
+    """Wiederholungsrunde aus den offenen Fehlern des Dokuments (ohne KI-Aufruf)."""
+    _, relative = _target(body.pfad)
+    try:
+        entry = logic.repeat_round(ctx.data_dir, relative)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return _answer(ctx, relative, entry)
+
+
+@router.delete("/api/reader/fehler")
+def delete_mistake(ctx: FeatureContext, pfad: str, id: str) -> dict:
+    """Eintrag aus der Fehlerliste entfernen."""
+    _, relative = _target(pfad)
+    logic.delete_mistake(ctx.data_dir, relative, id)
+    return _answer(ctx, relative)
 
 
 @router.delete("/api/reader/runde")
