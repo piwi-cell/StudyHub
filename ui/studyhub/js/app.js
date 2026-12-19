@@ -33,8 +33,8 @@ const zustand = {
   offeneNotizen: new Set(),
   ausgeblendetOffen: new Set(), // Module, deren Liste „Ausgeblendet“ aufgeklappt ist
   // Tab „Dokumente“: zugeklappte Dokumentgruppen ("<Modul>|<Gruppe>") und Lernplan-Karten ("<Modul>|lernplan"),
-  // bleibt über Neustarts erhalten (localStorage)
-  zugeklappt: new Set(JSON.parse(localStorage.getItem("studyhub.zugeklappt") || "[]")),
+  // merkt sich der Server (config.json → zugeklappt), weil das App-Fenster localStorage nicht behält
+  zugeklappt: new Set(),
 
   // Zusammenfassung
   thema: { fima: 3 }, // gerade geöffnetes Thema pro Modul
@@ -1147,7 +1147,7 @@ document.addEventListener("click", (event) => {
     }
     case "klappen": // Dokumentgruppe oder Lernplan-Karte im Tab „Dokumente“
       zustand.zugeklappt.has(ds.schluessel) ? zustand.zugeklappt.delete(ds.schluessel) : zustand.zugeklappt.add(ds.schluessel);
-      localStorage.setItem("studyhub.zugeklappt", JSON.stringify([...zustand.zugeklappt]));
+      if (LIVE.aktiv) api("/api/settings", { method: "PATCH", body: { zugeklappt: [...zustand.zugeklappt] } }).catch(() => {});
       neuZeichnen();
       break;
     case "ausgeblendet-umschalten":

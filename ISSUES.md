@@ -360,7 +360,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 
 - [x] „Eigene Dateien“, „Projektpaket für Claude“ und „Im Finder“ kompakt oben rechts neben dem Filter; die Zeilen darunter entfallen, offizielle Unterlagen rücken nach oben
 - [x] Jede Dokumentgruppe (z. B. Lectures, Exercises) und die Lernplan-Karte lassen sich ein- und ausklappen; eingeklappt zeigt der Lernplan eine Zeile mit Stand
-- [x] Zustand bleibt je Kurs gespeichert (`localStorage` `studyhub.zugeklappt`), auch nach Neuladen
+- [x] Zustand bleibt je Kurs gespeichert, auch nach App-Neustart: `config.json` → `zugeklappt` (PATCH `/api/settings`), weil das App-Fenster bei jedem Start einen neuen Port und privaten Modus hat und `localStorage` verliert (PR #55)
 - [ ] Am Mac: Tab Dokumente hell und dunkel ansehen, Gruppe einklappen, App neu starten
 
 ### H12 · Gemini als vierter KI-Anbieter
