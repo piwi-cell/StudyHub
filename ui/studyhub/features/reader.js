@@ -12,6 +12,7 @@ const READER = {
   offen: false,
   pfad: "",
   seite: 1,
+  seiten: null, // Seitenzahl des Dokuments, null solange unbekannt
   vollbild: false, // das Fenster ging durch uns in den Vollbildmodus, also auch wieder beenden
   fragen: null, // [{ frage, seite }] oder null
   antworten: [],
@@ -31,7 +32,7 @@ READER.url = () =>
 
 READER.oeffnen = async function (pfad) {
   if (READER.offen) READER.schliessen();
-  Object.assign(READER, { offen: true, pfad, seite: 1, fragen: null, antworten: [], bewertung: null, wartet: "", fehler: "" });
+  Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, fragen: null, antworten: [], bewertung: null, wartet: "", fehler: "" });
   const huelle = document.createElement("div");
   huelle.id = "reader";
   huelle.className = "reader";
@@ -55,6 +56,7 @@ READER.oeffnen = async function (pfad) {
   document.body.classList.add("reader-offen");
   READER.rahmenNeu();
   READER.leisteZeichnen();
+  READER.seitenHolen();
   huelle.focus();
   const fenster = window.pywebview?.api?.fullscreen;
   try {
@@ -78,6 +80,19 @@ READER.schliessen = async function () {
       else if (document.fullscreenElement) await document.exitFullscreen();
     }
   } catch (_) { /* Fenster bleibt im Vollbild, Esc oder grüner Knopf beenden es */ }
+};
+
+// Letzte Seite, damit die Zahl am Ende nicht weiterläuft; ohne Antwort blättert der Reader ohne Grenze
+READER.seitenHolen = async function () {
+  const pfad = READER.pfad;
+  try {
+    const { seiten } = await api(`/api/reader/seiten?pfad=${encodeURIComponent(pfad)}`);
+    if (!READER.offen || READER.pfad !== pfad || !seiten) return;
+    READER.seiten = seiten;
+    const feld = document.getElementById("reader-seitenfeld");
+    if (feld) feld.max = seiten;
+    if (READER.seite > seiten) READER.seiteSetzen(seiten);
+  } catch (_) { /* Blättern geht auch ohne Seitenzahl */ }
 };
 
 // Neuer Rahmen statt nur neuer Adressanker: nicht jede PDF-Anzeige springt bei geändertem #page
@@ -112,9 +127,11 @@ READER.taste = function (e) {
 };
 
 READER.seiteSetzen = function (nr) {
-  const neu = Math.max(1, Math.min(9999, Math.round(Number(nr)) || 1));
+  const neu = Math.max(1, Math.min(READER.seiten || 9999, Math.round(Number(nr)) || 1));
   if (document.activeElement?.id === "reader-seitenfeld") document.activeElement.blur();
   if (neu === READER.seite) {
+    const feld = document.getElementById("reader-seitenfeld");
+    if (feld) feld.value = neu; // z. B. 99 getippt, letzte Seite ist 40
     READER.fokus();
     return;
   }
@@ -154,7 +171,7 @@ READER.leisteZeichnen = function () {
     <div class="reader-seitenwahl">
       <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="-1" aria-label="Eine Seite zurück" title="Eine Seite zurück">${icon("pfeil", 16)}</button>
       <label>Ich bin auf Seite
-        <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="9999" inputmode="numeric" value="${READER.seite}"></label>
+        <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="${READER.seiten || 9999}" inputmode="numeric" value="${READER.seite}"></label>
       <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="1" aria-label="Eine Seite weiter" title="Eine Seite weiter">${icon("pfeil", 16)}</button>
     </div>
     <p class="klein">Mit den Pfeiltasten (→ ↓ weiter, ← ↑ zurück) oder hier blätterst du: Anzeige und Seitenzahl springen gemeinsam, die Fragen beziehen sich auf das, was bis dahin dran war. Blätterst du in der Anzeige selbst, trag die Seite hier ein.</p>

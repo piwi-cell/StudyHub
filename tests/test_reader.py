@@ -2,6 +2,7 @@
 
 import pytest
 from fastapi.testclient import TestClient
+from pypdf import PdfWriter
 
 import ai
 import core
@@ -114,6 +115,19 @@ def test_reader_checks_token_path_and_input(doc, fake_ai):
     assert post("/api/reader/bewerten", {"pfad": doc, "seite": 1, "fragen": ["A?"], "antworten": []}) == 422
     assert post("/api/reader/bewerten", {"pfad": doc, "seite": 1, "fragen": ["A?"], "antworten": ["a", "b"]}) == 422
     assert not fake_ai
+
+
+def test_page_count_of_the_document(doc):
+    client = TestClient(app)
+    url = "/api/reader/seiten"
+    assert client.get(url, headers=AUTH, params={"pfad": doc}).json() == {"seiten": None}  # kaputte PDF
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(100, 100)
+    writer.write(core.MIRROR_DIR / doc)
+    assert client.get(url, headers=AUTH, params={"pfad": doc}).json() == {"seiten": 3}
+    assert client.get(url, params={"pfad": doc}).status_code == 403
+    assert client.get(url, headers=AUTH, params={"pfad": "../../etc/passwd"}).status_code == 404
 
 
 def test_reader_is_off_by_default(doc, fake_ai):

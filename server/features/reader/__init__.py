@@ -2,7 +2,7 @@
 
 Die Anzeige selbst übernimmt die Oberfläche (PDF aus /api/file im Rahmen). Der Server liefert Fragen zu einer Seite
 und bewertet Antworten (logic.py). Er speichert nichts, daher kein Datenformat zu migrieren.
-Endpunkte: POST /api/reader/fragen, POST /api/reader/bewerten.
+Endpunkte: GET /api/reader/seiten, POST /api/reader/fragen, POST /api/reader/bewerten.
 """
 
 from fastapi import APIRouter, HTTPException
@@ -43,6 +43,13 @@ def _target(pfad: str):
     relative = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
     deps.require_course(relative.split("/", 1)[0])
     return path, relative
+
+
+@router.get("/api/reader/seiten")
+def pages(pfad: str) -> dict:
+    """Seitenzahl des Dokuments, damit das Blättern am Ende stehen bleibt; null, wenn sie nicht lesbar ist."""
+    path, _ = _target(pfad)
+    return {"seiten": logic.page_count(path)}
 
 
 @router.post("/api/reader/fragen")

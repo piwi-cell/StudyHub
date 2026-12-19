@@ -380,6 +380,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Keine neue Abhängigkeit, keine automatische Seitenerkennung (PDF.js nur nach Freigabe, Stufe 2)
 - [x] Fragen und Bewertung laufen bei Claude (Abo und API) mit Sonnet 5.5, andere Anbieter behalten ihr Modell
 - [x] Pfeiltasten im Reader: → und ↓ eine Seite weiter, ← und ↑ zurück; Seitenfeld, Anzeige (`#page=N`) und Fragen springen gemeinsam (Fokus kehrt nach dem Laden der Anzeige an den Reader zurück)
+- [x] Blättern hält auf der letzten Seite (`GET /api/reader/seiten`), damit Seitenfeld und Anzeige nicht auseinanderlaufen
 - [ ] Am Mac prüfen: PDF erscheint im Rahmen des App-Fensters (WKWebView) und springt auf `#page=N`, Pfeiltasten blättern auch, wenn die PDF-Anzeige den Fokus hatte; Vollbild hin und zurück; hell und dunkel; Baustein im Katalog einschalten
 - Noch nicht Teil von Stufe 1: „Passende Übung/Altklausuraufgabe zu Seite N“ (braucht Aufgabenindex und Aufgabenpool-Schema), GoodNotes-Rückweg
 

@@ -47,6 +47,17 @@ GRADE_SCHEMA = {
 }
 
 
+def page_count(path: Path) -> int | None:
+    """Zahl der PDF-Seiten, None bei einer nicht lesbaren Datei."""
+    try:
+        from pypdf import PdfReader
+
+        return len(PdfReader(path).pages) or None
+    except Exception as error:  # pypdf wirft je nach Schaden sehr verschiedene Fehler
+        core.log(f"Reader: Seitenzahl von {path.name} nicht lesbar ({type(error).__name__})")
+        return None
+
+
 def split_pages(material: str) -> dict[int, str]:
     """Seitennummer → Text der Seite (ohne Überschrift)."""
     parts = PAGE.split(material)  # [Vorspann, "1", Text, "2", Text, …]
