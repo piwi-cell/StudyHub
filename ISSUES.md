@@ -273,6 +273,15 @@ Schritt 3 · Oberfläche
 - [x] Suchaufnahme reagiert auf Datei-Ereignisse sofort statt nach 10 Minuten
 - [ ] Am Mac: Abgleich im Hintergrund bei geschlossener App, danach App öffnen: neue Dateien sind nach wenigen Sekunden in der Suche
 
+
+### H33 · Phase 1, PR 12: Menüleiste und Nur-Ordner-Modus
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `menubar.py`: Symbol in der Menüleiste mit Statuszeile, „Jetzt abgleichen“, „Bibliotheksordner öffnen“, „StudyHub öffnen“, „Einstellungen …“, „Beenden“; Aktionen nur über die lokale API
+- [x] Einstellung Darstellung › Oberfläche (`fenster` / `menueleiste`), `main.py --menueleiste`
+- [x] `pyobjc-framework-cocoa` als direkte Abhängigkeit (nur macOS, Version wie bisher über pywebview)
+- [ ] Am Mac: Oberfläche „Nur Menüleiste“, neu starten: kein Fenster und kein Dock-Symbol, Menüsymbol oben rechts, alle Einträge funktionieren; zweiter Start öffnet den Browser; zurück auf „Fenster“
+
 ### H27 · Lernseiten statt Plus-Knopf (offen, von Claude angelegt)
 **Branch:** `claude/project-thread-u8s6vy` · Wunsch Michael 17.12.
 

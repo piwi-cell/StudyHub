@@ -559,6 +559,7 @@ def settings() -> dict:
         "goodnotes": config["goodnotes"],
         "goodnotes_available": goodnotes.find_app() is not None,
         "theme": config.get("theme", "system"),
+        "oberflaeche": config.get("oberflaeche", "fenster"),  # main.py: Fenster oder nur Menüleiste (menubar.py)
         "notion": bool(config["notion"]),
         "ai_provider": ai_provider(config),
         "claude_model": config.get("claude_model", ai.DEFAULT_CLAUDE_MODEL),
@@ -629,6 +630,7 @@ class SettingsUpdate(BaseModel):
     schedule_active: bool | None = None
     goodnotes: bool | None = None
     theme: Literal["system", "hell", "dunkel"] | None = None
+    oberflaeche: Literal["fenster", "menueleiste"] | None = None
     ai_provider: str | None = None
     claude_model: str | None = None
     api_key: str | None = None
@@ -664,6 +666,8 @@ def update_settings(body: SettingsUpdate) -> dict:
             config["goodnotes"] = body.goodnotes and goodnotes.find_app() is not None
         if body.theme is not None:
             config["theme"] = body.theme
+        if body.oberflaeche is not None:
+            config["oberflaeche"] = body.oberflaeche
         if body.ai_provider in ai.PROVIDERS:
             config["ai_provider"], config["abo_standard"] = body.ai_provider, True
         if body.claude_model in ai.CLAUDE_MODELS:

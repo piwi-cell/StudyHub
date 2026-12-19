@@ -251,7 +251,9 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
           bereit(false))}`);
 
     const darstellung = karte("Darstellung", "einstellungen", `
-      ${zeile("Erscheinungsbild", "„Wie macOS“ folgt der Systemeinstellung", auswahl("theme", s.theme || "system", { system: "Wie macOS", hell: "Hell", dunkel: "Dunkel" }))}`);
+      ${zeile("Erscheinungsbild", "„Wie macOS“ folgt der Systemeinstellung", auswahl("theme", s.theme || "system", { system: "Wie macOS", hell: "Hell", dunkel: "Dunkel" }))}
+      ${zeile("Oberfläche", "„Nur Menüleiste“: Symbol oben rechts mit Abgleich und Ordner, kein Fenster; StudyHub selbst öffnet dann im Browser. Gilt ab dem nächsten Start",
+        auswahl("oberflaeche", s.oberflaeche || "fenster", { fenster: "Fenster", menueleiste: "Nur Menüleiste" }))}`);
 
     const info = karte("Über die App", "uebersicht", `
       ${zeile("Version", esc(s.version), "")}

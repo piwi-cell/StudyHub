@@ -241,3 +241,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Kein KI-Anbieter eingerichtet (Claude-Abo nicht angemeldet, API-Schlüssel fehlt) oder die KI war unsicher (gescannte PDFs ohne Text, nichtssagender Dateiname). Unsicheres wartet absichtlich.
 - **Prüfung:** `studyhub_status` → KI-Anbieter; Protokoll `ILIAS-Sync.log` nach „Eingang:“ durchsuchen; `eingang/eingang.json` im Datenordner (`fehler`, `vorschlag`).
 - **Lösung:** KI unter Einstellungen einrichten und Dateien neu ablegen, oder Kurs und Kategorie auf der Seite „Eingang“ wählen und „Ablegen“ drücken.
+
+### F33 · StudyHub startet ohne Fenster
+- **Symptom:** Nach dem Öffnen von StudyHub erscheint kein Fenster und kein Dock-Symbol, nur ein Bücher-Symbol oben rechts in der Menüleiste.
+- **Erkennung:** `config.json` → `"oberflaeche": "menueleiste"`; Start mit `--menueleiste`
+- **Ursache:** Oberfläche „Nur Menüleiste“ (Einstellungen › Darstellung). Die App läuft, zeigt sich aber nur über das Menüsymbol; „StudyHub öffnen“ öffnet die Oberfläche im Standardbrowser.
+- **Prüfung:** `GET /api/settings` → `oberflaeche`; läuft der Prozess (`.app.lock` im Datenordner mit Port und PID)?
+- **Lösung:** Im Menü „Einstellungen …“ → Darstellung › Oberfläche „Fenster“, dann StudyHub über „Beenden“ schließen und neu öffnen. Ohne Menüsymbol (z. B. ältere macOS-Version): in `config.json` `oberflaeche` auf `fenster` setzen, nur nach Rückfrage.
