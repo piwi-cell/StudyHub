@@ -37,6 +37,7 @@ READER.oeffnen = async function (pfad) {
   huelle.className = "reader";
   huelle.setAttribute("role", "dialog");
   huelle.setAttribute("aria-modal", "true");
+  huelle.tabIndex = -1; // nimmt die Pfeiltasten entgegen (READER.taste), solange kein Eingabefeld den Fokus hat
   huelle.setAttribute("aria-label", `Reader: ${readerName()}`);
   huelle.innerHTML = `
     <header class="reader-kopf">
@@ -54,7 +55,7 @@ READER.oeffnen = async function (pfad) {
   document.body.classList.add("reader-offen");
   READER.rahmenNeu();
   READER.leisteZeichnen();
-  huelle.querySelector("[data-aktion=reader-schliessen]").focus();
+  huelle.focus();
   const fenster = window.pywebview?.api?.fullscreen;
   try {
     READER.vollbild = fenster ? await fenster(true) : (await document.documentElement.requestFullscreen(), true);
@@ -87,12 +88,36 @@ READER.rahmenNeu = function () {
   rahmen.className = "reader-rahmen";
   rahmen.title = `${readerName()}, Seite ${READER.seite}`;
   rahmen.src = READER.url();
+  // Die PDF-Anzeige zieht den Fokus an sich und schluckt dann die Pfeiltasten: Fokus zurück an den Reader
+  rahmen.addEventListener("load", () => {
+    try { rahmen.contentDocument?.addEventListener("keydown", READER.taste); } catch (_) { /* fremde Herkunft */ }
+    READER.fokus();
+    setTimeout(READER.fokus, 300);
+  });
   platz.replaceChildren(rahmen);
+};
+
+READER.fokus = function () {
+  const huelle = readerEl();
+  if (huelle && !huelle.contains(document.activeElement?.closest?.("input, textarea, button"))) huelle.focus({ preventScroll: true });
+};
+
+// Pfeil rechts/unten: eine Seite weiter, links/oben: zurück. Seitenfeld, Anzeige und Fragen folgen gemeinsam.
+READER.taste = function (e) {
+  if (!READER.offen || e.metaKey || e.ctrlKey || e.altKey || e.target.closest?.("input, textarea, select")) return;
+  const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+  if (!schritt) return;
+  e.preventDefault();
+  READER.seiteSetzen(READER.seite + schritt);
 };
 
 READER.seiteSetzen = function (nr) {
   const neu = Math.max(1, Math.min(9999, Math.round(Number(nr)) || 1));
-  if (neu === READER.seite) return;
+  if (document.activeElement?.id === "reader-seitenfeld") document.activeElement.blur();
+  if (neu === READER.seite) {
+    READER.fokus();
+    return;
+  }
   READER.seite = neu;
   READER.fragen = null; // Fragen gehören zu einer Seite
   READER.antworten = [];
@@ -100,6 +125,7 @@ READER.seiteSetzen = function (nr) {
   READER.fehler = "";
   READER.rahmenNeu();
   READER.leisteZeichnen();
+  READER.fokus();
 };
 
 READER.leisteZeichnen = function () {
@@ -131,7 +157,7 @@ READER.leisteZeichnen = function () {
         <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="9999" inputmode="numeric" value="${READER.seite}"></label>
       <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="1" aria-label="Eine Seite weiter" title="Eine Seite weiter">${icon("pfeil", 16)}</button>
     </div>
-    <p class="klein">Die Anzeige verrät ihre Seite nicht. Trag hier ein, wo du bist: Der Reader springt dorthin, und die Fragen beziehen sich auf das, was bis dahin dran war.</p>
+    <p class="klein">Mit den Pfeiltasten (→ ↓ weiter, ← ↑ zurück) oder hier blätterst du: Anzeige und Seitenzahl springen gemeinsam, die Fragen beziehen sich auf das, was bis dahin dran war. Blätterst du in der Anzeige selbst, trag die Seite hier ein.</p>
     ${READER.fragen ? "" : `<button class="pille" data-aktion="reader-fragen" ${READER.wartet ? "disabled" : ""}>Fragen zu Seite ${READER.seite}</button>`}
     ${READER.wartet ? `<p class="chat-wartet" role="status">${icon("funken", 16)} ${READER.wartet === "fragen" ? "Claude stellt Fragen …" : "Claude prüft deine Antworten …"}</p>` : ""}
     ${READER.fehler ? `<p class="reader-fehler" role="alert">${esc(READER.fehler)}</p>` : ""}
@@ -184,6 +210,7 @@ READER.pruefen = async function () {
   READER.leisteZeichnen();
 };
 
+document.addEventListener("keydown", READER.taste);
 document.addEventListener("keydown", (e) => {
   if (!READER.offen || e.key !== "Escape" || e.target.closest?.("input, textarea")) return;
   e.preventDefault();
