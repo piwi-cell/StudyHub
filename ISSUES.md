@@ -263,6 +263,16 @@ Schritt 3 · Oberfläche
 - [x] Erstbefüllung beim ersten Start der App, danach nach jedem Abgleich und Upload; Kurs umbenennen zieht mit
 - [ ] Am Mac: nach einem Abgleich `sqlite3 ~/Library/Application\ Support/ILIAS-Sync/kursbibliothek.sqlite3 "select source, count(*) from files group by source"` zeigt plausible Zahlen
 
+
+### H32 · Phase 1, PR 11: Ereignisse
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `core/events.py`: dauerhafte Warteschlange (`events`, `cursors`) in `kursbibliothek.sqlite3`, WAL; neuer Abnehmer beginnt beim aktuellen Stand, `ack()` nur vorwärts, Aufräumen nach 30 Tagen
+- [x] Meldungen: `library.scan()` → `datei.neu|geaendert|entfernt` (in derselben Transaktion, nicht bei der Erstbefüllung, nicht bei reiner Zeitänderung); Abgleich → `abgleich.fertig`, auch im Hintergrund-Job ohne App
+- [x] Bausteinvertrag: `Feature.events = {"datei.neu": handler}`, unbekannte Arten brechen den Start ab; Zustellung nur an aktive Bausteine, Fehler im Handler werden protokolliert und blockieren nicht
+- [x] Suchaufnahme reagiert auf Datei-Ereignisse sofort statt nach 10 Minuten
+- [ ] Am Mac: Abgleich im Hintergrund bei geschlossener App, danach App öffnen: neue Dateien sind nach wenigen Sekunden in der Suche
+
 ### H27 · Lernseiten statt Plus-Knopf (offen, von Claude angelegt)
 **Branch:** `claude/project-thread-u8s6vy` · Wunsch Michael 17.12.
 

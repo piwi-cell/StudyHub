@@ -35,6 +35,7 @@ import courses  # noqa: E402
 import deps  # noqa: E402
 import ecoreps.jobs  # noqa: E402
 import ecoreps.store  # noqa: E402
+import events  # noqa: E402
 import features  # noqa: E402
 import goodnotes  # noqa: E402
 import integrations  # noqa: E402
@@ -68,6 +69,8 @@ _sync_error: str | None = None
 _index_wake = threading.Event()  # weckt die Aufnahme neuer Dateien in die Suche (z. B. nach einem Abgleich)
 _stopping = threading.Event()
 INDEX_INTERVAL = 600  # Sekunden zwischen zwei Durchläufen der Suchaufnahme
+EVENT_INTERVAL = 5  # Sekunden zwischen zwei Blicken in die Ereignis-Warteschlange
+FILE_EVENTS = {"datei.neu", "datei.geaendert", "datei.entfernt"}
 
 
 def search_index_worker() -> None:
@@ -86,9 +89,32 @@ def search_index_worker() -> None:
                     core.log(f"Markdown: {made} Dokumente als Markdown abgelegt")
                 if added or made:  # neue oder geänderte Dateien: vorhandene Projektpakete auffrischen
                     projektpaket.refresh_existing(core.load_config())
+                events.ack("suche", events.fetch("suche", FILE_EVENTS)[1])  # eigene Änderungen sind erledigt
         except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
             core.log(f"Suche: Aufnahme fehlgeschlagen ({error})")
         _index_wake.wait(INDEX_INTERVAL)
+
+
+def event_worker() -> None:
+    """Stellt Ereignisse zu (core/events.py): an aktive Bausteine und an die Suchaufnahme, die bei neuen oder
+    geänderten Dateien sofort statt erst nach INDEX_INTERVAL läuft. So kommt auch an, was der
+    Hintergrund-Abgleich gemeldet hat, während die App zu war."""
+    last_error = ""
+    try:
+        if removed := events.prune():
+            core.log(f"Ereignisse: {removed} alte gelöscht")
+    except Exception as error:
+        core.log(f"Ereignisse: Aufräumen fehlgeschlagen ({error})")
+    while not _stopping.wait(EVENT_INTERVAL):
+        try:
+            features.deliver_events()
+            if events.fetch("suche", FILE_EVENTS)[0]:
+                _index_wake.set()  # die Suchaufnahme bestätigt nach ihrem Durchlauf
+            last_error = ""
+        except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
+            if str(error) != last_error:  # nicht alle 5 s dieselbe Zeile
+                core.log(f"Ereignisse: Zustellung fehlgeschlagen ({error})")
+            last_error = str(error)
 
 
 def schedule_refresh() -> None:
@@ -104,6 +130,7 @@ def schedule_refresh() -> None:
 async def lifespan(_app: FastAPI):
     _stopping.clear()
     threading.Thread(target=search_index_worker, daemon=True, name="suchindex").start()
+    threading.Thread(target=event_worker, daemon=True, name="ereignisse").start()
     if not DEMO:  # Demo-Modus und Tests rufen die Seite der UB und Telegram nie ab
         threading.Thread(target=schedule_refresh, daemon=True, name="abgleich-job").start()
         commands = features.telegram_commands()  # z. B. /bib aus dem Baustein Bibliotheken

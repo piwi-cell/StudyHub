@@ -14,6 +14,7 @@ from fastapi import Depends, FastAPI, HTTPException, Request
 import app_platform
 import core
 import deps
+import events
 from features import artefakte, cards, chat, ecoreps, lernseiten, libraries
 from features.contract import ID_PATTERN, KINDS, Context, ContractError, CourseView, Feature
 
@@ -46,6 +47,8 @@ def validate(registry: list[Feature]) -> None:
         seen.add(feature.id)
         if feature.kind not in KINDS:
             raise ContractError(f"{feature.id}: unbekannte Art {feature.kind!r}")
+        if unknown := set(feature.events) - set(events.KINDS):
+            raise ContractError(f"{feature.id}: unbekannte Ereignisse {sorted(unknown)}")
         for route in feature.router.routes if feature.router else ():
             if not _has_token_check(route.dependant):
                 raise ContractError(f"{feature.id}: Route {route.path} prüft den Sitzungs-Token nicht")
@@ -161,6 +164,8 @@ def set_enabled(feature: Feature, on: bool, why: str = "") -> None:
     why nennt im Protokoll, wer geschaltet hat (z. B. „Einstellungen“), damit sich das später nachvollziehen lässt."""
     core.update_config(lambda c: c.setdefault("features", {}).setdefault(feature.id, {}).update(enabled=on))
     core.log(f"{feature.name}: {'eingeschaltet' if on else 'ausgeschaltet'}" + (f" ({why})" if why else ""))
+    if on and feature.events:
+        events.reset(consumer(feature))  # Ereignisse aus der Zeit, in der er aus war, nicht nachliefern
     if on and not _app_stopping.is_set() and active(feature):
         _launch(feature)
     elif not on:
@@ -342,6 +347,32 @@ def course_renamed(old: str, new: str) -> None:
                 feature.on_course_renamed(context(feature), old, new)
             except Exception as error:  # ein Baustein darf die Umbenennung nicht abbrechen
                 core.log(f"{feature.name}: Umbenennung nicht übernommen ({error})")
+
+
+def consumer(feature: Feature) -> str:
+    return f"baustein:{feature.id}"
+
+
+def deliver_events(registry: list[Feature] | None = None) -> int:
+    """Stellt offene Ereignisse an aktive Bausteine zu (Reihenfolge wie eingereiht). Ein Fehler im Handler
+    wird protokolliert, das Ereignis gilt trotzdem als zugestellt (sonst bliebe die Warteschlange hängen).
+    Liefert die Zahl der Zustellungen."""
+    config, delivered = core.load_config(), 0
+    for feature in REGISTRY if registry is None else registry:
+        if not feature.events or not active(feature, config):
+            continue
+        name = consumer(feature)
+        found, last = events.fetch(name, set(feature.events))
+        ctx = context(feature) if found else None
+        for event in found:
+            try:
+                feature.events[event["kind"]](ctx, event)
+            except Exception as error:  # ein Baustein darf die Zustellung an andere nicht aufhalten
+                core.log(f"{feature.name}: Ereignis {event['kind']} nicht verarbeitet ({error})")
+            events.ack(name, event["id"])
+            delivered += 1
+        events.ack(name, last)
+    return delivered
 
 
 def overview(course: str, files: list[dict], ai_entries: dict[str, dict]) -> dict[str, dict]:

@@ -57,6 +57,9 @@ class Feature:
     # Kurskachel) und "heute" ([{text, tab, icon, gewicht}] für „Heute dran“, Text ohne Kursnamen, HTML-maskiert)
     overview: Callable[[Context, CourseView], dict] | None = None
     telegram: Mapping[str, Callable[[Context, str], str]] = field(default_factory=dict)  # Befehl -> (ctx, Text)
+    # Ereignisse aus core/events.py (z. B. "datei.neu") -> (ctx, Ereignis {id, kind, created, path, …}); zugestellt
+    # nur, solange der Baustein aktiv ist, auch was der Hintergrund-Abgleich ohne laufende App gemeldet hat
+    events: Mapping[str, Callable[[Context, dict], None]] = field(default_factory=dict)
     requires: tuple[str, ...] = ()  # Fähigkeiten aus app_platform.capabilities(), z. B. "goodnotes"
     run_in_demo: bool = True  # False: start() und telegram entfallen im Demo-Modus
 
