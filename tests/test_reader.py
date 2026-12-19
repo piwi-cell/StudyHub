@@ -21,7 +21,7 @@ def switched_on():
 
 
 EXAM = "Statistik/Eigene Dateien/Altklausur/Klausur 2023.pdf"
-EXAM_TEXT = "## Seite 1\nAufgabe 1: Teste H0 gegen H1.\n"
+EXAM_TEXT = "## Seite 1\nAufgabe 1: Teste H0 gegen H1 (Inhalt der Vorlesung).\n"
 DATA = core.APP_DIR / "reader"
 
 
@@ -219,6 +219,40 @@ def test_exam_task_needs_an_exam_with_text(doc, fake_ai, monkeypatch):
     answer = _post(TestClient(app), "/api/reader/altklausur", pfad=doc, seite=2)
     assert answer.status_code == 400 and "Keine Altklausur" in answer.json()["detail"]
     assert not fake_ai
+
+
+def _exams(count):
+    """Wie echte Klausuren: langes Deckblatt vorn, Aufgaben hinten; nur Klausur 7 fragt nach dem Deflator."""
+    cover = "Grundlagen der Volkswirtschaftslehre. Hinweise zum Lösungsbogen und Taschenrechner. " * 40
+    return [(f"VWL/Klausur {n}.pdf", f"## Seite 1\n{cover}\n## Seite 2\nMonopol und Grenzkosten im Markt {n}\n"
+             f"## Seite 3\n{'Berechnen Sie den BIP-Deflator.' if n == 7 else 'Nash-Gleichgewicht im Spiel.'}\n"
+             f"## Seite 4\nTabelle zur Aufgabe {n}\n") for n in range(25)]
+
+
+LECTURE = ("## Seite 1\nGrundlagen der Volkswirtschaftslehre\nMonopol, Grenzkosten\n"
+           + "".join(f"## Seite {n}\nGrundlagen der Volkswirtschaftslehre\nFolie\n" for n in range(2, 6))
+           + "## Seite 6\nGrundlagen der Volkswirtschaftslehre\nBIP-Deflator: nominales durch reales BIP\n")
+
+
+def test_exam_pages_are_chosen_by_topic_not_by_position(monkeypatch):
+    monkeypatch.setattr(logic, "EXAM_CHARS", 400)  # reicht nie für ein Deckblatt je Klausur
+    chosen = logic.select_exam_pages(_exams(25), LECTURE, 6, "")
+    assert [key[:2] for key in chosen if key[0] == "VWL/Klausur 7.pdf"] == [("VWL/Klausur 7.pdf", 3),
+                                                                           ("VWL/Klausur 7.pdf", 4)]
+    assert sum(len(text) for *_, text in chosen) <= 400 and not any("Hinweise" in text for *_, text in chosen)
+    wished = logic.select_exam_pages(_exams(25), LECTURE, 6, "Nash-Gleichgewicht")
+    assert any("Nash" in text for *_, text in wished)
+    assert logic.select_exam_pages([("a.pdf", "## Seite 1\nxyz")], LECTURE, 6, "") == []
+    assert logic.select_exam_pages([("a.docx", "Der Deflator ohne Seiten")], LECTURE, 6, "")[0][1] == 1
+
+
+def test_exam_task_says_when_nothing_fits(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    reply = {"gefunden": False, "aufgabe": "Nur das Deckblatt liegt vor", "quelle": ""}
+    monkeypatch.setattr(ai, "complete", lambda *a: reply)
+    answer = _post(client, "/api/reader/altklausur", pfad=doc, seite=5)
+    assert answer.status_code == 400 and "passt keine Aufgabe" in answer.json()["detail"]
+    assert client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()["runden"] == []
 
 
 def test_wrong_number_of_verdicts_is_an_error(doc, fake_ai, monkeypatch):
