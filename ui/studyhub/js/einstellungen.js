@@ -258,7 +258,9 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     const info = karte("Über die App", "uebersicht", `
       ${zeile("Version", esc(s.version), "")}
       ${zeile("Programmordner", esc(s.code_dir), "")}
-      ${zeile("Datenordner", esc(s.data_dir), "")}`);
+      ${zeile("Datenordner", esc(s.data_dir), "")}
+      ${zeile("Kurze Tour", "Zeigt auf der Startseite, wo was ist, auch die eingeschalteten Bausteine",
+        '<button class="knopf-hell" data-tour-start>Tour starten</button>')}`);
 
     return `<div class="einst-raster">${zugang}${abgleich}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}</div>`;
   });
