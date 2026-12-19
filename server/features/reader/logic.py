@@ -27,7 +27,21 @@ KEEP_ROUNDS = 30  # so viele Runden bleiben je Dokument gespeichert
 MAX_FOCUS = 200  # Zeichen des Wunschfelds „Schwerpunkt“
 EXAM_PATH = re.compile(r"klausur|exam|midterm", re.I)  # Altklausuren: Kategorie „Altklausur“ oder Name
 EXERCISE_PATH = re.compile(r"übung|uebung|tutorium|exercise|problem[ _-]?set", re.I)
-TASK_START = re.compile(r"^\s*(?:#{1,6} +)?(?:Aufgabe|Exercise|Problem) +\d[\w.]*[):. ]", re.I | re.M)
+TASK_START = re.compile(
+    r"^[^\S\n]*(?:#{1,6} +)?(?:"
+    r"(?:Aufgabe|Teilaufgabe|Exercise|Problem|Task|Question|Frage) +\d[\w.]*(?:[):.]|(?=[ \t]|$))"
+    r"|(?:\d{1,3}[.)]|\d{1,3}(?:\.\d{1,3})+[.):]?)(?=[ \t]+\S))[^\S\n]*",
+    re.I | re.M,
+)
+TASK_PROMPT = re.compile(
+    r"(?:^|[.!?:;]\s+|\n)\s*(?:bitte|bestimm(?:e|en)|berechn(?:e|en)|find(?:e|en)|ermitteln|zeigen|beweisen|test(?:e|en)|"
+    r"skizzieren|zeichnen|lösen|begründen|ordnen|welch\w*|was|wie|warum|geben|erklären|interpretieren|"
+    r"untersuchen|überprüfen|entscheiden|diskutieren|stellen|prüfen|sei|gegeben|"
+    r"please|find|calculate|determine|prove|show|explain|identify|assess|conduct|compare|apply|"
+    r"evaluate|discuss|describe|recommend|draw|develop|use|read|consider|what|how|why|which|"
+    r"can|should|does|do|is|are)\b",
+    re.I,
+)
 SOLUTION_PATH = re.compile(r"lösung|loesung|solution", re.I)
 
 PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
@@ -271,7 +285,10 @@ def numbered_tasks(course: str, current: str, files: list[Path], source_pattern:
             for index, heading in enumerate(headings):
                 end = headings[index + 1].start() if index + 1 < len(headings) else len(content)
                 task = content[heading.start():end].strip()
-                if len(task) <= 3000 and not SOLUTION_PATH.search(task):
+                body = content[heading.end():end].strip()
+                # Ein echter Arbeitsauftrag kann unter dem Titel stehen. Inhaltsverzeichnisse enthalten nur Titel.
+                if (body and len(task) <= 3000 and not SOLUTION_PATH.search(task)
+                        and (TASK_PROMPT.search(body) or "?" in body)):
                     tasks.append((source_page, task))
         if tasks:
             pool[source] = tasks

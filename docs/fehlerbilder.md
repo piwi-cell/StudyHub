@@ -275,4 +275,4 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 ### F37 · Probeklausur findet keine nummerierten Aufgaben
 - **Erkennung:** `Keine nummerierten Aufgaben mit lesbarem Text`
 - **Ursache:** Der Kurs hat keine lesbaren Übungs- oder Altklausurdateien mit nummerierten Aufgabenüberschriften.
-- **Lösung:** Ein passendes Übungsblatt oder eine Altklausur mit Text im Kurs ablegen. Scans brauchen eine Textfassung.
+- **Lösung:** Ein passendes Übungsblatt oder eine Altklausur mit Text im Kurs ablegen. Nummern wie „1.“ und Bezeichnungen wie „Task 1“ werden erkannt, wenn ein Arbeitsauftrag folgt. Reine Überschriften fallen heraus; Scans brauchen eine Textfassung.

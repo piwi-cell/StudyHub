@@ -201,6 +201,35 @@ def test_discarding_a_round_removes_it_and_the_status(doc, fake_ai):
     assert logic.rounds(DATA, doc) == [] and logic.load(DATA)["dokumente"] == {}
 
 
+@pytest.mark.parametrize(("relative", "text", "kept", "excluded"), [
+    (
+        "Statistik/Übungen/Blatt 4.pdf",
+        "## Seite 1\n1. Bestimmen Sie den Median der folgenden Stichprobe.\n(a) 2, 4, 6\n"
+        "2. Berechnen Sie anschließend die Varianz.\n",
+        ["Bestimmen Sie den Median", "Berechnen Sie anschließend"],
+        [],
+    ),
+    (
+        "Statistik/Exercises/Case.pdf",
+        "## Seite 1\nExercise 01: Business Model Impact 4.0\n"
+        "Exercise 02: Holistic Understanding\nOpen Questions & Feedback\n"
+        "## Seite 2\nTask 1\nPlease assess the alternatives.\n"
+        "1. Identify two trade-offs between the options.\n2.1 How would you measure success?\n",
+        ["Please assess the alternatives", "Identify two trade-offs", "How would you measure success"],
+        ["Business Model Impact", "Holistic Understanding"],
+    ),
+])
+def test_numbered_tasks_find_actual_prompts_instead_of_agenda_titles(relative, text, kept, excluded, monkeypatch):
+    path = core.MIRROR_DIR / relative
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(b"%PDF-1.4 test")
+    monkeypatch.setattr(markdown_docs, "ensure", lambda path, relative: (text, "text"))
+    pool = logic.numbered_tasks("Statistik", "", [path], logic.EXERCISE_PATH)
+    tasks = [task for _, task in pool[relative]]
+    assert len(tasks) == len(kept)
+    assert all(fragment in task for fragment, task in zip(kept, tasks, strict=True))
+    assert all(fragment not in task for fragment in excluded for task in tasks)
+
 def test_matching_exercise_uses_original_task_and_excludes_solutions(doc, monkeypatch, fake_ai):
     exercise = "Statistik/Übungen/Blatt 1.pdf"
     solution = "Statistik/Übungen/Blatt 1 Lösung.pdf"

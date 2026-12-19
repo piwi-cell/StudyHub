@@ -437,6 +437,11 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Bearbeitungszeit wählbar. Antworten bleiben nach einem Neustart erhalten, die Frist läuft weiter.
 - [x] Bei Abgabe oder Zeitablauf werden die gesicherten Antworten ausgewertet. Feedback und Quellen erscheinen danach.
 
+### H46 · Aufgabenpool erkennt nummerierte Arbeitsaufträge
+
+- [x] Nummern wie „1.“, „2)“ und „3.1“ sowie englische Aufgabenüberschriften werden erkannt.
+- [x] Reine Agenda- und Inhaltsverzeichniszeilen erscheinen nicht als Aufgaben.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
