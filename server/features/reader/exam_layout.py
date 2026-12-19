@@ -21,13 +21,16 @@ class Evidence(Format):
     art: Literal["altklausur", "mock-examen", "lernstrategie", "vorgabe"]
     belegt: list[Literal["dauer", "punkte", "abschnitte"]] = Field(min_length=1, max_length=3)
     pfad: str | None = Field(default=None, max_length=1000)
+    externe_datei: ShortText | None = None
     seite: int | None = Field(default=None, ge=1)
     nachweis: ShortText
 
     @model_validator(mode="after")
     def evidence_has_source(self):
-        if self.art != "vorgabe" and not self.pfad:
-            raise ValueError("Dokumentbelege brauchen einen Kurspfad")
+        if self.pfad and self.externe_datei:
+            raise ValueError("Ein Beleg nennt entweder einen Kurspfad oder eine im KI-Client gelesene Datei")
+        if self.art != "vorgabe" and not (self.pfad or self.externe_datei):
+            raise ValueError("Dokumentbelege brauchen einen Kurspfad oder eine im KI-Client gelesene Datei")
         return self
 
 
@@ -55,7 +58,7 @@ class Layout(Format):
             raise ValueError("Die Summe der Abschnittspunkte muss den Gesamtpunkten entsprechen")
         if {field for source in self.belege for field in source.belegt} != {"dauer", "punkte", "abschnitte"}:
             raise ValueError("Bearbeitungszeit, Punkte und Abschnitte brauchen jeweils einen Beleg")
-        if not any(source.art in ("altklausur", "mock-examen") and source.pfad for source in self.belege):
+        if not any(source.art in ("altklausur", "mock-examen") for source in self.belege):
             raise ValueError("Mindestens eine Altklausur oder ein Mock-Examen muss als Quelle angegeben werden")
         return self
 

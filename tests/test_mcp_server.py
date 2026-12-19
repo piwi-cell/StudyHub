@@ -94,6 +94,14 @@ def test_exam_layout_mcp_handoff_is_visible_in_studyhub():
     response = client.get("/api/reader/probeklausur", params={"kurs": "Statistik I"}, headers=AUTH).json()
     assert response["vorlage"]["layout"]["minuten"] == 45
     assert response["vorlage"]["entwurf"] and response["versuch"] is None
+    write["update"]["revision"] = 1
+    evidence = write["update"]["layout"]["belege"][0]
+    evidence.pop("pfad")
+    evidence["externe_datei"] = "Mock im KI-Chat.pdf"
+    evidence["art"] = "mock-examen"
+    saved = _call("save_exam_layout", write)
+    assert saved["revision"] == 2 and saved["entwurf"]
+    assert saved["layout"]["belege"][0]["externe_datei"] == "Mock im KI-Chat.pdf"
 
 
 def test_lerncoach_prompt():

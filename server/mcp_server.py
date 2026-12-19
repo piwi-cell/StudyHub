@@ -625,8 +625,9 @@ def get_exam_layout(course: Annotated[str, Field(description="Kursname wie in li
 @mcp.tool(annotations=WRITE)
 def save_exam_layout(course: str, update: exam_layout.LayoutUpdate) -> dict:
     """Speichert ein quellenbelegtes Layout. Revision aus get_exam_layout verwenden.
-    Belege enthalten genaue Kurspfade aus list_files. Mindestens eine Altklausur oder ein Mock-Examen ist Pflicht.
-    Nutzerkorrekturen als Vorgabe dokumentieren. Eine Revision ändert nur künftige Versuche."""
+    Belege nennen einen Kurspfad aus list_files oder den Dateinamen eines im KI-Client gelesenen Dokuments.
+    Mindestens eine Altklausur oder ein Mock-Examen ist Pflicht. Nutzerkorrekturen als Vorgabe dokumentieren.
+    Eine Revision ändert nur künftige Versuche."""
     name = _course_name(course)
     return _package_call(exam_layout.save, core.APP_DIR / "reader", name, update, app.mirror_files())
 

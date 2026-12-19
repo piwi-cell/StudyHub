@@ -161,14 +161,14 @@ Server dabei auch einmal über stdio wie Claude Desktop).
 Ein externer MCP-Client kann Klausurlayout und Entwurf an StudyHub übergeben. Er startet dazu mit
 `get_exam_layout(course)` und liest mit `list_files` und `read_file` die verfügbaren Quellen.
 Altklausuren, Mock-Examen und Lernstrategien dürfen im Kurs liegen oder im KI-Client zur Analyse
-bereitgestellt werden. Mindestens eine Altklausur oder ein Mock-Examen muss für den Beleg auch im
-StudyHub-Kurs liegen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt der Client nach.
+bereitgestellt werden. Der Client muss mindestens eine Altklausur oder ein Mock-Examen als Beleg
+nennen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt er nach.
 
 1. `save_exam_layout(course, update)` übernimmt `{revision, layout}`. Eine neue Vorlage beginnt
    mit Revision 0. Das Layout enthält `schema_version: 1`, `minuten`, `punkte`, `abschnitte`
    und `belege`. Je Abschnitt stehen `titel`, `format` (`multiple-choice` oder `freitext`),
-   `anzahl` und `punkte_pro_aufgabe`. Je Beleg stehen `art`, optional `pfad` und `seite`,
-   `belegt` (Dauer, Punkte und/oder Abschnitte als `dauer`, `punkte`, `abschnitte`) und `nachweis`.
+   `anzahl` und `punkte_pro_aufgabe`. Je Beleg stehen `art`, `pfad` für eine Kursdatei oder
+   `externe_datei` für ein im Client gelesenes Dokument, optional `seite`, `belegt` (Dauer, Punkte und/oder Abschnitte als `dauer`, `punkte`, `abschnitte`) und `nachweis`.
    Zulässige Belegarten sind `altklausur`, `mock-examen`, `lernstrategie` und `vorgabe`.
 2. `save_exam_draft(course, draft)` übernimmt `{revision, aufgaben}` zur gespeicherten Revision.
    Pro Aufgabe werden `abschnitt`, `frage` und `loesung` benötigt. Multiple Choice enthält
