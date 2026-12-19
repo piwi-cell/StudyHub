@@ -48,7 +48,7 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "update_learning_profile", "log_change", "get_course_index", "get_slide", "get_task",
                           "build_project_package", "list_learning_pages", "read_learning_page",
                           "save_learning_page", "delete_learning_page", "list_course_links", "add_course_link",
-                          "remove_course_link"}
+                          "remove_course_link", "read_study_mistakes"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
@@ -56,6 +56,22 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
     assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page",
                                                                                 "remove_course_link"}
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
+
+
+def test_study_mistakes_are_readable_per_course():
+    _mirror()
+    from features.reader import logic as reader
+
+    reader.record_mistakes(HOME / "reader", PATH, [{"frage": "Was ist H0?", "seite": 2}],
+                           [{"urteil": "falsch", "rueckmeldung": "Nein", "musterantwort": "Die Nullhypothese"}], ["H1"])
+    result = _call("read_study_mistakes", {"course": "statistik i"})
+    assert result["kurs"] == "Statistik I" and result["gesamt"] == 1 and result["gekuerzt"] is False
+    entry = result["fehler"][0]
+    assert entry["frage"] == "Was ist H0?" and entry["letzte_antwort"] == "H1" and entry["musterantwort"]
+    assert entry["falsch"] == 1 and entry["erledigt"] is False and "ausgeschaltet" in result["hinweis"]
+    assert _call("read_study_mistakes", {"course": "Statistik I", "only_open": False})["gesamt"] == 1
+    with pytest.raises(ToolError, match="nicht gefunden"):
+        _call("read_study_mistakes", {"course": "Erfunden"})
 
 
 def test_lerncoach_prompt():

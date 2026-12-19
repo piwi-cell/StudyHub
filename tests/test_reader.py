@@ -86,7 +86,8 @@ def test_questions_are_stored_and_survive_a_new_request(doc, fake_ai):
     entry = data["runde"]
     assert entry["seite"] == 7 and entry["art"] == "fragen" and entry["bewertung"] is None
     assert entry["fragen"] == [{"frage": "Was ist H0?", "seite": 7}, {"frage": "Was ist <b>H1</b>?", "seite": 7}]
-    assert entry["schwerpunkt"] == "vor allem Rechnen" and data["stand"] == {"offen": 2, "richtig": 0, "gesamt": 0}
+    assert entry["schwerpunkt"] == "vor allem Rechnen"
+    assert data["stand"] == {"offen": 2, "richtig": 0, "gesamt": 0, "fehler": 0}
     prompt = fake_ai[0]["prompt"]
     assert "Seite 7" in prompt and "Seite 8" not in prompt and "genau 2 Verständnisfragen" in prompt
     assert "<schwerpunkt>vor allem Rechnen</schwerpunkt>" in prompt
@@ -94,6 +95,20 @@ def test_questions_are_stored_and_survive_a_new_request(doc, fake_ai):
     again = client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()  # „Projekt neu geöffnet“
     assert again["runden"] == [entry] and again["zuletzt"] == 7 and again["stand"]["offen"] == 2
     assert client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": EXAM}).json()["runden"] == []
+
+
+def test_page_count_is_reported_to_stop_paging_at_the_end(doc, tmp_path):
+    from pypdf import PdfWriter
+
+    writer = PdfWriter()
+    for _ in range(3):
+        writer.add_blank_page(100, 100)
+    with (core.MIRROR_DIR / DOC).open("wb") as file:
+        writer.write(file)
+    data = TestClient(app).get("/api/reader/verlauf", headers=AUTH, params={"pfad": DOC}).json()
+    assert data["seiten"] == 3
+    (core.MIRROR_DIR / DOC).write_bytes(b"kaputt")
+    assert logic.page_count(core.MIRROR_DIR / DOC) is None  # nicht lesbar: kein Limit, kein Fehler
 
 
 def test_draft_grade_and_status(doc, fake_ai):
@@ -105,11 +120,75 @@ def test_draft_grade_and_status(doc, fake_ai):
     assert stored["antworten"] == ["Nullhypothese", ""]
     graded = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["Nullhypothese", ""]).json()
     assert [r["urteil"] for r in graded["runde"]["bewertung"]["bewertung"]] == ["richtig", "offen"]  # unbekannt = offen
-    assert graded["stand"] == {"offen": 0, "richtig": 1, "gesamt": 2}
+    assert graded["stand"] == {"offen": 0, "richtig": 1, "gesamt": 2, "fehler": 0}
     assert "(leer)" in fake_ai[-1]["prompt"]
     again = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["x"])
     assert again.status_code == 400 and "schon bewertet" in again.json()["detail"]
     assert _post(client, "/api/reader/bewerten", pfad=doc, runde="r0", antworten=[]).status_code == 400
+
+
+def _grade(client, doc, entry, verdicts, monkeypatch):
+    """Bewertet eine Runde mit festen Urteilen (ersetzt die KI)."""
+    monkeypatch.setattr(ai, "complete", lambda *a, **k: {"bewertung": [
+        {"urteil": v, "rueckmeldung": f"{v}!", "musterantwort": "Muster"} for v in verdicts]})
+    return _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a"] * len(verdicts)).json()
+
+
+def test_wrong_answers_enter_the_mistake_list_and_are_repeated_until_done(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    graded = _grade(client, doc, entry, ["falsch", "richtig"], monkeypatch)
+    assert [(e["frage"], e["falsch"], e["erledigt"]) for e in graded["fehler"]] == [("Was ist H0?", 1, False)]
+    assert graded["fehler"][0]["musterantwort"] == "Muster" and graded["stand"]["fehler"] == 1
+    # Wiederholen: dieselbe Frage, ohne KI-Aufruf für die Fragen
+    calls = len(fake_ai)
+    rep = _post(client, "/api/reader/wiederholen", pfad=doc).json()
+    assert len(fake_ai) == calls and rep["runde"]["art"] == "wiederholung"
+    assert [f["frage"] for f in rep["runde"]["fragen"]] == ["Was ist H0?"]
+    done = _grade(client, doc, rep["runde"], ["richtig"], monkeypatch)
+    assert done["fehler"][0]["serie"] == 1 and not done["fehler"][0]["erledigt"] and done["stand"]["fehler"] == 1
+    rep2 = _post(client, "/api/reader/wiederholen", pfad=doc).json()
+    done = _grade(client, doc, rep2["runde"], ["richtig"], monkeypatch)
+    assert done["fehler"][0]["erledigt"] is True and done["stand"]["fehler"] == 0  # zweimal in Folge richtig
+    nothing = _post(client, "/api/reader/wiederholen", pfad=doc)
+    assert nothing.status_code == 400 and "Keine offenen Fehler" in nothing.json()["detail"]
+
+
+def test_a_wrong_repeat_resets_the_streak_and_partial_counts_as_a_mistake(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    _grade(client, doc, entry, ["teilweise", "offen"], monkeypatch)  # offen (leer) ist kein Fehler
+    assert [e["frage"] for e in logic.mistakes(DATA, doc)] == ["Was ist H0?"]
+    rep = _post(client, "/api/reader/wiederholen", pfad=doc).json()["runde"]
+    _grade(client, doc, rep, ["richtig"], monkeypatch)
+    rep = _post(client, "/api/reader/wiederholen", pfad=doc).json()["runde"]
+    again = _grade(client, doc, rep, ["falsch"], monkeypatch)["fehler"][0]
+    assert (again["falsch"], again["serie"], again["erledigt"]) == (2, 0, False)
+
+
+def test_mistakes_survive_wegklicken_and_can_be_deleted(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    graded = _grade(client, doc, entry, ["falsch", "falsch"], monkeypatch)
+    answer = client.delete("/api/reader/runde", headers=AUTH, params={"pfad": doc, "runde": entry["id"]}).json()
+    assert answer["runden"] == [] and len(answer["fehler"]) == 2  # die Fehlerliste bleibt
+    key = graded["fehler"][0]["id"]
+    removed = client.delete("/api/reader/fehler", headers=AUTH, params={"pfad": doc, "id": key}).json()
+    assert removed["stand"]["fehler"] == 1
+    assert client.delete("/api/reader/fehler", headers=AUTH, params={"pfad": EXAM, "id": key}).json()["fehler"] == []
+    assert len(logic.mistakes(DATA, doc)) == 1  # fremdes Dokument löscht nichts
+
+
+def test_mistakes_are_listed_per_course_and_move_with_a_rename(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    _grade(client, doc, entry, ["falsch", "richtig"], monkeypatch)
+    assert logic.course_stats(DATA, "Statistik")[DOC]["fehler"] == 1
+    assert logic.mistakes(DATA, course="Mathe") == []
+    logic.rename_folder(DATA, "Statistik", "Statistik I")
+    moved = logic.mistakes(DATA, course="Statistik I")
+    assert [e["pfad"] for e in moved] == [DOC.replace("Statistik/", "Statistik I/")]
+    assert moved[0]["id"] == logic.mistake_id(moved[0]["pfad"], "Was ist H0?")
 
 
 def test_discarding_a_round_removes_it_and_the_status(doc, fake_ai):
@@ -171,6 +250,8 @@ def test_reader_checks_token_path_and_input(doc, fake_ai):
     assert client.patch("/api/reader/runde", json={}).status_code == 403
     assert client.post("/api/reader/bewerten", json={}).status_code == 403
     assert client.post("/api/reader/altklausur", json={}).status_code == 403
+    assert client.post("/api/reader/wiederholen", json={"pfad": doc}).status_code == 403
+    assert client.delete("/api/reader/fehler", params={"pfad": doc, "id": "x"}).status_code == 403
     assert _post(client, "/api/reader/fragen", pfad="../../etc/passwd", seite=1).status_code == 404
     assert _post(client, "/api/reader/fragen", pfad=doc, seite=0).status_code == 422
     assert _post(client, "/api/reader/fragen", pfad=doc, seite=1, schwerpunkt="x" * 501).status_code == 422
@@ -180,7 +261,7 @@ def test_reader_checks_token_path_and_input(doc, fake_ai):
 def test_overview_reports_the_status_per_document_and_follows_a_rename(doc, fake_ai):
     client = TestClient(app)
     _post(client, "/api/reader/fragen", pfad=doc, seite=2, anzahl=2)
-    assert logic.course_stats(DATA, "Statistik") == {DOC: {"offen": 2, "richtig": 0, "gesamt": 0}}
+    assert logic.course_stats(DATA, "Statistik") == {DOC: {"offen": 2, "richtig": 0, "gesamt": 0, "fehler": 0}}
     assert logic.course_stats(DATA, "Mathe") == {}
     logic.rename_folder(DATA, "Statistik", "Statistik I")
     assert list(logic.course_stats(DATA, "Statistik I")) == [DOC.replace("Statistik/", "Statistik I/")]

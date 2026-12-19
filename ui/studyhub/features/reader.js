@@ -6,16 +6,19 @@
 // Seitenfeld in der Leiste: „Ich bin auf Seite N“. Ein Wechsel (Pfeile oder Zahl) lädt den Rahmen neu mit #page=N.
 // Fragen, Altklausuraufgabe und Bewertung: /api/reader/* (server/features/reader/). Jede Runde liegt je Dokument auf dem
 // Server (verlauf.json): Offene Fragen bleiben nach Schließen und Neustart, × wirft eine Runde weg, die Statusleiste im
-// Kopf zählt offene Fragen und richtige Antworten. Antworten der KI kommen nur über esc() ins HTML.
+// Kopf zählt offene Fragen, richtige Antworten und offene Fehler. Falsche und teilweise richtige Antworten stehen in der
+// Fehlerliste (fehler.json); „Fehler wiederholen“ stellt sie neu, zweimal richtig in Folge erledigt einen Fehler. Antworten der KI kommen nur über esc() ins HTML.
 // =====================================================
 
 const READER = {
   offen: false,
   pfad: "",
   seite: 1,
+  seiten: null, // Seitenzahl des Dokuments, null solange unbekannt (dann blättert der Reader ohne Grenze)
   vollbild: false, // das Fenster ging durch uns in den Vollbildmodus, also auch wieder beenden
   runden: [], // Verlauf des Dokuments vom Server, älteste zuerst: { id, art, seite, fragen, antworten, bewertung, … }
-  stand: { offen: 0, richtig: 0, gesamt: 0 },
+  stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 },
+  fehlerliste: [], // Einträge der Fehlerliste dieses Dokuments (nicht zu verwechseln mit fehler = Fehlermeldung)
   schwerpunkt: "", // Wunschfeld, gilt für die nächste Runde
   wartet: "", // "fragen" | "altklausur" | "bewerten", solange die KI arbeitet
   fehler: "",
@@ -32,12 +35,12 @@ READER.url = () =>
 
 READER.oeffnen = async function (pfad) {
   if (READER.offen) READER.schliessen();
-  Object.assign(READER, { offen: true, pfad, seite: 1, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0 }, wartet: "", fehler: "" });
+  Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "" });
   try {
     const verlauf = await api(`/api/reader/verlauf?pfad=${encodeURIComponent(pfad)}`);
-    READER.runden = verlauf.runden;
-    READER.stand = verlauf.stand;
-    READER.seite = verlauf.zuletzt || 1; // dort weiter, wo die letzte Runde war
+    READER.uebernehmen(verlauf);
+    READER.seiten = verlauf.seiten || null;
+    READER.seite = Math.min(verlauf.zuletzt || 1, READER.seiten || 9999); // dort weiter, wo die letzte Runde war
   } catch (_) { /* ohne Verlauf starten: der Server meldet sich beim ersten Knopfdruck */ }
   if (!READER.offen || READER.pfad !== pfad) return;
   const huelle = document.createElement("div");
@@ -121,9 +124,11 @@ READER.taste = function (e) {
 };
 
 READER.seiteSetzen = function (nr) {
-  const neu = Math.max(1, Math.min(9999, Math.round(Number(nr)) || 1));
+  const neu = Math.max(1, Math.min(READER.seiten || 9999, Math.round(Number(nr)) || 1));
   if (document.activeElement?.id === "reader-seitenfeld") document.activeElement.blur();
   if (neu === READER.seite) {
+    const feld = document.getElementById("reader-seitenfeld");
+    if (feld) feld.value = neu; // z. B. 99 getippt, letzte Seite ist 40
     READER.fokus();
     return;
   }
@@ -138,15 +143,34 @@ READER.seiteSetzen = function (nr) {
 const readerDatum = (zeit) => new Date(zeit * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
 
 READER.statusText = function () {
-  const { offen, richtig, gesamt } = READER.stand;
-  if (!offen && !gesamt) return "Noch keine Fragen";
-  return [offen ? `${offen} ${offen === 1 ? "Frage" : "Fragen"} offen` : "", gesamt ? `${richtig} von ${gesamt} richtig` : ""]
-    .filter(Boolean).join(" · ");
+  const { offen, richtig, gesamt, fehler } = READER.stand;
+  if (!offen && !gesamt && !fehler) return "Noch keine Fragen";
+  return [offen ? `${offen} ${offen === 1 ? "Frage" : "Fragen"} offen` : "", gesamt ? `${richtig} von ${gesamt} richtig` : "",
+    fehler ? `${fehler} Fehler offen` : ""].filter(Boolean).join(" · ");
+};
+
+// Fehlerliste des Dokuments: offene zuerst, erledigte gedämpft; Musterantwort aufklappbar, × entfernt den Eintrag
+READER.fehlerlisteZeichnen = function () {
+  if (!READER.fehlerliste.length) return "";
+  const offen = READER.fehlerliste.filter((e) => !e.erledigt);
+  const zeile = (e) => `
+    <li class="reader-fehler-eintrag ${e.erledigt ? "ist-erledigt" : ""}">
+      <p class="reader-frage-text">${esc(e.frage)} <span class="klein">(Seite ${e.seite})</span></p>
+      <p class="klein">${e.erledigt ? "Erledigt" : `${e.falsch}× falsch · ${e.serie || 0} von 2 richtig wiederholt`}</p>
+      <details><summary>Musterantwort</summary><p>${esc(e.musterantwort)}</p></details>
+      <button class="icon-knopf klein-knopf" data-aktion="reader-fehler-loeschen" data-id="${esc(e.id)}"
+        aria-label="Eintrag aus der Fehlerliste entfernen" title="Aus der Liste entfernen">${icon("schliessen", 14)}</button>
+    </li>`;
+  const geordnet = [...offen, ...READER.fehlerliste.filter((e) => e.erledigt)];
+  return `<details class="reader-fehlerliste"><summary>Fehlerliste (${offen.length} offen)</summary>
+    <ul class="reader-fehler-liste">${geordnet.map(zeile).join("")}</ul></details>`;
 };
 
 READER.rundeZeichnen = function (r) {
   const b = r.bewertung;
-  const titel = `${r.art === "altklausur" ? "Altklausuraufgabe" : "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
+  const titel = r.art === "wiederholung"
+    ? `Fehler wiederholen · ${readerDatum(r.zeit)}`
+    : `${r.art === "altklausur" ? "Altklausuraufgabe" : "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
   const fragen = r.fragen.map((f, i) => {
     const urteil = b?.bewertung[i];
     return `
@@ -188,7 +212,7 @@ READER.leisteZeichnen = function () {
     <div class="reader-seitenwahl">
       <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="-1" aria-label="Eine Seite zurück" title="Eine Seite zurück">${icon("pfeil", 16)}</button>
       <label>Ich bin auf Seite
-        <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="9999" inputmode="numeric" value="${READER.seite}"></label>
+        <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="${READER.seiten || 9999}" inputmode="numeric" value="${READER.seite}"></label>
       <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="1" aria-label="Eine Seite weiter" title="Eine Seite weiter">${icon("pfeil", 16)}</button>
     </div>
     <p class="klein">Pfeiltasten: → ↓ weiter, ← ↑ zurück. Blätterst du in der Anzeige selbst, trag die Seite hier ein.</p>
@@ -198,10 +222,12 @@ READER.leisteZeichnen = function () {
     <div class="reader-start">
       <button class="pille" data-aktion="reader-fragen" ${READER.wartet ? "disabled" : ""}>Fragen zu Seite ${READER.seite}</button>
       <button class="knopf-hell" data-aktion="reader-altklausur" ${READER.wartet ? "disabled" : ""}>Altklausuraufgabe</button>
+      ${READER.stand.fehler ? `<button class="knopf-hell" data-aktion="reader-wiederholen" ${READER.wartet ? "disabled" : ""}>Fehler wiederholen (${READER.stand.fehler})</button>` : ""}
     </div>
     ${READER.wartet ? `<p class="chat-wartet" role="status">${icon("funken", 16)} ${wartetText}</p>` : ""}
     ${READER.fehler ? `<p class="reader-fehler" role="alert">${esc(READER.fehler)}</p>` : ""}
     ${neu.length ? READER.rundeZeichnen(neu[0]) : ""}
+    ${READER.fehlerlisteZeichnen()}
     ${aelter.length ? `<details class="reader-frueher"><summary>Frühere Runden (${aelter.length})</summary>${aelter.map((r) => READER.rundeZeichnen(r)).join("")}</details>` : ""}`;
 };
 
@@ -218,6 +244,7 @@ READER.antwortenLesen = function () {
 READER.uebernehmen = function (antwort) {
   READER.runden = antwort.runden;
   READER.stand = antwort.stand;
+  READER.fehlerliste = antwort.fehler || [];
 };
 
 // Neue Runde: Fragen oder Altklausuraufgabe zur aktuellen Seite
@@ -236,6 +263,30 @@ READER.starten = async function (weg, art) {
   READER.wartet = "";
   READER.leisteZeichnen();
   if (!READER.fehler) document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
+};
+
+// Wiederholungsrunde aus den offenen Fehlern dieses Dokuments (der Server fragt keine KI: die Fragen stehen schon da)
+READER.wiederholen = async function () {
+  if (READER.wartet) return;
+  READER.antwortenLesen();
+  READER.fehler = "";
+  try {
+    READER.uebernehmen(await api("/api/reader/wiederholen", { method: "POST", body: { pfad: READER.pfad } }));
+  } catch (fehler) {
+    READER.fehler = fehler.message;
+  }
+  READER.leisteZeichnen();
+  if (!READER.fehler) document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
+};
+
+READER.fehlerLoeschen = async function (id) {
+  READER.antwortenLesen();
+  try {
+    READER.uebernehmen(await api(`/api/reader/fehler?pfad=${encodeURIComponent(READER.pfad)}&id=${encodeURIComponent(id)}`, { method: "DELETE" }));
+  } catch (fehler) {
+    READER.fehler = fehler.message;
+  }
+  READER.leisteZeichnen();
 };
 
 READER.pruefen = async function (id) {
@@ -284,8 +335,9 @@ READER.entwurfSichern = function (feld) {
 // Kleine Anzeige an der Datei im Tab „Dokumente“, z. B. „Reader: 2 offen · 3 von 4 richtig“
 function readerChip(m, f) {
   const stand = MODUL_DETAILS[m.id]?.features?.reader?.stand?.[f.pfad];
-  if (!stand || (!stand.offen && !stand.gesamt)) return "";
-  const text = [stand.offen ? `${stand.offen} offen` : "", stand.gesamt ? `${stand.richtig}/${stand.gesamt} richtig` : ""].filter(Boolean).join(" · ");
+  if (!stand || (!stand.offen && !stand.gesamt && !stand.fehler)) return "";
+  const text = [stand.offen ? `${stand.offen} offen` : "", stand.gesamt ? `${stand.richtig}/${stand.gesamt} richtig` : "",
+    stand.fehler ? `${stand.fehler} Fehler` : ""].filter(Boolean).join(" · ");
   return `<span class="dok-status" title="Fragen im Reader">${icon("funken", 14)} ${esc(text)}</span>`;
 }
 
@@ -313,6 +365,8 @@ FEATURES.register({
     "reader-blaettern": (ds) => READER.seiteSetzen(READER.seite + Number(ds.schritt)),
     "reader-fragen": () => READER.starten("fragen", "fragen"),
     "reader-altklausur": () => READER.starten("altklausur", "altklausur"),
+    "reader-wiederholen": () => READER.wiederholen(),
+    "reader-fehler-loeschen": (ds) => READER.fehlerLoeschen(ds.id),
     "reader-pruefen": (ds) => READER.pruefen(ds.runde),
     "reader-verwerfen": (ds) => READER.verwerfen(ds.runde),
   },
