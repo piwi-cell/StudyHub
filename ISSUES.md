@@ -372,6 +372,15 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Fortschritt oben rechts neben dem Kursnamen; große Lernplan-Karte im Tab entfällt (damit auch ihr Einklappen aus H36), Übersicht ohne doppelte Prozentzahl, engere Abstände
 - [ ] Am Mac: Tab Dokumente und Übersicht hell und dunkel ansehen, Datei neu einsortieren
 
+### H38 · Reader: Dokument im Vollbild mit „Teste mich zu Seite N“ (Stufe 1)
+**Branch:** `claude/project-thread-eulqth` (aufbauend auf PR #56, H37) · Wunsch Michael 19.12.
+
+- [x] Baustein `reader` (Werkzeug, ab Werk aus): ein Klick auf eine PDF im Tab „Dokumente“ oder in der Suche öffnet sie im App-Fenster im Vollbild (Esc schließt, „In Vorschau öffnen“ bleibt); ohne den Baustein öffnet wie bisher die Vorschau-App
+- [x] Seitenleiste „Teste mich“: Seitenfeld „Ich bin auf Seite N“ (Pfeile oder Zahl, springt per `#page=N`), 4 Fragen zu den letzten drei Seiten bis N (Material: Seiten 1 bis N), Antworten tippen, Bewertung je Frage mit Musterantwort; zustandslos (`POST /api/reader/fragen`, `/api/reader/bewerten`)
+- [x] Keine neue Abhängigkeit, keine automatische Seitenerkennung (PDF.js nur nach Freigabe, Stufe 2)
+- [ ] Am Mac prüfen: PDF erscheint im Rahmen des App-Fensters (WKWebView) und springt auf `#page=N`; Vollbild hin und zurück; hell und dunkel; Baustein im Katalog einschalten
+- Noch nicht Teil von Stufe 1: „Passende Übung/Altklausuraufgabe zu Seite N“ (braucht Aufgabenindex und Aufgabenpool-Schema), GoodNotes-Rückweg
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

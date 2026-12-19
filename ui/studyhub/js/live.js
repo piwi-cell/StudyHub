@@ -296,12 +296,20 @@ LIVE.klick = async function (ds) {
       break;
 
     case "live-dokument":
+      if (typeof READER !== "undefined" && READER.kannOeffnen(LIVE.pfade[ds.id])) { // Baustein Reader: im App-Fenster statt in der Vorschau
+        READER.oeffnen(LIVE.pfade[ds.id]);
+        break;
+      }
       zeigeToast("Wird in der Vorschau geöffnet …");
       api("/api/open", { method: "POST", body: { path: LIVE.pfade[ds.id] } }).catch((f) => zeigeToast(f.message));
       break;
 
     case "live-suche-oeffnen":
       sucheSchliessen();
+      if (typeof READER !== "undefined" && READER.kannOeffnen(ds.pfad)) {
+        READER.oeffnen(ds.pfad);
+        break;
+      }
       zeigeToast("Wird in der Vorschau geöffnet …");
       api("/api/open", { method: "POST", body: { path: ds.pfad } }).catch((f) => zeigeToast(f.message));
       break;
