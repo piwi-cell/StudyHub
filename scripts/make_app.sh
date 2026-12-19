@@ -36,6 +36,9 @@ cat > "$APP/Contents/Info.plist" <<PLIST
   <key>CFBundleShortVersionString</key><string>$VERSION</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <!-- Das Startprogramm ist ein Skript. Ohne diese Angabe startet macOS es auf Apple-Chips im Intel-Modus (Rosetta),
+       und das von StudyHub geöffnete Chrome erbt ihn: ecoreps blieb minutenlang weiß (Fehlerbild F34) -->
+  <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>
   <!-- Videokarten in ecoreps-PDFs verlinken auf studyhub://video/<kurs>/<vimeo-id> (server/ecoreps/videos.py) -->
   <key>CFBundleURLTypes</key>
   <array>
