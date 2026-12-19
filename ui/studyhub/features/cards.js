@@ -1,5 +1,5 @@
 // =====================================================
-// Baustein „Karteikarten“ (Tab im Kurs, Kachel in der Übersicht): Lernrunde mit SM-2, Anki, Textdateien
+// Baustein „Karteikarten“ (Tab im Kurs, Hinweis „fällig“ im Kopfband): Lernrunde mit SM-2, Anki, Textdateien
 //
 // Daten: /api/studyhub → details[<Modul>].features.cards = { liste, faellig, gesamt, naechste }
 // (server/features/cards/). Jede Karte nennt ihre Datei (pfad); Thema und Lernplan-Eintrag ordnet
@@ -54,36 +54,12 @@ async function karteSpeichern(modulId, karte, wert) {
   }
 }
 
-// ---------- Kachel „Karteikarten“ (Tab „Übersicht“) ----------
+// ---------- Hinweis „Karten fällig“ im Kopfband des Kurses ----------
 
-function widgetKarteikarten(m, d) {
+function chipKarten(m, d) {
   const k = kartenVon(d);
-  if (!k.gesamt) {
-    return `
-      <article class="widget glas widget-karten">
-        ${widgetKopf("Karteikarten", "karten", m.id, "karteikarten")}
-        <p>Noch keine Karteikarten. Sie entstehen aus der Zusammenfassung.</p>
-        <a class="pille" href="#/modul/${m.id}/zusammenfassung">Zur Zusammenfassung ${icon("pfeil", 18)}</a>
-      </article>`;
-  }
-  const ersteKarte = k.liste.find((x) => x.frage === k.beispielFrage) || k.liste[0];
-  const thema = d.themen.find((t) => t.nr === ersteKarte.thema);
-  return `
-    <article class="widget glas widget-karten">
-      ${widgetKopf("Karteikarten", "karten", m.id, "karteikarten")}
-      <div class="karten-stapel" aria-hidden="true">
-        <span></span><span></span>
-        <div class="karte-vorschau">
-          <span class="mini">${thema ? `Thema ${thema.nr} · ${thema.titel}` : ersteKarte.quelle}</span>
-          ${k.beispielFrage}
-        </div>
-      </div>
-      <div>
-        <p class="karten-zahl"><span class="zahl-gross">${k.faellig}</span><span>fällig</span></p>
-        <p class="klein">von ${k.gesamt} Karten${k.faellig || k.naechste == null ? "" : ` · nächste in ${k.naechste} T.`}</p>
-      </div>
-      <a class="pille" href="#/modul/${m.id}/karteikarten">Lernen starten ${icon("pfeil", 18)}</a>
-    </article>`;
+  if (!k.faellig) return "";
+  return `<a class="badge badge-knopf" href="#/modul/${m.id}/karteikarten" title="Lernrunde starten">${icon("karten", 14)} ${anzahl(k.faellig, "Karte", "Karten")} fällig</a>`;
 }
 
 // ---------- Tab „Karteikarten“ ----------
@@ -358,7 +334,7 @@ FEATURES.register({
   id: "cards",
   kursTabs: [{ id: "karteikarten", name: "Karteikarten", icon: "karten", gruppe: "Lernen", rang: 10, zeichnen: tabKarteikarten }],
   name: "Karteikarten",
-  widgets: [{ id: "karteikarten", rang: 20, zeichnen: widgetKarteikarten }],
+  kopfChips: [{ id: "karteikarten", rang: 10, zeichnen: chipKarten }],
   themaKnoepfe: [
     { ort: "aktionen", zeichnen: kartenKnopf },
     { ort: "weitergabe", zeichnen: kartenWeitergeben },
