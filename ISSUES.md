@@ -431,6 +431,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Über die App zeigt eine vom installierten Code abgeleitete Kennung neben der Versionsnummer.
 - [x] Die Kennung funktioniert auch in einer Installation ohne Git.
 
+### H45 · Zeitgesteuerte Probeklausur pro Kurs
+
+- [x] Kurs-Tab „Probeklausur“ bei aktivem Reader. Bis zu drei Originalaufgaben aus lesbaren Übungsblättern und Altklausuren.
+- [x] Bearbeitungszeit wählbar. Antworten bleiben nach einem Neustart erhalten, die Frist läuft weiter.
+- [x] Bei Abgabe oder Zeitablauf werden die gesicherten Antworten ausgewertet. Feedback und Quellen erscheinen danach.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

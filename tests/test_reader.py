@@ -341,3 +341,70 @@ def test_overview_reports_the_status_per_document_and_follows_a_rename(doc, fake
 def test_reader_is_off_by_default(doc, fake_ai):
     core.save_config({**core.load_config(), "features": {}})
     assert _post(TestClient(app), "/api/reader/fragen", pfad=doc, seite=1).status_code == 404
+
+
+def test_mock_exam_restores_saved_answers_and_ignores_late_changes(doc, monkeypatch):
+    from types import SimpleNamespace
+
+    from features.reader import mock_exam
+
+    clock = SimpleNamespace(time=lambda: 1000)
+    monkeypatch.setattr(mock_exam, "time", clock)
+    calls = []
+
+    def evaluate(provider, system, prompt, schema, model):
+        calls.append(prompt)
+        return {"bewertung": [{"urteil": "richtig", "rueckmeldung": "Richtig.", "musterantwort": "H0 testen."}]}
+
+    monkeypatch.setattr(ai, "complete", evaluate)
+    client = TestClient(app)
+    url = "/api/reader/probeklausur?kurs=Statistik"
+    start = _post(client, url, minuten=15)
+    assert start.status_code == 200
+    attempt = start.json()["versuch"]
+    assert attempt["ende"] == 1900
+    assert len(attempt["aufgaben"]) == 1
+    assert attempt["aufgaben"][0]["quelle"] == "Klausur 2023.pdf, S. 1"
+    assert _post(client, url, minuten=15).status_code == 400
+    assert _post(client, "/api/reader/probeklausur?kurs=Anderer Kurs", minuten=15).status_code == 404
+
+    answers = {"id": attempt["id"], "antworten": ["Entwurf vor Fristablauf"]}
+    saved = client.patch(url, headers=AUTH, json=answers)
+    assert saved.status_code == 200
+    assert client.get(url, headers=AUTH).json()["versuch"]["antworten"] == answers["antworten"]
+
+    clock.time = lambda: 1900
+    finish_url = "/api/reader/probeklausur/auswerten?kurs=Statistik"
+    late = {"id": attempt["id"], "antworten": ["Zu spät"]}
+    finished = _post(client, finish_url, **late)
+    assert finished.status_code == 200
+    assert finished.json()["versuch"]["antworten"] == answers["antworten"]
+    assert finished.json()["versuch"]["bewertung"][0]["urteil"] == "richtig"
+    assert "Entwurf vor Fristablauf" in calls[0] and "Zu spät" not in calls[0]
+    assert _post(client, finish_url, **late).json() == finished.json()
+    assert len(calls) == 1
+    assert _post(client, url, minuten=15).status_code == 200
+    assert client.patch(url, headers=AUTH, json=answers).status_code == 400
+
+
+def test_mock_exam_can_retry_evaluation_after_provider_failure(doc, monkeypatch):
+    client = TestClient(app)
+    url = "/api/reader/probeklausur?kurs=Statistik"
+    finish_url = "/api/reader/probeklausur/auswerten?kurs=Statistik"
+    attempt = _post(client, url).json()["versuch"]
+
+    def fail(*args):
+        raise ai.AIError("Testfehler")
+
+    monkeypatch.setattr(ai, "complete", fail)
+    answer = {"id": attempt["id"], "antworten": ["Meine Antwort"]}
+    assert _post(client, finish_url, **answer).status_code == 400
+    stored = client.get(url, headers=AUTH).json()["versuch"]
+    assert stored["abgegeben"] and stored["bewertung"] is None
+    assert stored["antworten"] == answer["antworten"]
+
+    monkeypatch.setattr(ai, "complete", lambda *args: {"bewertung": [{"urteil": "teilweise"}]})
+    retry = _post(client, finish_url, id=attempt["id"], antworten=["Neuer Text"])
+    assert retry.status_code == 200
+    assert retry.json()["versuch"]["antworten"] == answer["antworten"]
+    assert retry.json()["versuch"]["bewertung"] == [{"urteil": "teilweise"}]
