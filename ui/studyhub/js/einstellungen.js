@@ -636,3 +636,40 @@ document.addEventListener("submit", async (e) => {
       break;
   }
 });
+
+// ---------- Karten gleichmäßig auf Spalten verteilen ----------
+// CSS-Spalten füllen links voll, wenn einzelne Karten lang sind (KI, Bausteine). Hier kommt jede Karte der
+// Reihe nach in die gerade kürzeste Spalte; Spaltenzahl nach Breite (ab 380 px je Spalte, höchstens 3).
+function einstellungenAusgleichen() {
+  const raster = document.querySelector(".einst-raster");
+  if (!raster) return;
+  const karten = [...raster.querySelectorAll(".einst-karte")];
+  karten.forEach((k, i) => { if (!k.dataset.reihe) k.dataset.reihe = i; });
+  karten.sort((a, b) => a.dataset.reihe - b.dataset.reihe);
+  const breite = raster.clientWidth;
+  const anzahl = Math.max(1, Math.min(3, Math.floor((breite + 16) / (380 + 16))));
+  if (raster.dataset.spalten === String(anzahl) && raster.dataset.breite === String(breite)) return;
+  const fokus = document.activeElement;
+  const spalten = Array.from({ length: anzahl }, () => Object.assign(document.createElement("div"), { className: "einst-spalte" }));
+  const hoehe = new Array(anzahl).fill(0);
+  const hoehen = karten.map((k) => k.offsetHeight); // vor dem Umhängen messen (gleiche Breite je Spalte)
+  karten.forEach((k, i) => {
+    const ziel = hoehe.indexOf(Math.min(...hoehe));
+    spalten[ziel].appendChild(k);
+    hoehe[ziel] += hoehen[i] + 16;
+  });
+  raster.replaceChildren(...spalten);
+  raster.classList.add("verteilt");
+  raster.dataset.spalten = anzahl;
+  raster.dataset.breite = breite;
+  if (fokus && fokus !== document.activeElement && document.contains(fokus)) fokus.focus({ preventScroll: true });
+}
+
+new MutationObserver(() => {
+  const raster = document.querySelector(".einst-raster:not(.verteilt)");
+  if (raster) einstellungenAusgleichen();
+}).observe(document.getElementById("inhalt"), { childList: true, subtree: true });
+window.addEventListener("resize", () => {
+  const raster = document.querySelector(".einst-raster.verteilt");
+  if (raster) { raster.classList.remove("verteilt"); einstellungenAusgleichen(); }
+});

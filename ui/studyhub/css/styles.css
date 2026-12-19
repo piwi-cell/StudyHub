@@ -1631,6 +1631,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Spalten statt Raster: Karten unterschiedlicher Höhe lassen keine Lücken */
 .einst-raster { columns: 2 380px; column-gap: 16px; }
+/* nach dem Verteilen (einstellungenAusgleichen in einstellungen.js): eigene Spalten, gleichmäßig gefüllt */
+.einst-raster.verteilt { columns: auto; display: flex; gap: 16px; align-items: flex-start; }
+.einst-spalte { flex: 1 1 0; min-width: 0; }
 .einst-karte { display: flex; flex-direction: column; gap: 12px; padding: 24px; min-width: 0;
   break-inside: avoid; margin-bottom: 16px; }
 .einst-karte .segment { flex-wrap: wrap; border-radius: var(--r-20); }
@@ -2033,8 +2036,10 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 0 9999px rgba(0, 0, 0, 0.5);
   transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
 }
-.tour-blase { position: fixed; width: 340px; padding: 14px 16px; border-radius: 14px; }
+.tour-blase { position: fixed; width: 360px; box-sizing: border-box; padding: 14px 16px; border-radius: 14px; }
 .tour-blase p { margin: 0 0 12px; line-height: 1.4; }
-.tour-knoepfe { display: flex; align-items: center; gap: 8px; }
+.tour-knoepfe { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 8px; }
+.tour-knoepfe button { min-height: 36px; padding: 0 14px; } /* kompakt, damit alle Knöpfe in die Blase passen */
 .tour-knoepfe .klein { margin-right: auto; white-space: nowrap; }
+.tour-knoepfe button:focus-visible { outline-offset: 0; } /* Ring liegt am Knopf an, keine Lücke */
 @media (prefers-reduced-motion: reduce) { .tour-loch { transition: none; } }

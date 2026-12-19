@@ -3,6 +3,7 @@
 //
 // Schritte: ein paar feste des Kerns, danach die der eingeschalteten Bausteine (FEATURES.tour(), Feld `tour`
 // in FEATURES.register). Ein Schritt erscheint nur, wenn sein Ziel auf der aktuellen Seite sichtbar ist.
+// Jederzeit: Knopf „?“ oben rechts (#tour-knopf), Einstellungen › Über die App, Adresse #/tour (Menüleiste).
 // Gesehen merkt sich der Server (config.json → tour_gesehen, PATCH /api/settings).
 // Bedienung: „Weiter“ bzw. Enter/→, „Zurück“ bzw. ←, „Beenden“ bzw. Esc.
 // =====================================================
@@ -12,6 +13,7 @@ const TOUR = (() => {
     { ziel: "#sidebar .modul-link", text: "Deine Kurse aus ILIAS: je Kurs Dokumente, Zusammenfassungen und Lernplan." },
     { ziel: "#suche", text: "Suche in allen Dokumenten, auch im Text der PDFs." },
     { ziel: "#sync-knopf", text: "Abgleich mit ILIAS von Hand starten. Sonst läuft er von selbst im Hintergrund." },
+    { ziel: "#tour-knopf", text: "Diese Tour kannst du hier jederzeit wieder ansehen." },
     { ziel: "#avatar", text: "Einstellungen: Zugang, Zielordner, KI und Bausteine zum Dazuschalten." },
   ];
   let schritte = [];
@@ -42,7 +44,7 @@ const TOUR = (() => {
     const r = s.el.getBoundingClientRect();
     const rand = 6;
     const unten = r.bottom + 180 < window.innerHeight; // Blase unter dem Ziel, sonst darüber
-    const links = Math.min(Math.max(12, r.left), window.innerWidth - 352);
+    const links = Math.min(Math.max(12, r.left), window.innerWidth - 372);
     ebene.innerHTML = `
       <div class="tour-loch" style="top:${r.top - rand}px;left:${r.left - rand}px;width:${r.width + 2 * rand}px;height:${r.height + 2 * rand}px"></div>
       <div class="tour-blase glas-stark" style="left:${links}px;${unten ? `top:${r.bottom + 14}px` : `bottom:${window.innerHeight - r.top + 14}px`}">
@@ -106,6 +108,15 @@ const TOUR = (() => {
     event.stopImmediatePropagation(); // nicht auch die Tastenkürzel der App
     taste();
   }, true);
+
+  // #/tour (z. B. aus der Menüleiste): zur Startseite und Tour zeigen
+  function perAdresse() {
+    if (location.hash !== "#/tour") return;
+    location.hash = "#/";
+    setTimeout(starten, 600);
+  }
+  window.addEventListener("hashchange", perAdresse);
+  perAdresse();
 
   window.addEventListener("resize", () => { if (document.getElementById("tour")) zeichnen(); });
 

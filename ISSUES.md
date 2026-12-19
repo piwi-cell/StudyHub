@@ -290,6 +290,7 @@ Schritt 3 · Oberfläche
 - [x] Schritte: Kern (Kurse, Suche, Abgleich, Einstellungen) plus `tour` der eingeschalteten Bausteine, nur sichtbare Ziele
 - [x] Einmal automatisch nach der Einrichtung (`tour_gesehen` in `config.json`), sonst über Einstellungen › Über die App
 - [ ] Am Mac: Tour im App-Fenster einmal durchklicken
+- [x] Nachbesserung 19.12.: Knöpfe passen in die Sprechblase (Weiter ragte heraus), Knopf „?“ oben rechts und Eintrag in der Menüleiste starten die Tour jederzeit
 
 ### H27 · Lernseiten statt Plus-Knopf (offen, von Claude angelegt)
 **Branch:** `claude/project-thread-u8s6vy` · Wunsch Michael 17.12.

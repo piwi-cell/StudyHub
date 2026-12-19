@@ -18,7 +18,7 @@ def test_entries_follow_the_status():
     ready = {"configured": True, "target_dir": "/Ziel", "last_sync": "2026-12-19 09:55 · abgeglichen, 2 neu"}
     assert _titles(ready) == [("Zuletzt: 2026-12-19 09:55 · abgeglichen, 2 neu", None), ("Jetzt abgleichen", "sync"),
                               ("Bibliotheksordner öffnen", "folder"), ("StudyHub öffnen", "open"),
-                              ("Einstellungen …", "settings"), ("Beenden", "quit")]
+                              ("Tour: Wo ist was?", "tour"), ("Einstellungen …", "settings"), ("Beenden", "quit")]
     running = _titles(ready | {"running": True, "progress": {"text": "3 von 8 Kursen fertig · 1:20"}})
     assert running[:2] == [("Abgleich läuft · 3 von 8 Kursen fertig · 1:20", None), ("Jetzt abgleichen", None)]
     assert _titles(ready | {"sync_error": "ILIAS nicht erreichbar"})[0][0].startswith("Abgleich fehlgeschlagen")
@@ -35,11 +35,11 @@ def test_actions_use_the_api_and_open_urls():
             return {"target_dir": "/Ziel"} if path == "/api/status" else {"started": True}
 
     handlers = menubar.actions(FakeApi(), opened.append, folders.append, "http://127.0.0.1:1/ui?t=x")
-    for name in ("sync", "folder", "open", "settings", "setup"):
+    for name in ("sync", "folder", "open", "settings", "setup", "tour"):
         handlers[name]()
     assert calls == [("POST", "/api/sync"), ("GET", "/api/status")] and folders == ["/Ziel"]
     assert opened == ["http://127.0.0.1:1/ui?t=x", "http://127.0.0.1:1/ui?t=x#/einstellungen",
-                      "http://127.0.0.1:1/ui?t=x#/einrichtung"]
+                      "http://127.0.0.1:1/ui?t=x#/einrichtung", "http://127.0.0.1:1/ui?t=x#/tour"]
 
 
 def test_api_returns_none_when_the_server_is_gone():
