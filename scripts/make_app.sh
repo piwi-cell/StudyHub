@@ -62,7 +62,11 @@ if [ ! -x "\$PROJECT/.venv/bin/python" ]; then
 fi
 cd "\$PROJECT"
 echo "--- \$(date '+%Y-%m-%d %H:%M:%S') Start" >> "\$LOG"
-exec "\$PROJECT/.venv/bin/python" "\$PROJECT/main.py" "\$@" >> "\$LOG" 2>&1
+# Apple-Chip: immer nativ weiterstarten. macOS kann die App trotz LSArchitecturePriority im Intel-Modus öffnen,
+# und Chrome (ecoreps-Anmeldung) erbt ihn von hier (Fehlerbild F34)
+NATIV=()
+[ "\$(/usr/sbin/sysctl -n hw.optional.arm64 2>/dev/null)" = 1 ] && NATIV=(/usr/bin/arch -arm64)
+exec \${NATIV[@]+"\${NATIV[@]}"} "\$PROJECT/.venv/bin/python" "\$PROJECT/main.py" "\$@" >> "\$LOG" 2>&1
 LAUNCHER
 chmod +x "$APP/Contents/MacOS/StudyHub"
 # Selbst gebaut, nicht heruntergeladen: Quarantäne-Vermerke kopierter Dateien (z. B. aus einem ZIP) entfernen

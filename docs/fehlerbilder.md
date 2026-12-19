@@ -252,6 +252,6 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 ### F34 · ecoreps-Anmeldefenster bleibt weiß und lädt minutenlang
 - **Symptom:** Einstellungen › ecoreps › „Anmelden“ öffnet Chrome, die Seite bleibt weiß und lädt; die CPU ist ausgelastet.
 - **Erkennung:** Aktivitätsanzeige, Spalte „Art“: das von StudyHub gestartete Chrome steht auf „Intel“, obwohl der Mac einen Apple-Chip hat.
-- **Ursache:** StudyHub.app startet über ein Skript. Ohne `LSArchitecturePriority` in der `Info.plist` startet macOS es unter Rosetta, und Chrome erbt den Intel-Modus.
-- **Prüfung:** `plutil -p ~/Applications/StudyHub.app/Contents/Info.plist` zeigt `LSArchitecturePriority` mit `arm64` zuerst.
+- **Ursache:** StudyHub.app startet über ein Skript. Ohne `LSArchitecturePriority` in der `Info.plist` startet macOS es unter Rosetta, und Chrome erbt den Intel-Modus. Auch mit der Angabe kann macOS die App im Intel-Modus öffnen (Mac-Test 19.12.2026); deshalb startet das Skript Python über `arch -arm64`.
+- **Prüfung:** `plutil -p ~/Applications/StudyHub.app/Contents/Info.plist` zeigt `LSArchitecturePriority` mit `arm64` zuerst; `Contents/MacOS/StudyHub` enthält `arch -arm64`.
 - **Lösung:** StudyHub aktualisieren (`scripts/install.sh` baut die App neu) und neu starten.
