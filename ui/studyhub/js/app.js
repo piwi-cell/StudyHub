@@ -32,6 +32,9 @@ const zustand = {
   offeneBereiche: new Set(["tut3"]),
   offeneNotizen: new Set(),
   ausgeblendetOffen: new Set(), // Module, deren Liste „Ausgeblendet“ aufgeklappt ist
+  // Tab „Dokumente“: zugeklappte Dokumentgruppen ("<Modul>|<Gruppe>") und Lernplan-Karten ("<Modul>|lernplan"),
+  // bleibt über Neustarts erhalten (localStorage)
+  zugeklappt: new Set(JSON.parse(localStorage.getItem("studyhub.zugeklappt") || "[]")),
 
   // Zusammenfassung
   thema: { fima: 3 }, // gerade geöffnetes Thema pro Modul
@@ -669,6 +672,7 @@ function tabDokumenteLernplan(m, d) {
   const dateien = alleDateien(d);
   const neu = dateien.filter((f) => f.neu).length;
   const stand = lernstand(m.id);
+  const lernplanOffen = !zustand.zugeklappt.has(`${m.id}|lernplan`);
   const filter = [
     { id: "alles", name: "Alles" },
     { id: "offen", name: "Noch nicht erledigt" },
@@ -688,13 +692,17 @@ function tabDokumenteLernplan(m, d) {
         ? `<span class="mini-balken" aria-hidden="true"><span style="width:${(z.erledigt / z.gesamt) * 100}%"></span></span>
            <span class="klein">${z.erledigt} / ${z.gesamt} erledigt</span>`
         : `<span class="klein">${g.dateien.length} ${g.dateien.length === 1 ? "Datei" : "Dateien"}</span>`;
+      const schluessel = `${m.id}|${g.gruppe}`;
+      const offen = !zustand.zugeklappt.has(schluessel);
+      const listeId = `gruppe-${m.id}-${g.gruppe.replace(/[^\p{L}\p{N}]+/gu, "-")}`;
       return `
         <section class="dok-gruppe" aria-label="${g.gruppe}">
-          <div class="abschnitt-kopf dok-gruppe-kopf">
-            <h2>${g.gruppe}</h2>
+          <button class="abschnitt-kopf dok-gruppe-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(schluessel)}"
+            data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
+            <h2>${icon("chevron", 16)} ${g.gruppe}</h2>
             <span class="dok-gruppe-stand">${zahl}</span>
-          </div>
-          <ul class="glas liste-karte liste-zeilen">${sichtbar.map((f) => dokumentZeile(m, f)).join("")}</ul>
+          </button>
+          <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, f)).join("") : ""}</ul>
         </section>`;
   };
 
@@ -745,11 +753,13 @@ function tabDokumenteLernplan(m, d) {
 
   return `
     <div class="tab-inhalt">
+      ${lernplanOffen ? `
       <section class="lp-kopf glas mit-aura">
         <div class="aura" aria-hidden="true"></div>
         ${ring(stand.prozent, 96, 8)}
         <div class="lp-kopf-text">
-          <h2>Lernplan</h2>
+          <h2><button class="klapp-kopf lp-klapp" data-aktion="klappen" data-schluessel="${m.id}|lernplan" data-fokus="klapp-lernplan"
+            aria-expanded="true" title="Lernplan einklappen">${icon("chevron", 16)} Lernplan</button></h2>
           <p class="lp-kopf-zahl"><b>${stand.prozent} %</b> · ${stand.erledigt} von ${stand.gesamt} Dateien erledigt</p>
           <div class="lp-kopf-chips">
             <span class="status status-erledigt">${stand.erledigt} erledigt</span>
@@ -758,21 +768,24 @@ function tabDokumenteLernplan(m, d) {
           </div>
           <p class="klein">${anzahl(dateien.filter((f) => !f.eigen).length, "Datei", "Dateien")} aus ILIAS · ${dateien.filter((f) => f.eigen).length} eigene · ${neu} neu · sortiert nach Vorlesung, Tutorium und Übung</p>
         </div>
-      </section>
+      </section>` : `
+      <button class="lp-kopf-klein glas klapp-kopf" data-aktion="klappen" data-schluessel="${m.id}|lernplan" data-fokus="klapp-lernplan"
+        aria-expanded="false" title="Lernplan aufklappen">
+        ${icon("chevron", 16)} <b>Lernplan</b> <span class="klein">${stand.prozent} % · ${stand.erledigt} von ${stand.gesamt} erledigt · ${stand.nochmal} nochmal üben · ${neu} neu</span>
+      </button>`}
 
       <div class="lp-werkzeuge">
-        <div class="segment" role="group" aria-label="Dateien filtern">${filter}</div>
-        <p class="klein">Haken setzen: erledigt · Chip antippen: offen → in Arbeit → erledigt → nochmal üben · Name öffnet die Datei</p>
-      </div>
-      <div class="hochladen-zeile">
-        <button class="knopf-hell" data-aktion="live-hochladen" data-modul="${m.id}">${icon("plus", 18)} Eigene Dateien hinzufügen</button>
-        <span class="klein">oder Dateien ins Fenster ziehen · landen unter „Eigene Dateien“</span>
-      </div>
-      <div class="hochladen-zeile">
-        <button class="knopf-hell" data-aktion="live-projektpaket" data-modul="${m.id}" ${zustand.projektpaketLaeuft ? "disabled" : ""}>
-          ${icon("funken", 18)} ${zustand.projektpaketLaeuft ? "Projektpaket wird erstellt …" : "Projektpaket für Claude"}</button>
-        <button class="knopf-hell" data-aktion="live-projektpaket-zeigen" data-modul="${m.id}">Im Finder zeigen</button>
-        <span class="klein">alle Unterlagen vollständig als Markdown mit Ankern wie [VL03 · F12] · den Kursordner in ein Claude-Projekt laden</span>
+        <div class="segment" role="group" aria-label="Dateien filtern"
+          title="Haken setzen: erledigt · Chip antippen: offen → in Arbeit → erledigt → nochmal üben · Name öffnet die Datei">${filter}</div>
+        <div class="dok-aktionen">
+          <button class="knopf-hell knopf-kompakt" data-aktion="live-hochladen" data-modul="${m.id}"
+            title="Oder Dateien ins Fenster ziehen · landen unter „Eigene Dateien“">${icon("plus", 16)} Eigene Dateien</button>
+          <button class="knopf-hell knopf-kompakt" data-aktion="live-projektpaket" data-modul="${m.id}" ${zustand.projektpaketLaeuft ? "disabled" : ""}
+            title="Alle Unterlagen vollständig als Markdown mit Ankern wie [VL03 · F12]; den Kursordner in ein Claude-Projekt laden">
+            ${icon("funken", 16)} ${zustand.projektpaketLaeuft ? "Wird erstellt …" : "Projektpaket für Claude"}</button>
+          <button class="knopf-hell knopf-kompakt" data-aktion="live-projektpaket-zeigen" data-modul="${m.id}"
+            title="Projektpaket im Finder zeigen">Im Finder</button>
+        </div>
       </div>
       ${gruppen}${leer}${ausgeblendet}
     </div>`;
@@ -1132,6 +1145,11 @@ document.addEventListener("click", (event) => {
       neuZeichnen();
       break;
     }
+    case "klappen": // Dokumentgruppe oder Lernplan-Karte im Tab „Dokumente“
+      zustand.zugeklappt.has(ds.schluessel) ? zustand.zugeklappt.delete(ds.schluessel) : zustand.zugeklappt.add(ds.schluessel);
+      localStorage.setItem("studyhub.zugeklappt", JSON.stringify([...zustand.zugeklappt]));
+      neuZeichnen();
+      break;
     case "ausgeblendet-umschalten":
       zustand.ausgeblendetOffen.has(ds.modul) ? zustand.ausgeblendetOffen.delete(ds.modul) : zustand.ausgeblendetOffen.add(ds.modul);
       neuZeichnen();

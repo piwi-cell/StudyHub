@@ -1190,6 +1190,18 @@ body.ablegen::after {
 .lp-kopf-chips .status:active { transform: none; }
 
 .lp-werkzeuge { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+/* Tab „Dokumente“: Aktionen kompakt rechts neben dem Filter; Lernplan und Gruppen einklappbar */
+.dok-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: auto; }
+.knopf-kompakt { min-height: 36px; padding: 0 14px; font-size: .92em; }
+.klapp-kopf { border: 0; background: none; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.klapp-kopf .icon { transition: transform var(--dauer) var(--ease); }
+.klapp-kopf[aria-expanded="false"] .icon { transform: rotate(-90deg); }
+.dok-gruppe-kopf.klapp-kopf { display: flex; justify-content: space-between; width: 100%; padding: 0; }
+.dok-gruppe-kopf.klapp-kopf h2 { display: flex; align-items: center; gap: 6px; }
+.lp-klapp { display: inline-flex; align-items: center; gap: 6px; padding: 0; font-size: inherit; font-weight: inherit; }
+.lp-kopf-klein { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 20px; border-radius: var(--r-20); }
+.lp-kopf-klein b { color: var(--ink); }
+.liste-karte[hidden] { display: none; }
 
 .lp-kapitel { margin-bottom: 16px; padding: 4px 20px 8px; border-radius: var(--r-20); background: rgba(var(--heben), .38); }
 .lp-kapitel-kopf {

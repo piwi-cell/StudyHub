@@ -81,7 +81,7 @@ Die Startseite sammelt unter **Heute dran**, was ansteht: neue Dateien und fäll
 ### Tab „Dokumente“ (Lernplan)
 - Jede Datei hat einen Haken (erledigt) und einen Chip, der beim Antippen wechselt: offen → in Arbeit → erledigt
   → nochmal üben. Ein Klick auf den Namen öffnet die Datei in der Vorschau.
-- **Eigene Dateien hinzufügen** (oder Dateien ins Fenster ziehen): Sie landen im Kurs unter „Eigene Dateien“.
+- **Eigene Dateien** (oben rechts im Tab Dokumente, oder Dateien ins Fenster ziehen): Sie landen im Kurs unter „Eigene Dateien“.
 - Das durchgestrichene Auge blendet eine Datei nur in StudyHub aus (z. B. Organisatorisches). Auf dem Mac bleibt sie, und unter
   „Ausgeblendet“ holst du sie zurück.
 - **Klausurtermin eintragen** im Modulkopf: Die Startseite zählt dann die Tage bis zur Klausur.
