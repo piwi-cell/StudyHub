@@ -622,3 +622,58 @@ def test_exam_layout_rename_moves_evidence_paths(tmp_path):
     assert exam_layout.get(tmp_path, "Statistik") == {"revision": 0, "layout": None}
     moved = exam_layout.get(tmp_path, "Statistik neu")["layout"]["belege"][0]["pfad"]
     assert moved == EXAM.replace("Statistik/", "Statistik neu/", 1)
+
+
+def test_several_drafts_become_tiles_with_history(doc, fake_ai):
+    client = TestClient(app)
+    url = "/api/reader/probeklausur?kurs=Statistik"
+    layout_url = "/api/reader/klausurlayout?kurs=Statistik"
+    draft_url = "/api/reader/klausurentwurf?kurs=Statistik"
+    layout = {
+        "minuten": 45, "punkte": 10,
+        "abschnitte": [{"titel": "Teil A", "format": "multiple-choice", "anzahl": 1, "punkte_pro_aufgabe": 10}],
+        "belege": [{"art": "altklausur", "pfad": EXAM, "seite": 1, "nachweis": "Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }
+    client.put(layout_url, headers=AUTH, json={"revision": 0, "layout": layout})
+
+    def task(frage):
+        return {"abschnitt": "Teil A", "frage": frage, "optionen": ["3", "4"], "richtig": [1], "loesung": "4."}
+
+    first = client.put(draft_url, headers=AUTH, json={"revision": 1, "titel": "Klausur 2024", "aufgaben": [task("A?")]})
+    again = client.put(draft_url, headers=AUTH, json={"revision": 1, "aufgaben": [task("A?")]})
+    assert len(first.json()["entwuerfe"]) == 1 and len(again.json()["entwuerfe"]) == 1
+    client.put(draft_url, headers=AUTH, json={"revision": 1, "aufgaben": [task("B?")]})
+    tiles = client.get(url, headers=AUTH).json()["kacheln"]
+    assert [t["titel"] for t in tiles] == ["Klausur 2024", "Probeklausur 2"]
+    assert all(t["passt"] and t["versuche"] == 0 and t["bester"] is None for t in tiles)
+
+    wrong = _post(client, url, layout_revision=1, entwurf_id="gibtsnicht")
+    assert wrong.status_code == 400
+    started = _post(client, url, layout_revision=1, entwurf_id=tiles[0]["id"]).json()["versuch"]
+    running = client.get(url, headers=AUTH).json()["kacheln"][0]
+    assert running["laufend"] and running["beantwortet"] == 0
+    finish = "/api/reader/probeklausur/auswerten?kurs=Statistik"
+    assert _post(client, finish, id=started["id"], antworten=["0"]).status_code == 200
+    retry = _post(client, url, layout_revision=1, entwurf_id=tiles[0]["id"]).json()["versuch"]
+    assert _post(client, finish, id=retry["id"], antworten=["1"]).status_code == 200
+    done = client.get(url, headers=AUTH).json()["kacheln"]
+    assert (done[0]["versuche"], done[0]["bester"], done[0]["letzter"], done[0]["laufend"]) == (2, 100, 100, False)
+    assert done[1]["versuche"] == 0
+    # Ohne Angabe gewinnt der neueste Entwurf.
+    newest = _post(client, url, layout_revision=1).json()["versuch"]
+    assert newest["entwurf_id"] == done[1]["id"]
+
+
+def test_legacy_single_draft_still_counts_as_a_tile(tmp_path):
+    from features.reader import exam_layout
+
+    task = {"abschnitt": "A", "frage": "?", "optionen": [], "richtig": [], "loesung": "!"}
+    layout = _layout_config([{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}])
+    core.save_json(tmp_path / exam_layout.FILE_NAME, {"Statistik": {
+        "revision": 1, "layout": layout.model_dump(mode="json"), "entwurf": [task]}})
+    public = exam_layout.public(tmp_path, "Statistik")
+    assert public["entwurf"] and [d["id"] for d in public["entwuerfe"]] == ["alt"]
+    exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+        revision=1, titel="Neu", aufgaben=[{**task, "frage": "??"}]))
+    assert [d["titel"] for d in exam_layout.public(tmp_path, "Statistik")["entwuerfe"]] == ["Entwurf", "Neu"]

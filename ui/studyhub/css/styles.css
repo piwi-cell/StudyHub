@@ -2152,6 +2152,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .klausur-erweitert > summary { cursor: pointer; color: var(--muted); }
 .klausur-werkzeug { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
 .klausur-werkzeug .knopf-hell { cursor: pointer; }
+.kachel progress { width: 100%; }
+
 
 /* Tab „Dokumente“: Kacheln nach Art, Pfad und Abschnitte bei Filter */
 .art-raster { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }

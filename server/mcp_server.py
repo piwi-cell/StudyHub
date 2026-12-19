@@ -636,7 +636,9 @@ def save_exam_layout(course: str, update: exam_layout.LayoutUpdate) -> dict:
 def save_exam_draft(course: str, draft: exam_layout.Draft) -> dict:
     """Legt einen extern erstellten, zum aktuellen Layout passenden Probeklausurentwurf ab.
     Multiple Choice: richtige Optionen als Indizes ab 0. Jede Aufgabe enthält die Lösung bzw. Erwartung.
-    Der Versuch und sein Timer starten erst, wenn die Person in StudyHub auf „Klausur starten“ klickt."""
+    Jeder Aufruf legt einen weiteren Entwurf an (optional `titel`, z. B. „Altklausur 2024“); er erscheint in StudyHub
+    als eigene Kachel, ältere Entwürfe bleiben erhalten. Identische Aufgaben werden nicht doppelt gespeichert.
+    Der Versuch und sein Timer starten erst, wenn die Person in StudyHub auf „Starten“ klickt."""
     name = _course_name(course)
     return _package_call(exam_layout.save_draft, core.APP_DIR / "reader", name, draft)
 

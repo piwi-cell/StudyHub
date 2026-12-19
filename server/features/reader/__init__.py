@@ -171,6 +171,7 @@ def discard(ctx: FeatureContext, pfad: str, runde: str) -> dict:
 class MockExamStart(BaseModel):
     minuten: int | None = Field(default=None, ge=5, le=60)
     layout_revision: int | None = Field(default=None, ge=1)
+    entwurf_id: str | None = Field(default=None, max_length=40)
 
 
 class MockExamAnswers(BaseModel):
@@ -181,9 +182,12 @@ class MockExamAnswers(BaseModel):
 @router.get("/api/reader/probeklausur")
 def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
     course = deps.require_course(kurs)
+    attempt = mock_exam.current(ctx.data_dir, course)
+    template = exam_layout.public(ctx.data_dir, course)
     return {
-        **_exam_response(mock_exam.current(ctx.data_dir, course)),
-        "vorlage": exam_layout.public(ctx.data_dir, course),
+        **_exam_response(attempt),
+        "vorlage": template,
+        "kacheln": mock_exam.overview(ctx.data_dir, course, template["entwuerfe"], attempt),
     }
 
 
@@ -193,7 +197,7 @@ def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict
     try:
         template = exam_layout.get(ctx.data_dir, course)
         if body.layout_revision is not None:
-            attempt = mock_exam.start_from_layout(ctx.data_dir, course, template, body.layout_revision)
+            attempt = mock_exam.start_from_layout(ctx.data_dir, course, template, body.layout_revision, body.entwurf_id)
         elif body.minuten is not None and not template["layout"]:
             # Ältere API-Clients setzen die Dauer ausdrücklich; der native Tab verwendet immer ein Layout.
             attempt = mock_exam.start(ctx.data_dir, course, body.minuten, deps.mirror_files())

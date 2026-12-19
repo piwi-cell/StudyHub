@@ -1,7 +1,9 @@
 """Austauschformat für belegte Klausurlayouts und extern erstellte Probeklausuren."""
 
+import time
 from pathlib import Path
 from typing import Annotated, Literal
+from uuid import uuid4
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
@@ -9,6 +11,7 @@ import ai
 import core
 
 MAX_TASKS = 40
+MAX_DRAFTS = 30
 FILE_NAME = "klausurlayouts.json"
 ShortText = Annotated[str, Field(min_length=1, max_length=300)]
 
@@ -91,6 +94,7 @@ class LayoutUpdate(Format):
 
 class Draft(Format):
     revision: int = Field(ge=1)
+    titel: str | None = Field(default=None, min_length=1, max_length=80)
     aufgaben: list[Task] = Field(min_length=1, max_length=MAX_TASKS)
 
 
@@ -98,9 +102,41 @@ def get(data_dir: Path, course: str) -> dict:
     return core.load_json(data_dir / FILE_NAME, {}).get(course, {"revision": 0, "layout": None})
 
 
+def drafts(config: dict) -> list[dict]:
+    """Alle Entwürfe eines Kurses; ein älterer einzelner Entwurf zählt als einer davon."""
+    items = list(config.get("entwuerfe") or [])
+    if config.get("entwurf"):
+        items.insert(0, {"id": "alt", "titel": "Entwurf", "erstellt": 0, "aufgaben": config["entwurf"]})
+    return items
+
+
+def fits(config: dict, draft: dict) -> bool:
+    try:
+        ordered_tasks(Layout.model_validate(config["layout"]), [Task.model_validate(t) for t in draft["aufgaben"]])
+    except (ai.AIError, ValueError, TypeError):
+        return False
+    return True
+
+
+def pick(config: dict, draft_id: str | None) -> dict:
+    """Gewählter Entwurf, sonst der neueste passende."""
+    items = drafts(config)
+    if draft_id is not None:
+        items = [item for item in items if item["id"] == draft_id]
+        if not items:
+            raise ai.AIError("Dieser Entwurf existiert nicht mehr")
+    for item in reversed(items):
+        if config.get("layout") and fits(config, item):
+            return item
+    raise ai.AIError("Es fehlt ein Entwurf, der zum aktuellen Layout passt")
+
+
 def public(data_dir: Path, course: str) -> dict:
     config = get(data_dir, course)
-    return {"revision": config["revision"], "layout": config["layout"], "entwurf": bool(config.get("entwurf"))}
+    items = [{"id": item["id"], "titel": item["titel"], "aufgaben": len(item["aufgaben"]),
+              "passt": bool(config.get("layout")) and fits(config, item)} for item in drafts(config)]
+    return {"revision": config["revision"], "layout": config["layout"],
+            "entwurf": any(item["passt"] for item in items), "entwuerfe": items}
 
 
 def save(data_dir: Path, course: str, update: LayoutUpdate, files: list[Path]) -> dict:
@@ -119,14 +155,9 @@ def save(data_dir: Path, course: str, update: LayoutUpdate, files: list[Path]) -
             raise ai.AIError("Das Klausurlayout wurde inzwischen geändert. Lade die aktuelle Revision neu.")
         layout = update.layout.model_dump(mode="json")
         if before["layout"] != layout:
-            # Zeit und Punkte können geändert werden, ohne einen strukturell passenden Entwurf zu verlieren.
-            draft = before.get("entwurf")
-            if draft:
-                try:
-                    ordered_tasks(update.layout, [Task.model_validate(task) for task in draft])
-                except ai.AIError:
-                    draft = None
-            courses[course] = {"revision": before["revision"] + 1, "layout": layout, "entwurf": draft}
+            # Entwürfe bleiben erhalten; „passt“ wird beim Lesen gegen das neue Layout geprüft.
+            courses[course] = {"revision": before["revision"] + 1, "layout": layout,
+                               "entwuerfe": drafts(before)}
             core.save_json(file, courses)
     return public(data_dir, course)
 
@@ -157,7 +188,16 @@ def save_draft(data_dir: Path, course: str, draft: Draft) -> dict:
         if not entry or entry["revision"] != draft.revision:
             raise ai.AIError("Lade zuerst das aktuelle Klausurlayout und verwende seine Revision")
         ordered_tasks(Layout.model_validate(entry["layout"]), draft.aufgaben)
-        entry["entwurf"] = [task.model_dump(mode="json") for task in draft.aufgaben]
+        tasks = [task.model_dump(mode="json") for task in draft.aufgaben]
+        items = drafts(entry)
+        same = next((item for item in items if item["aufgaben"] == tasks), None)
+        if same:
+            same["titel"] = draft.titel or same["titel"]
+        else:
+            items.append({"id": uuid4().hex[:12], "titel": draft.titel or f"Probeklausur {len(items) + 1}",
+                          "erstellt": time.time(), "aufgaben": tasks})
+        entry.pop("entwurf", None)
+        entry["entwuerfe"] = items[-MAX_DRAFTS:]
         core.save_json(file, courses)
     return public(data_dir, course)
 

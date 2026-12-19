@@ -174,7 +174,7 @@ nennen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt er nach.
    `anzahl` und `punkte_pro_aufgabe`. Je Beleg stehen `art`, `pfad` für eine Kursdatei oder
    `externe_datei` für ein im Client gelesenes Dokument, optional `seite`, `belegt` (Dauer, Punkte und/oder Abschnitte als `dauer`, `punkte`, `abschnitte`) und `nachweis`.
    Zulässige Belegarten sind `altklausur`, `mock-examen`, `lernstrategie` und `vorgabe`.
-2. `save_exam_draft(course, draft)` übernimmt `{revision, aufgaben}` zur gespeicherten Revision.
+2. `save_exam_draft(course, draft)` übernimmt `{revision, aufgaben, titel?}` zur gespeicherten Revision. Jeder Aufruf legt einen weiteren Entwurf an (bis 30, gleiche Aufgaben nur einmal); jeder erscheint als Kachel in der Probeklausur-Übersicht.
    Pro Aufgabe werden `abschnitt`, `frage` und `loesung` benötigt. Multiple Choice enthält
    zusätzlich `optionen` und `richtig` mit Indizes ab 0. Für die richtige Bewertung müssen die
    generierten Aufgaben und Lösungsschlüssel im KI-Client überprüft werden.

@@ -485,6 +485,14 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Die Auswahl wird gemeinsam einer Art zugeordnet (`PATCH /api/studyhub/rubrik`, bis 1000 Pfade). Das gilt nur in der Anzeige und für ILIAS-Dateien ebenso; „Automatisch“ nimmt die Wahl zurück. Die Wahl zieht bei Umbenennen und Einsortieren mit.
 - [x] Der Erledigt-Haken ist mittig (Browser-Standard-Innenabstand des Buttons entfernt).
 
+### H54 · Probeklausur-Übersicht mit Kacheln
+**Branch:** `claude/probeklausur-kacheln-h52` · Wunsch Michael 19.12.
+
+- [x] Jeder gespeicherte Entwurf eines Kurses ist eine eigene Probeklausur (`save_exam_draft` überschreibt nicht mehr, bis 30, Duplikate nur einmal).
+- [x] Kachel je Probeklausur: Aufgabenzahl, Fortschritt der laufenden Klausur, bestes und letztes Ergebnis in Prozent, Anzahl Versuche.
+- [x] Knopf je Kachel: „Starten“, „Fortsetzen“ oder „Nochmal“; gesperrt, solange eine andere läuft oder der Entwurf nicht zum Layout passt.
+- [x] Ergebnisse je Versuch bleiben im Verlauf (`reader/probeklausur-verlauf.json`).
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
