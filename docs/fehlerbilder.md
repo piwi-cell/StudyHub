@@ -281,3 +281,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** `Ein belegtes Klausurlayout und ein passender Entwurf sind erforderlich`
 - **Ursache:** Für den Kurs fehlt die Vorlage oder ihr aktuelles Aufgabenformat passt nicht zum gespeicherten Entwurf.
 - **Lösung:** Die Altklausur oder das Mock-Examen durch einen verbundenen KI-Client auswerten lassen und Layout samt Entwurf speichern. Danach im Kurs die Vorlage neu laden.
+
+### F39 · ecoreps-Paket lässt sich nicht einlesen
+- **Erkennung:** `kein StudyHub-ecoreps-Paket`, `neueren StudyHub-Fassung`, `ZIP-Datei ist beschädigt` oder `Beschädigt (Hash stimmt nicht)` in Einstellungen › ecoreps.
+- **Ursache:** Falsche Datei, Paket aus einer neueren Version, beim Kopieren abgeschnittene ZIP (über 4 GB, Cloud-Ordner noch nicht fertig synchronisiert) oder einzelne Datei beschädigt.
+- **Lösung:** Paket erneut vollständig kopieren (Größe vergleichen), StudyHub auf dem Zielrechner aktualisieren. Bei Hash-Fehlern lädt der Import den Rest trotzdem; erneut einlesen setzt fort, Vorhandenes bleibt unberührt. Ohne Zielordner werden Videos übersprungen: Zielordner wählen und erneut einlesen.

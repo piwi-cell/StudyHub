@@ -499,6 +499,8 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Kursseite: Weiter und Zurück je Kapitel, Tasten N, P und E
 - [x] Anmeldefenster kommt nach vorn (lag hinter StudyHub); „Fenster zeigen“, solange die Anmeldung läuft
 - [x] Chrome läuft auf Apple-Chips nativ statt unter Rosetta; die Anmeldeseite blieb sonst minutenlang weiß
+- [x] ecoreps-Paket: „Paket sichern“ (ZIP ohne Kompression mit Rohdaten, PDFs, Original-Videos, Manifest mit SHA-256; Positivliste, nie Browserprofil, Cookies oder Schlüssel) und „Paket einlesen“ auf einem zweiten Mac (prüft Hashes, überschreibt nichts, führt Index und Lernstand zusammen, Kursseite neu); `server/ecoreps/takeout.py`
+- [ ] Am Mac: Paket sichern und auf einem zweiten Rechner einlesen (echte Videos, Zip64 über 4 GB)
 - [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 

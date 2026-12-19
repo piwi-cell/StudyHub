@@ -335,8 +335,20 @@ function ecorepsKarte() {
       + (r.abgeschrieben ? `, ${anzahl(r.abgeschrieben, "Bild", "Bilder")} abgeschrieben` : "")
       + (r.videos?.length ? `, ${anzahl(r.videos.length, "Video", "Videos")} geladen` : "")
       + (r.fehler.length ? `, ${r.fehler.length} mit Fehler (siehe Protokoll)` : "");
+  } else if (a.aufgabe === "paket-export" && a.ergebnis) {
+    stand = `Paket geschrieben: ${esc(a.ergebnis.datei)} (${anzahl(a.ergebnis.dateien, "Datei", "Dateien")}, ${gb(a.ergebnis.bytes)})`;
+  } else if (a.aufgabe === "paket-import" && a.ergebnis) {
+    const r = a.ergebnis;
+    stand = `Eingelesen: ${anzahl(r.neu, "Datei", "Dateien")} neu, ${r.vorhanden} schon vorhanden`
+      + (r.ohne_videos ? "; Videos übersprungen, erst einen Zielordner wählen und erneut einlesen" : "")
+      + (r.fehler.length ? `. Fehler: ${r.fehler.slice(0, 3).map(esc).join("; ")}${r.fehler.length > 3 ? ` und ${r.fehler.length - 3} weitere` : ""}` : "");
   } else if (a.aufgabe === "anmeldung" && a.ergebnis) stand = "Angemeldet";
   const gesperrt = e.demo || laeuft ? "disabled" : "";
+  const paketLaeuft = laeuft && /^paket-/.test(a.aufgabe || "");
+  const paketStand = paketLaeuft
+    ? `<b>${a.aufgabe === "paket-export" ? "Sichere" : "Lese ein"}${a.fortschritt ? ` ${a.fortschritt.fertig} von ${a.fortschritt.gesamt}: ${esc(a.fortschritt.kapitel)}` : " …"}</b>`
+    : "";
+  const nativ = Boolean(window.pywebview?.api?.pick_folder);
   const kurse = e.kurse.map((k) => {
     const letzter = k.letzter ? `zuletzt ${new Date(k.letzter.zeit * 1000).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" })}, ${k.letzter.kapitel} Kapitel` : "noch nicht abgeglichen";
     const videos = k.videos?.anzahl ? ` · ${anzahl(k.videos.anzahl, "Video", "Videos")} (${gb(k.videos.bytes)})` : "";
@@ -373,6 +385,12 @@ function ecorepsKarte() {
     ${zeile("Videokarte im PDF öffnet", "Klick in Vorschau oder Browser, solange StudyHub läuft. Kursseite: Kursordner/ecoreps/Kursseite.html mit allen Kapiteln, Video aufgeklappt",
       `<div class="segment" role="group">${Object.entries({ kursseite: "Kursseite", studyhub: "StudyHub", video: "nur Video" }).map(([wert, text]) => `
       <button class="segment-knopf" data-aktion="live-e-eco-videolink" data-wert="${wert}" aria-pressed="${(e.einstellungen.videolink || "kursseite") === wert}">${text}</button>`).join("")}</div>`)}
+    ${zeile("Paket sichern", paketStand || "ganzer ecoreps-Bestand (Rohdaten, PDFs, Original-Videos) als eine ZIP-Datei, ohne Anmeldedaten. Nur zur eigenen Sicherung: die Inhalte gehören ecoreps und den Dozenten, nicht weitergeben",
+      paketLaeuft ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
+        : `<button class="knopf-hell" data-aktion="live-e-eco-paket-export" data-videos="1" ${gesperrt || (e.kurse.length && nativ ? "" : "disabled")}>Mit Videos …</button>
+      <button class="knopf-hell" data-aktion="live-e-eco-paket-export" data-videos="0" ${gesperrt || (e.kurse.length && nativ ? "" : "disabled")}>Ohne Videos …</button>`)}
+    ${zeile("Paket einlesen", "ZIP von einem anderen Rechner wählen: Kurse, PDFs und Videos sind danach ohne Download und Anmeldung lesbar. Vorhandenes wird nie überschrieben",
+      `<button class="knopf-hell" data-aktion="live-e-eco-paket-import" ${gesperrt || (nativ ? "" : "disabled")}>ZIP wählen …</button>`)}
     ${stand ? `<p class="klein">${stand}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
 }
@@ -510,6 +528,17 @@ EINSTELLUNGEN.klick = async function (ds) {
     case "live-e-eco-abgleich":
       await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");
       break;
+    case "live-e-eco-paket-export": {
+      const ziel = await window.pywebview.api.pick_folder(); // Zielordner; Abbruch im Dialog = nichts tun
+      if (ziel) await ecorepsAktion("/api/ecoreps/paket/export", { method: "POST", body: { ziel, videos: ds.videos === "1" } }, "Paket wird geschrieben");
+      break;
+    }
+    case "live-e-eco-paket-import": {
+      const zip = (await window.pywebview.api.pick_files())?.find((p) => /\.zip$/i.test(p));
+      if (zip) await ecorepsAktion("/api/ecoreps/paket/import", { method: "POST", body: { pfad: zip } }, "Paket wird eingelesen");
+      else zeigeToast("Keine ZIP-Datei gewählt");
+      break;
+    }
     case "live-e-eco-stopp":
       await ecorepsAktion("/api/ecoreps/stopp", { method: "POST" }, "Hält nach dem aktuellen Kapitel bzw. Video an");
       break;
