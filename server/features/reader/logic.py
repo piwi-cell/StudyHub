@@ -17,6 +17,7 @@ PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
 FOCUS = 3  # Fragen zielen auf die letzten Seiten bis N, frühere dienen als Hintergrund
 MAX_CHARS = 60_000  # ca. 15k Tokens Material je Anfrage; zu lang: nur die letzten Seiten
 VERDICTS = ["richtig", "teilweise", "falsch", "offen"]
+CLAUDE_MODEL = "claude-sonnet-5-5"  # kurze Aufgaben: Sonnet statt Standard Opus (Michael 19.12.)
 
 SYSTEM = (
     "Du bist ein Prüfer für Studierende der Universität Mannheim und stellst Verständnisfragen zu Vorlesungs- und "
@@ -78,6 +79,11 @@ def _material(path: Path, relative: str, page: int) -> tuple[str, int, int]:
         raise ai.AIError("Dieses Dokument ist gescannt und hat noch keine Textfassung (erst einmal mit Claude "
                          "zusammenfassen, dann kann der Reader es lesen)")
     return material_upto(text, page)
+
+
+def model_for(provider: str, chosen: str | None) -> str | None:
+    """Bei Claude (Abo oder API) immer Sonnet; andere Anbieter behalten das in den Einstellungen gewählte Modell."""
+    return CLAUDE_MODEL if provider in (ai.CLAUDE_ABO, "claude") else chosen
 
 
 def _text(value: object) -> str:

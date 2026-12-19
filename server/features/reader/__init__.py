@@ -52,7 +52,8 @@ def questions(body: QuestionsRequest) -> dict:
     config = core.load_config()
     provider = deps.ai_provider(config)
     try:
-        return logic.questions(path, relative, body.seite, body.anzahl, provider, deps.provider_model(config, provider))
+        model = logic.model_for(provider, deps.provider_model(config, provider))
+        return logic.questions(path, relative, body.seite, body.anzahl, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -64,8 +65,8 @@ def grade(body: GradeRequest) -> dict:
     config = core.load_config()
     provider = deps.ai_provider(config)
     try:
-        return logic.grade(path, relative, body.seite, body.fragen, body.antworten, provider,
-                           deps.provider_model(config, provider))
+        model = logic.model_for(provider, deps.provider_model(config, provider))
+        return logic.grade(path, relative, body.seite, body.fragen, body.antworten, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 

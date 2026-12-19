@@ -378,6 +378,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Baustein `reader` (Werkzeug, ab Werk aus): ein Klick auf eine PDF im Tab „Dokumente“ oder in der Suche öffnet sie im App-Fenster im Vollbild (Esc schließt, „In Vorschau öffnen“ bleibt); ohne den Baustein öffnet wie bisher die Vorschau-App
 - [x] Seitenleiste „Teste mich“: Seitenfeld „Ich bin auf Seite N“ (Pfeile oder Zahl, springt per `#page=N`), 4 Fragen zu den letzten drei Seiten bis N (Material: Seiten 1 bis N), Antworten tippen, Bewertung je Frage mit Musterantwort; zustandslos (`POST /api/reader/fragen`, `/api/reader/bewerten`)
 - [x] Keine neue Abhängigkeit, keine automatische Seitenerkennung (PDF.js nur nach Freigabe, Stufe 2)
+- [x] Fragen und Bewertung laufen bei Claude (Abo und API) mit Sonnet 5.5, andere Anbieter behalten ihr Modell
 - [ ] Am Mac prüfen: PDF erscheint im Rahmen des App-Fensters (WKWebView) und springt auf `#page=N`; Vollbild hin und zurück; hell und dunkel; Baustein im Katalog einschalten
 - Noch nicht Teil von Stufe 1: „Passende Übung/Altklausuraufgabe zu Seite N“ (braucht Aufgabenindex und Aufgabenpool-Schema), GoodNotes-Rückweg
 

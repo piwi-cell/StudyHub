@@ -33,7 +33,7 @@ def fake_ai(monkeypatch):
     calls = []
 
     def complete(provider, system, prompt, schema=None, model=None):
-        calls.append({"provider": provider, "prompt": prompt, "schema": schema})
+        calls.append({"provider": provider, "prompt": prompt, "schema": schema, "model": model})
         if schema is logic.QUESTIONS_SCHEMA:
             return {"fragen": [{"frage": "Was ist H0?", "seite": 7}, {"frage": "Was ist <b>H1</b>?", "seite": 99}]}
         n = prompt.count("<frage nr=")
@@ -59,6 +59,12 @@ def test_long_material_keeps_only_the_last_pages(monkeypatch):
     assert first > 1 and "Seite 8" in text and "Seite 1\n" not in text
 
 
+def test_claude_runs_on_sonnet_other_providers_keep_their_model():
+    assert logic.model_for(ai.CLAUDE_ABO, "claude-opus-5-5") == "claude-sonnet-5-5"
+    assert logic.model_for("claude", None) == "claude-sonnet-5-5"
+    assert logic.model_for("openai", "gpt-x") == "gpt-x"
+
+
 def test_questions_use_pages_up_to_n_and_clamp_the_source_page(doc, fake_ai):
     client = TestClient(app)
     answer = client.post("/api/reader/fragen", headers=AUTH, json={"pfad": doc, "seite": 7, "anzahl": 2})
@@ -67,6 +73,7 @@ def test_questions_use_pages_up_to_n_and_clamp_the_source_page(doc, fake_ai):
     assert data["seiten"] == "5–7" and data["seitenzahl"] == 8
     assert data["fragen"] == [{"frage": "Was ist H0?", "seite": 7}, {"frage": "Was ist <b>H1</b>?", "seite": 7}]
     prompt = fake_ai[0]["prompt"]
+    assert fake_ai[0]["model"] == "claude-sonnet-5-5"  # Standardanbieter in Tests: Claude-Abo
     assert "Seite 7" in prompt and "Seite 8" not in prompt and "genau 2 Verständnisfragen" in prompt
 
 
