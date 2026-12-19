@@ -9,8 +9,10 @@ neu, nach zweimal richtig in Folge gilt ein Fehler als erledigt. Claude liest di
 """
 
 import hashlib
+import math
 import re
 import time
+from collections import Counter
 from pathlib import Path
 
 import ai
@@ -29,6 +31,7 @@ SOLUTION_PATH = re.compile(r"lösung|loesung|solution", re.I)
 PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
 FOCUS = 3  # Fragen zielen auf die letzten Seiten bis N, frühere dienen als Hintergrund
 MAX_CHARS = 60_000  # ca. 15k Tokens Material je Anfrage; zu lang: nur die letzten Seiten
+EXAM_CHARS = 40_000  # so viel Text aus den Altklausuren geht höchstens in eine Anfrage (passende Seiten zuerst)
 VERDICTS = ["richtig", "teilweise", "falsch", "offen"]
 CLAUDE_MODEL = "claude-sonnet-5-5"  # kurze Aufgaben: Sonnet statt Standard Opus (Michael 19.12.)
 
@@ -50,8 +53,8 @@ QUESTIONS_SCHEMA = {
 }
 EXAM_SCHEMA = {
     "type": "object",
-    "properties": {"aufgabe": {"type": "string"}, "quelle": {"type": "string"}},
-    "required": ["aufgabe", "quelle"],
+    "properties": {"gefunden": {"type": "boolean"}, "aufgabe": {"type": "string"}, "quelle": {"type": "string"}},
+    "required": ["gefunden", "aufgabe", "quelle"],
     "additionalProperties": False,
 }
 GRADE_SCHEMA = {
@@ -200,6 +203,56 @@ def _exam_documents(course: str, current: str, files: list[Path]) -> list[tuple[
     return found
 
 
+def _words(text: str) -> list[str]:
+    """Wortanfänge (6 Buchstaben, klein) als einfacher Ersatz für Grundformen: „Preise“ und „Preisen“ sind gleich."""
+    return [w[:6] for w in re.findall(r"[^\W\d_]{3,}", text.lower())]
+
+
+def _exam_pages(text: str) -> dict[int, str]:
+    pages = split_pages(text)
+    return pages or {i + 1: text[start:start + 3000] for i, start in enumerate(range(0, len(text), 3000))}
+
+
+def select_exam_pages(exams: list[tuple[str, str]], material: str, page: int, focus: str) -> list[tuple[str, int, str]]:
+    """(Pfad, Seite, Text) der Klausurseiten, die zum Stoff um `page` passen, bis EXAM_CHARS. Ein Kurs hat schnell 20
+    Altklausuren: Gleich viel von jeder reichte nur für die Deckblätter. Gewichtet nach Seltenheit der Wörter (BM25),
+    Wörter von jeder Folie (Kopfzeile) zählen kaum. Leer, wenn nichts passt."""
+    lecture = {number: Counter(_words(text)) for number, text in split_pages(material).items()}
+    lecture_df = Counter(word for words in lecture.values() for word in words)
+    query: Counter = Counter()
+    for number in range(page - FOCUS + 1, page + 1):
+        for word, count in lecture.get(number, {}).items():
+            weight = math.log(1 + len(lecture) / lecture_df[word]) * (1 + math.log(count))
+            query[word] += weight * (2 if number == page else 1)
+    strongest = max(query.values(), default=1)
+    for word in _words(focus):
+        query[word] += strongest  # der Wunsch zählt so viel wie das wichtigste Wort der Folien
+
+    pages = {(path, number): text for path, text in exams for number, text in _exam_pages(text).items()}
+    counts = {key: Counter(_words(text)) for key, text in pages.items()}
+    df = Counter(word for words in counts.values() for word in words)
+    average = sum(words.total() for words in counts.values()) / max(1, len(counts)) or 1
+
+    def score(words: Counter) -> float:
+        norm = 1.2 * (0.25 + 0.75 * words.total() / average)
+        return sum(weight * math.log(1 + (len(counts) - df[word] + 0.5) / (df[word] + 0.5))
+                   * words[word] * 2.2 / (words[word] + norm) for word, weight in query.items() if word in words)
+
+    ranked = sorted(((score(words), key) for key, words in counts.items()), key=lambda item: -item[0])
+    chosen, size = set(), 0
+    for value, (path, number) in ranked:
+        if value <= 0:
+            break
+        for key in ((path, number), (path, number + 1)):  # Aufgaben laufen oft auf der nächsten Seite weiter
+            if key in chosen:
+                continue
+            if key not in pages or size + len(pages[key]) > EXAM_CHARS:
+                break  # ohne die Seite selbst hilft auch die Folgeseite nicht
+            chosen.add(key)
+            size += len(pages[key])
+    return [(path, number, pages[path, number]) for path, number in sorted(chosen)]
+
+
 def exam_task(path: Path, relative: str, page: int, files: list[Path], provider: str, model: str | None = None,
               focus: str = "") -> dict:
     """Eine Altklausuraufgabe zum Stoff bis `page`. Liefert {fragen: [{frage, seite, quelle}], seiten, seitenzahl}."""
@@ -210,15 +263,24 @@ def exam_task(path: Path, relative: str, page: int, files: list[Path], provider:
     if not exams:
         raise ai.AIError("Keine Altklausur mit Text in diesem Kurs (Datei im Eingang ablegen oder im Tab „Dokumente“ "
                          "die Kategorie „Altklausur“ wählen; gescannte PDFs brauchen erst eine Textfassung)")
-    share = MAX_CHARS // len(exams)
-    shown = "\n\n".join(f"<altklausur pfad=\"{r}\">\n{t[:share]}</altklausur>" for r, t in exams)
+    nothing = f"In den {len(exams)} Altklausuren dieses Kurses passt keine Aufgabe zum Stoff um Seite {page}"
+    chosen = select_exam_pages(exams, material, page, focus)
+    if not chosen:
+        raise ai.AIError(nothing)
+    shown = "\n\n".join(f"<altklausur pfad=\"{r}\" seite=\"{n}\">\n{t}\n</altklausur>" for r, n, t in chosen)
     prompt = (f"<material pfad=\"{relative}\" seiten=\"{first}-{page}\">\n{material}</material>\n\n{shown}\n\n"
-              f"Wähle aus den Altklausuren genau eine Aufgabe (samt Teilaufgaben), die zum Stoff bis Seite {page} "
-              f"passt, am besten zu den Seiten {max(first, page - FOCUS + 1)} bis {page}. Gib den Aufgabentext "
-              f"wörtlich und vollständig wieder (Tabellen als Text). „quelle“: Dateiname und Aufgabennummer. "
-              f"Passt keine Aufgabe, nimm die nächstpassende und sag das in „quelle“.{_focus_hint(focus)}")
+              f"Oben stehen einzelne Seiten aus Altklausuren. Wähle genau eine Aufgabe, die zum Stoff bis Seite {page} "
+              f"passt, am besten zu den Seiten {max(first, page - FOCUS + 1)} bis {page}. Besteht eine Aufgabe aus "
+              f"vielen unabhängigen Teilfragen (z. B. Multiple Choice 3.1 bis 3.11), nimm nur eine davon. Gib den "
+              f"Aufgabentext wörtlich und vollständig wieder: mit allen Antwortmöglichkeiten und den Angaben, auf "
+              f"die er sich bezieht (Tabellen als Text), aber nicht die Antwort. Nimm keine Aufgabe, "
+              f"deren Abbildung, Tabelle oder Text hier fehlt. „quelle“: Dateiname und Aufgabennummer; passt die "
+              f"Aufgabe nur ungefähr, sag das dort. Gibt es keine brauchbare Aufgabe, setze „gefunden“ auf false "
+              f"und lass „aufgabe“ leer.{_focus_hint(focus)}")
     started = time.monotonic()
     output = ai.complete(provider, SYSTEM, prompt, EXAM_SCHEMA, model)
+    if isinstance(output, dict) and output.get("gefunden") is False:
+        raise ai.AIError(nothing)
     task = _text(output.get("aufgabe")) if isinstance(output, dict) else ""
     if not task:
         raise ai.AIFormatError("Die KI hat keine Aufgabe geliefert, bitte noch einmal versuchen")

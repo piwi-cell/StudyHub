@@ -400,6 +400,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Statusleiste: „2 Fragen offen · 5 von 8 richtig“ im Reader-Kopf und als Hinweis je Datei im Tab „Dokumente“ (`features.reader.stand` aus `overview`)
 - [x] API: `GET /api/reader/verlauf`, `POST /fragen`, `/altklausur`, `/bewerten` (jetzt über die gespeicherte Runde), `PATCH /runde` (Entwurf), `DELETE /runde`
 - [ ] Am Mac: Reader schließen, App neu starten, Fragen wieder da? Altklausuraufgabe mit einer Altklausur mit Text; Statushinweis im Tab Dokumente (aktualisiert sich nach dem nächsten Abgleich)
+- [x] Viele Altklausuren (GVWL: 25): Der Server sucht die Klausurseiten heraus, die zum Stoff passen, statt von jeder den Anfang zu schicken (das waren nur Deckblätter); ohne passende Aufgabe kommt eine Meldung statt einer gespeicherten Runde
 - Grenzen: gescannte Altklausuren gehen nicht; ohne Aufgabenindex passt die Aufgabe nur ungefähr
 
 ### H41 · Reader 3: Fehlerliste, Fehler wiederholen, MCP, Halt auf der letzten Seite
