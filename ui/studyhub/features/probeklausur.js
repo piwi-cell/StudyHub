@@ -37,24 +37,8 @@ const PROBEKLAUSUR = (() => {
     const v = stand.versuch;
     const fehler = stand.fehler ? `<p role="alert">${esc(stand.fehler)}</p>` : "";
     if (stand.laden) return '<div class="platzhalter glas"><p>Probeklausur lädt …</p></div>';
-    if (!v) {
-      const vorlage = stand.vorlage;
-      const layout = vorlage?.layout;
-      return `<section class="platzhalter glas"><h2>Probeklausur</h2>
-        ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>`
-          : '<p>Für diesen Kurs fehlt ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
-        ${layout && !vorlage.entwurf ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern oder importiere die Entwurfsdatei.</p>' : ""}
-        ${fehler}
-        <form data-klausur-start data-kurs="${esc(kurs)}">
-          <button class="knopf-hell" ${!vorlage?.entwurf || stand.beschaeftigt ? "disabled" : ""}>Klausur starten</button>
-        </form>
-        <div data-klausur-vorlage="${esc(kurs)}">
-          <button class="knopf-hell" data-klausur-aktualisieren>Vorlage neu laden</button>
-          ${layout ? '<button class="knopf-hell" data-klausur-export>Layout exportieren</button>' : ""}
-          <label>Layout importieren <input data-klausur-import="klausurlayout" type="file" accept=".json,application/json"></label>
-          ${layout ? '<label>Entwurf importieren <input data-klausur-import="klausurentwurf" type="file" accept=".json,application/json"></label>' : ""}
-        </div></section>`;
-    }
+    const ansicht = stand.ansicht ?? (v && !v.bewertung ? "versuch" : "uebersicht");
+    if (!v || ansicht === "uebersicht") return uebersicht(kurs, stand, fehler);
     const rest = sekunden(stand);
     const abgelaufen = rest === 0;
     const editierbar = !v.abgegeben && !abgelaufen && !stand.beschaeftigt;
@@ -80,16 +64,63 @@ const PROBEKLAUSUR = (() => {
     const status = v.bewertung
       ? `${v.bewertung.filter((item) => item.urteil === "richtig").length} von ${v.aufgaben.length} richtig${v.gesamtpunkte ? ` · ${v.bewertung.reduce((sum, item) => sum + item.punkte, 0)}/${v.gesamtpunkte} Punkte` : ""}`
       : v.abgegeben ? "Abgegeben" : abgelaufen ? "Zeit abgelaufen" : `Restzeit <b data-klausur-uhr>${zeit(rest)}</b>`;
+    const laeuft = !v.abgegeben && !abgelaufen;
     return `<section class="tab-inhalt" data-klausur-kurs="${esc(kurs)}">
-      <h2>Probeklausur</h2><p>${status}</p>
+      <div class="klausur-leiste">
+        <button class="knopf-hell" data-klausur-zurueck
+          title="${laeuft ? "Die Zeit läuft weiter, deine Antworten bleiben gespeichert." : "Zurück zur Übersicht"}">← Übersicht</button>
+        <h2>Probeklausur</h2>
+      </div>
+      <p>${status}</p>${laeuft ? '<p class="klein">Mit „Übersicht“ verlässt du die Klausur nur vorübergehend: Die Zeit läuft weiter, Antworten bleiben gespeichert.</p>' : ""}
       <ol class="reader-fragen">${aufgaben}</ol>
       ${fehler}<p role="status" data-klausur-speicher></p>
       ${v.bewertung
-        ? `<button class="knopf-hell" data-klausur-neu>Weitere Probeklausur</button>`
+        ? `<button class="knopf-hell" data-klausur-zurueck>← Zurück zur Übersicht</button>`
         : `<form data-klausur-auswerten><button class="knopf-hell" ${stand.beschaeftigt ? "disabled" : ""}>
           ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : "Abgeben und auswerten"}
         </button></form>`}
     </section>`;
+  }
+
+  function uebersicht(kurs, stand, fehler) {
+    const v = stand.versuch;
+    const vorlage = stand.vorlage;
+    const layout = vorlage?.layout;
+    const laufend = v && !v.bewertung;
+    const zeile = laufend
+      ? `<p><b>Eine Probeklausur läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
+         <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button>`
+      : v ? `<p>Letzte Probeklausur: ${esc(ergebnis(v))}</p>
+         <button class="knopf-hell" data-klausur-zeigen>Ergebnis ansehen</button>` : "";
+    return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>Probeklausur</h2>
+      ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>`
+        : '<p>Für diesen Kurs fehlt ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
+      ${layout && !vorlage.entwurf ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern.</p>' : ""}
+      ${zeile}${fehler}
+      <form data-klausur-start data-kurs="${esc(kurs)}">
+        <button class="knopf-hell" ${!vorlage?.entwurf || laufend || stand.beschaeftigt ? "disabled" : ""}>
+          ${v?.bewertung ? "Neue Probeklausur starten" : "Klausur starten"}</button>
+      </form>
+      <details class="klausur-erweitert" data-klausur-vorlage="${esc(kurs)}">
+        <summary>Erweitert</summary>
+        <p class="klein">Seltene Werkzeuge für den Austausch mit einem KI-Client. Für den normalen Ablauf brauchst du sie nicht.</p>
+        <div class="klausur-werkzeug"><button class="knopf-hell" data-klausur-aktualisieren>Vorlage neu laden</button>
+          <span class="klein">Liest Layout und Entwurf neu ein, wenn du sie gerade im KI-Client geändert hast.</span></div>
+        ${layout ? `<div class="klausur-werkzeug"><button class="knopf-hell" data-klausur-export>Layout exportieren</button>
+          <span class="klein">Speichert Zeit, Punkte und Abschnitte der Klausur als JSON-Datei, z. B. für einen KI-Client.</span></div>` : ""}
+        <div class="klausur-werkzeug"><label class="knopf-hell">Layout importieren
+          <input data-klausur-import="klausurlayout" type="file" accept=".json,application/json" hidden></label>
+          <span class="klein">Lädt eine JSON-Datei mit Zeit, Punkten und Abschnitten ein, die ein KI-Client erstellt hat.</span></div>
+        ${layout ? `<div class="klausur-werkzeug"><label class="knopf-hell">Entwurf importieren
+          <input data-klausur-import="klausurentwurf" type="file" accept=".json,application/json" hidden></label>
+          <span class="klein">Lädt eine JSON-Datei mit fertigen Aufgaben samt Lösungen ein. Sie muss zum Layout passen.</span></div>` : ""}
+      </details></section>`;
+  }
+
+  function ergebnis(v) {
+    const richtig = v.bewertung.filter((item) => item.urteil === "richtig").length;
+    const punkte = v.gesamtpunkte ? ` · ${v.bewertung.reduce((sum, item) => sum + item.punkte, 0)}/${v.gesamtpunkte} Punkte` : "";
+    return `${richtig} von ${v.aufgaben.length} richtig${punkte}`;
   }
 
   function speichern(kurs, stand) {
@@ -153,6 +184,7 @@ const PROBEKLAUSUR = (() => {
         body.layout_revision = stand.vorlage.revision;
       }
       uebernehmen(stand, await api(url(kurs, start ? "" : "/auswerten"), { method: "POST", body }));
+      stand.ansicht = "versuch";
     } catch (error) {
       stand.fehler = error.message;
       if (!start) {
@@ -167,12 +199,14 @@ const PROBEKLAUSUR = (() => {
   });
 
   document.addEventListener("click", (event) => {
-    const knopf = event.target.closest("[data-klausur-neu]");
+    const knopf = event.target.closest("[data-klausur-zurueck], [data-klausur-zeigen]");
     if (!knopf) return;
     const kurs = knopf.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
-    stand.versuch = null;
-    vorlageLaden(kurs, () => api(`/api/reader/klausurlayout?kurs=${encodeURIComponent(kurs)}`));
+    speichern(kurs, stand);
+    stand.ansicht = knopf.hasAttribute("data-klausur-zeigen") ? "versuch" : "uebersicht";
+    zeichneNeu(kurs);
+    window.scrollTo({ top: 0 });
   });
 
   async function vorlageLaden(kurs, operation) {

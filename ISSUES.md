@@ -463,6 +463,13 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Baustein-Andockstelle `widgets` wird zu `kopfChips`.
 - [x] Im Tab „Dokumente“ stehen Zählung, Filter und Symbolknöpfe (Eigene Dateien, Projektpaket, Finder) in einer Zeile.
 
+### H51 · Probeklausur: Zurück zur Übersicht, Werkzeuge unter „Erweitert“
+**Branch:** `claude/project-thread-frbh1h` · Wunsch Michael 19.12.
+
+- [x] Eine geladene Probeklausur lässt sich oben über „← Übersicht“ verlassen, auch nach der Abgabe. Die Zeit läuft weiter, Antworten bleiben gespeichert.
+- [x] Die Übersicht führt zur laufenden Probeklausur zurück („Fortsetzen“) oder zeigt das letzte Ergebnis.
+- [x] „Vorlage neu laden“, Layout/Entwurf ex- und importieren stehen unter „Erweitert“, jeweils mit Erklärsatz.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

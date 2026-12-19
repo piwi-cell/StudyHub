@@ -2137,3 +2137,10 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-fehler-eintrag .icon-knopf { position: absolute; top: 0; right: 0; }
 .reader-fehler-eintrag.ist-erledigt { opacity: .6; }
 .reader-fehler-eintrag p { margin: 0 0 2px; }
+
+/* Probeklausur: Kopfleiste und eingeklappte Werkzeuge */
+.klausur-leiste { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; padding: 8px 0; }
+.klausur-erweitert { margin-top: 16px; }
+.klausur-erweitert > summary { cursor: pointer; color: var(--muted); }
+.klausur-werkzeug { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.klausur-werkzeug .knopf-hell { cursor: pointer; }
