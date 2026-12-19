@@ -732,14 +732,16 @@ function dateiAuswahl(modulId, art = "material") {
   eingabe.click();
 }
 
-// Ziehen und Ablegen: Auf einer Modulseite landen Dateien in diesem Kurs. Sonst nur abfangen,
+// Ziehen und Ablegen: Auf einer Modulseite landen Dateien in diesem Kurs, sonst in einem Baustein mit ablage
+// (Eingang), wenn eingeschaltet. Sonst nur abfangen,
 // denn WebKit würde eine abgelegte Datei sonst anstelle der App im Fenster öffnen.
 const zieltDatei = (e) => [...(e.dataTransfer?.types || [])].includes("Files");
 document.addEventListener("dragover", (e) => {
   if (!zieltDatei(e)) return;
   e.preventDefault();
   const r = aktuelleRoute();
-  document.body.classList.toggle("ablegen", Boolean(LIVE.aktiv && r.modul && MODUL_DETAILS[r.modul]?.live));
+  const imModul = LIVE.aktiv && r.modul && MODUL_DETAILS[r.modul]?.live;
+  document.body.classList.toggle("ablegen", Boolean(imModul || (LIVE.aktiv && FEATURES.ablage(r))));
 });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("ablegen"); });
 document.addEventListener("drop", (e) => {
@@ -747,7 +749,9 @@ document.addEventListener("drop", (e) => {
   e.preventDefault();
   document.body.classList.remove("ablegen");
   const r = aktuelleRoute();
+  const ablage = LIVE.aktiv ? FEATURES.ablage(r) : null; // z. B. Eingang: KI sortiert ein
   if (LIVE.aktiv && r.modul && MODUL_DETAILS[r.modul]?.live) LIVE.hochladen(r.modul, [...e.dataTransfer.files]);
+  else if (ablage) ablage.ablegen([...e.dataTransfer.files], r);
   else zeigeToast("Zum Hinzufügen erst ein Modul öffnen");
 });
 
