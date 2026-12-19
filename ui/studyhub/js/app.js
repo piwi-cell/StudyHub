@@ -505,7 +505,9 @@ function tabDokumente(m, d) {
                 <span class="zeile-titel">${f.name}</span>
                 <span class="klein">${f.art || "PDF"} · ${f.seiten ? `${f.seiten} Seiten` : f.groesse} · ${datumKurz(f.datum)}</span>
               </span>
-              ${f.zusammengefasst ? `<span class="dok-status">${icon("haken", 14)} In Zusammenfassung</span>` : ""}
+              ${f.loesung ? '<span class="badge" title="Lösung zur Aufgabe oder Klausur">Lösung</span>' : ""}
+        ${f.eigen ? '<span class="badge" title="Selbst hinzugefügt, nicht aus ILIAS">eigen</span>' : ""}
+        ${f.zusammengefasst ? `<span class="dok-status">${icon("haken", 14)} In Zusammenfassung</span>` : ""}
               ${f.neu ? '<span class="badge badge-neu">neu</span>' : ""}
             </button>
           </li>`)
@@ -548,6 +550,42 @@ function kategorieWahl(f) {
     title="Falsch einsortiert? Kategorie ändern verschiebt die Datei">${aktuell ? "" : "<option value=\"\" selected disabled>Einsortieren …</option>"}${optionen}</select>`;
 }
 
+// Arten der Gliederung (Bezeichner wie server/ordnung.py ARTEN); die Reihenfolge ist die der Kacheln
+const ART_REIHENFOLGE = ["Vorlesung", "Übung", "Altklausur", "Organisatorisches", "Formelsammlung", "Lernstrategie", "ecoreps",
+  "Import", "Zusammenfassung", "Nicht einsortiert", "Sonstiges"];
+const ART_NAME = { Vorlesung: "Vorlesungen", Übung: "Übungen", Altklausur: "Altklausuren", Organisatorisches: "Organisatorisches",
+  Formelsammlung: "Formelsammlungen", Lernstrategie: "Lernstrategien", ecoreps: "ecoreps", Import: "Importierte Ordner",
+  Zusammenfassung: "Eigene Zusammenfassungen", "Nicht einsortiert": "Nicht einsortiert", Sonstiges: "Sonstiges" };
+const ART_SLUG = { Vorlesung: "vorlesung", Übung: "uebung", Altklausur: "altklausur", Organisatorisches: "organisatorisches",
+  Formelsammlung: "formelsammlung", Lernstrategie: "lernstrategie", ecoreps: "ecoreps", Import: "import",
+  Zusammenfassung: "zusammenfassung", "Nicht einsortiert": "nicht-einsortiert", Sonstiges: "sonstiges" };
+const ART_ICON = { Vorlesung: "dokument", Übung: "lernplan", Altklausur: "probeklausur", Organisatorisches: "kalender",
+  Formelsammlung: "formel", Lernstrategie: "einfach", ecoreps: "karten", Import: "ordner", Zusammenfassung: "zusammenfassung",
+  "Nicht einsortiert": "plus", Sonstiges: "dokument" };
+
+// Kachel einer Art im Tab „Dokumente“: Anzahl, Stand und Neues; Klick zeigt die Liste
+function artKachel(m, d, art) {
+  const gruppen = d.dokumente.map((g) => ({ eigen: g.eigen, dateien: g.dateien.filter((f) => f.rubrik === art) }));
+  const dateien = gruppen.flatMap((g) => g.dateien);
+  const z = zaehleStatus(dateien.map((f) => findeEintrag(m.id, f.id)).filter(Boolean));
+  const eigen = gruppen.filter((g) => g.eigen).reduce((n, g) => n + g.dateien.length, 0);
+  const neu = dateien.filter((f) => f.neu).length;
+  const loesungen = dateien.filter((f) => f.loesung).length;
+  const info = [anzahl(dateien.length, "Datei", "Dateien"), loesungen ? `davon ${loesungen} Lösungen` : "", eigen ? `${eigen} eigen` : ""]
+    .filter(Boolean).join(" · ");
+  return `
+    <a class="kachel glas art-kachel" href="#/modul/${m.id}/dokumente/${ART_SLUG[art]}" aria-label="${ART_NAME[art]} öffnen">
+      <div class="kachel-kopf"><span class="art-icon" aria-hidden="true">${icon(ART_ICON[art], 26)}</span>
+        <span class="kachel-pfeil">${icon("pfeil", 16)}</span></div>
+      <h3>${ART_NAME[art]}</h3>
+      <p class="kachel-info">${info}</p>
+      <div class="kachel-fuss">
+        <span class="klein">${z.gesamt ? `${z.erledigt} von ${z.gesamt} erledigt` : ""}</span>
+        ${neu ? `<span class="badge badge-neu">${neu} neu</span>` : ""}
+      </div>
+    </a>`;
+}
+
 function dokumentZeile(m, f, d) {
   const e = findeEintrag(m.id, f.id); // eigene Zusammenfassungen haben keinen Eintrag
   const erledigt = e?.status === "erledigt";
@@ -568,6 +606,8 @@ function dokumentZeile(m, f, d) {
             <span class="klein">${f.anker ? `<span class="anker" title="Fester Anker für Claude, z. B. [${f.anker} · S1]">${f.anker}</span> · ` : ""}${f.art || "PDF"} · ${f.groesse} · ${datumKurz(f.datum)}</span>
           </span>
         </button>
+        ${f.loesung ? '<span class="badge" title="Lösung zur Aufgabe oder Klausur">Lösung</span>' : ""}
+        ${f.eigen ? '<span class="badge" title="Selbst hinzugefügt, nicht aus ILIAS">eigen</span>' : ""}
         ${f.zusammengefasst ? `<span class="dok-status">${icon("haken", 14)} In Zusammenfassung</span>` : ""}
         ${typeof readerChip === "function" ? readerChip(m, f) : ""}
         ${f.neu ? '<span class="badge badge-neu">neu</span>' : ""}
@@ -589,7 +629,8 @@ function dokumentZeile(m, f, d) {
 }
 
 function tabDokumenteLernplan(m, d) {
-  const nurNeu = aktuelleRoute().filter === "neu";
+  const route = aktuelleRoute();
+  const nurNeu = route.filter === "neu";
   const aktiverFilter = nurNeu ? "neu" : zustand.lernplanFilter;
   const dateien = alleDateien(d);
   const neu = dateien.filter((f) => f.neu).length;
@@ -628,39 +669,41 @@ function tabDokumenteLernplan(m, d) {
             <span class="dok-gruppe-stand">${zahl}</span>
           </button>
           ${aktionen ? `<div class="dok-gruppe-aktionen">${aktionen}</div>` : ""}
-          <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, f, d)).join("") : ""}</ul>
+          <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, { ...f, eigen: g.eigen }, d)).join("") : ""}</ul>
         </section>`;
   };
 
-  // Offizielle Unterlagen (ILIAS) und eigene Dateien getrennt, jeweils mit eigenem Stand
-  const quelle = (titel, kurz, gruppenListe) => {
-    const html = gruppenListe.map(gruppeZeigen).join("");
-    if (!html) return "";
-    const liste = gruppenListe.flatMap((g) => g.dateien);
-    const z = zaehleStatus(liste.map((f) => findeEintrag(m.id, f.id)).filter(Boolean));
-    const zusammen = liste.filter((f) => f.zusammengefasst).length;
-    const teile = [anzahl(liste.length, "Datei", "Dateien")];
-    if (z.gesamt) teile.push(`${z.erledigt} von ${z.gesamt} erledigt`);
-    teile.push(`${zusammen} zusammengefasst`);
-    const schluessel = `${m.id}|quelle-${kurz}`;
-    const klappSchluessel = nurNeu ? `neu|${schluessel}` : schluessel;
-    const offen = !zustand.zugeklappt.has(klappSchluessel);
-    const listeId = `quelle-${m.id}-${kurz}`;
-    return `
-      <div class="dok-quelle">
-        <button class="abschnitt-kopf dok-quelle-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(klappSchluessel)}"
-          data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
-          <h2>${icon("chevron", 16)} ${titel}</h2>
-          <span class="klein">${teile.join(" · ")}</span>
-        </button>
-        <div id="${listeId}" ${offen ? "" : "hidden"}>${offen ? html : ""}</div>
-      </div>`;
-  };
   const dokumentGruppen = nurNeu
     ? d.dokumente.map((g) => ({ ...g, dateien: g.dateien.filter((f) => f.neu) }))
     : d.dokumente;
-  const gruppen = quelle("Offizielle Unterlagen (ILIAS)", "offiziell", dokumentGruppen.filter((g) => !g.eigen))
-    + quelle("Eigene Dateien", "eigen", dokumentGruppen.filter((g) => g.eigen));
+  // Gliederung nach Art (server/ordnung.py, gleiche Regeln für alle Kurse): Kacheln, die Liste kommt erst nach dem Klick.
+  // Mit Filter oder „Neu“ gibt es keine Kacheln, sondern die Treffer aller Arten untereinander.
+  const gruppenDerArt = (art) => dokumentGruppen
+    .map((g) => ({ ...g, dateien: g.dateien.filter((f) => f.rubrik === art) }))
+    .filter((g) => g.dateien.length);
+  const arten = ART_REIHENFOLGE.filter((art) => d.dokumente.some((g) => g.dateien.some((f) => f.rubrik === art)));
+  const gewaehlt = ART_REIHENFOLGE.find((art) => ART_SLUG[art] === route.art);
+  const kacheln = !nurNeu && aktiverFilter === "alles" && !gewaehlt;
+
+  let gruppen;
+  if (kacheln) {
+    gruppen = `<div class="kachel-raster art-raster">${arten.map((art) => artKachel(m, d, art)).join("")}</div>`;
+  } else if (gewaehlt) {
+    const liste = gruppenDerArt(gewaehlt).flatMap((g) => g.dateien);
+    const z = zaehleStatus(liste.map((f) => findeEintrag(m.id, f.id)).filter(Boolean));
+    gruppen = `
+      <nav class="dok-krumen" aria-label="Pfad">
+        <a href="#/modul/${m.id}/dokumente" class="knopf-hell knopf-kompakt">${icon("pfeil", 16)} Alle Unterlagen</a>
+        <h2>${ART_NAME[gewaehlt]}</h2>
+        <span class="klein">${anzahl(liste.length, "Datei", "Dateien")}${z.gesamt ? ` · ${z.erledigt} von ${z.gesamt} erledigt` : ""}</span>
+      </nav>
+      ${gruppenDerArt(gewaehlt).map(gruppeZeigen).join("")}`;
+  } else {
+    gruppen = arten.map((art) => {
+      const html = gruppenDerArt(art).map(gruppeZeigen).join("");
+      return html ? `<section class="dok-art"><h2 class="dok-art-titel">${ART_NAME[art]}</h2>${html}</section>` : "";
+    }).join("");
+  }
 
   const versteckt = d.ausgeblendet || [];
   const verstecktOffen = zustand.ausgeblendetOffen.has(m.id);
@@ -965,7 +1008,8 @@ function aktuelleRoute() {
   const teile = (location.hash || "#/").replace(/^#\/?/, "").split("/");
   if (teile[0] === "modul") {
     const tab = teile[2] || "dokumente"; // alte Links auf „uebersicht“ landen im ersten Tab (seiteModul)
-    return { modul: teile[1], tab, filter: tab === "dokumente" ? teile[3] : undefined };
+    const dok = tab === "dokumente" ? teile[3] : undefined; // „neu“ oder die Art (Kachel) im Tab „Dokumente“
+    return { modul: teile[1], tab, filter: dok === "neu" ? "neu" : undefined, art: dok && dok !== "neu" ? dok : undefined };
   }
   if (["kurse", "einstellungen", "einrichtung"].includes(teile[0]) || FEATURES.seite(teile[0])) {
     return { modul: null, seite: teile[0] };

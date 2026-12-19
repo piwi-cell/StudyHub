@@ -2137,3 +2137,12 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-fehler-eintrag .icon-knopf { position: absolute; top: 0; right: 0; }
 .reader-fehler-eintrag.ist-erledigt { opacity: .6; }
 .reader-fehler-eintrag p { margin: 0 0 2px; }
+
+/* Tab „Dokumente“: Kacheln nach Art, Pfad und Abschnitte bei Filter */
+.art-raster { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.art-kachel { padding: 16px; min-height: 120px; text-decoration: none; color: inherit; }
+.art-icon { display: inline-grid; place-items: center; color: var(--gruen); }
+.dok-krumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 4px; }
+.dok-krumen h2 { font-size: 1.35em; }
+.dok-art + .dok-art { margin-top: 20px; }
+.dok-art-titel { font-size: 1.2em; margin-bottom: 4px; }
