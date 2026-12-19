@@ -14,6 +14,7 @@
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
 //   aktionen: { "<data-aktion>": (ds, event) => {} }
 //   tasten:   (event, route) => true, wenn verbraucht
+//   ablage:   { ziel: (route) => bool, ablegen: (dateien, route) => {} }  Ziehen und Ablegen außerhalb eines Kurses
 //   tour:     [{ ziel: "#selektor", text: "…" }]               Schritte der geführten Tour (später)
 // Welche Bausteine eingeschaltet sind, sagt der Server (/api/studyhub → features). Ohne Server
 // (Beispieldaten) sind alle registrierten sichtbar. Eigener Zustand eines Bausteins: zustand.features.<id>.
@@ -109,6 +110,11 @@ const FEATURES = (() => {
     return aktive().some((f) => typeof f.tasten === "function" && f.tasten(event, route) === true);
   }
 
+  // Ziehen und Ablegen: erster eingeschalteter Baustein, der Dateien auf dieser Route annimmt (sonst null)
+  function ablage(route) {
+    return aktive().find((f) => f.ablage?.ziel(route))?.ablage || null;
+  }
+
   // Nach jedem Zeichnen der Seite (route() in app.js)
   function beiRoute(route) {
     for (const p of sammeln("panels")) p.beiRoute?.(route);
@@ -132,6 +138,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, plusAbschnitte, themaKnoepfe, seiten, seite, aktion, tasten,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, widgets, plusAbschnitte, themaKnoepfe, seiten, seite, aktion, tasten, ablage,
            beiRoute, tour, knoepfeZeichnen };
 })();

@@ -234,3 +234,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Abgleich, App und MCP schreiben dieselben JSON-Dateien. Lese-Ändere-Schreib-Vorgänge sperren die Datei über die `.lock`-Datei daneben (`core.locked`, flock); jede Speicherung schreibt erst in eine eigene `.tmp`-Datei und ersetzt dann atomar. Eine `.tmp`-Datei bleibt nur nach einem harten Absturz mitten im Schreiben übrig; die eigentliche Datei ist dann unversehrt (alter Stand).
 - **Prüfung:** Hängt ein Speichern (App reagiert bei Einstellungen nicht)? `lsof <Datenordner>/.config.json.lock` zeigt, welcher Prozess die Sperre hält.
 - **Lösung:** `.lock`-Dateien nicht löschen (harmlos, werden wiederverwendet). Übrig gebliebene `.tmp`-Dateien dürfen weg. Hält ein hängender Prozess die Sperre, diesen beenden; die Sperre löst sich mit dem Prozessende.
+
+### F32 · Eingang: Dateien bleiben unter „Wartet auf dich“
+- **Symptom:** Abgelegte Dateien werden nicht einsortiert; unter „Wartet auf dich“ steht „KI nicht erreichbar“ oder kein Vorschlag.
+- **Erkennung:** `Eingang: KI nicht erreichbar`
+- **Ursache:** Kein KI-Anbieter eingerichtet (Claude-Abo nicht angemeldet, API-Schlüssel fehlt) oder die KI war unsicher (gescannte PDFs ohne Text, nichtssagender Dateiname). Unsicheres wartet absichtlich.
+- **Prüfung:** `studyhub_status` → KI-Anbieter; Protokoll `ILIAS-Sync.log` nach „Eingang:“ durchsuchen; `eingang/eingang.json` im Datenordner (`fehler`, `vorschlag`).
+- **Lösung:** KI unter Einstellungen einrichten und Dateien neu ablegen, oder Kurs und Kategorie auf der Seite „Eingang“ wählen und „Ablegen“ drücken.

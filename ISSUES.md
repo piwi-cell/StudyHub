@@ -316,6 +316,17 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Tests: parallele Threads und Prozesse verlieren keine Änderung, Leser sehen nie halbe Dateien
 - [ ] Am Mac: App offen lassen, Abgleich läuft, währenddessen Einstellungen ändern
 
+### H31 · Eingang mit KI-Sortierung und Bereich „Allgemein“
+**Branch:** `claude/project-thread-4dv94g` · Wunsch Michael 18.12. (Entscheid: direkt einsortieren, Unsicheres wartet)
+
+- [x] Baustein `eingang` (Werkzeug, ab Werk aus): Ziehen und Ablegen auf Startseite, Kursliste und Seite „Eingang“, dazu nativer Dialog für Dateien und Ordner
+- [x] KI wählt Kurs oder „Allgemein“ und Kategorie (Skript, Übung, Altklausur, Lösung, Lernstrategie, Formelsammlung, Sonstiges), bis 8 Dateien je Anfrage, Claude mit Haiku
+- [x] Eindeutiges sofort nach `<Kurs>/Eigene Dateien/<Kategorie>/`, Unsicheres wartet mit Vorschlag; Rückgängig, Verwerfen, von Hand ablegen
+- [x] Ordner/ZIP über `uploads.import_tree` (Gliederung bleibt, KI wählt nur den Kurs)
+- [x] „Allgemein“ als Kursordner im Spiegel; Lernstrategien bekommen einmalig einen Verweis im Lernprofil
+- [x] Andockstelle `ablage` in `js/features.js` (Ziehen und Ablegen außerhalb eines Kurses)
+- [ ] Am Mac: Baustein einschalten, eine Altklausur und ein Strategie-PDF auf die Startseite ziehen, Einsortierung und Rückgängig prüfen
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
