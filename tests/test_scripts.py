@@ -418,3 +418,10 @@ def test_setup_under_rosetta_takes_the_apple_chip_version(sandbox, tmp_path):
     assert result.returncode != 0
     assert "uv-aarch64-apple-darwin.tar.gz" in calls.read_text(encoding="utf-8")
     assert not (project / ".venv").exists() and not (project / ".tools/python").exists()
+
+
+def test_app_starts_native_on_apple_chips():
+    """Ohne diese Angabe startet macOS das Skript der App unter Rosetta, und Chrome erbt den Intel-Modus (F34)."""
+    script = (Path(__file__).parents[1] / "scripts/make_app.sh").read_text(encoding="utf-8")
+    plist = script.split("<<PLIST\n")[1].split("\nPLIST\n")[0]
+    assert plistlib.loads(plist.encode())["LSArchitecturePriority"] == ["arm64", "x86_64"]

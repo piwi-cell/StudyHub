@@ -31,6 +31,10 @@ def play_video(path: Path) -> None:
     _todo("play_video")
 
 
+def show_browser(profile: Path) -> bool:
+    _todo("show_browser")
+
+
 def reveal(path: Path) -> None:
     _todo("reveal")
 

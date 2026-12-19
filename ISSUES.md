@@ -379,6 +379,8 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Kursseite: Kapitel abhaken, Fortschrittsleiste, Themen einklappbar; der Stand bleibt gespeichert
 - [x] Kursseite nutzt die volle Breite, im Tab und im Vollbild
 - [x] Kursseite: Weiter und Zurück je Kapitel, Tasten N, P und E
+- [x] Anmeldefenster kommt nach vorn (lag hinter StudyHub); „Fenster zeigen“, solange die Anmeldung läuft
+- [x] Chrome läuft auf Apple-Chips nativ statt unter Rosetta; die Anmeldeseite blieb sonst minutenlang weiß
 - [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 

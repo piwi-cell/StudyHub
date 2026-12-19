@@ -248,3 +248,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** Oberfläche „Nur Menüleiste“ (Einstellungen › Darstellung). Die App läuft, zeigt sich aber nur über das Menüsymbol; „StudyHub öffnen“ öffnet die Oberfläche im Standardbrowser.
 - **Prüfung:** `GET /api/settings` → `oberflaeche`; läuft der Prozess (`.app.lock` im Datenordner mit Port und PID)?
 - **Lösung:** Im Menü „Einstellungen …“ → Darstellung › Oberfläche „Fenster“, dann StudyHub über „Beenden“ schließen und neu öffnen. Ohne Menüsymbol (z. B. ältere macOS-Version): in `config.json` `oberflaeche` auf `fenster` setzen, nur nach Rückfrage.
+
+### F34 · ecoreps-Anmeldefenster bleibt weiß und lädt minutenlang
+- **Symptom:** Einstellungen › ecoreps › „Anmelden“ öffnet Chrome, die Seite bleibt weiß und lädt; die CPU ist ausgelastet.
+- **Erkennung:** Aktivitätsanzeige, Spalte „Art“: das von StudyHub gestartete Chrome steht auf „Intel“, obwohl der Mac einen Apple-Chip hat.
+- **Ursache:** StudyHub.app startet über ein Skript. Ohne `LSArchitecturePriority` in der `Info.plist` startet macOS es unter Rosetta, und Chrome erbt den Intel-Modus.
+- **Prüfung:** `plutil -p ~/Applications/StudyHub.app/Contents/Info.plist` zeigt `LSArchitecturePriority` mit `arm64` zuerst.
+- **Lösung:** StudyHub aktualisieren (`scripts/install.sh` baut die App neu) und neu starten.
