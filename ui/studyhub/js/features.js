@@ -13,6 +13,7 @@
 //   seiten:   [{ id, name, icon, zeichnen: () => html }]       Route #/<id>, Link unten im Register
 //   panels:   [{ id, element: "#sel", knopf: { id, icon, label, aktion }, beiRoute: (route) => {} }]
 //   dokumentKnoepfe: [{ zeichnen: (m, d, gruppe) => html }]   Knöpfe über der Gruppe „Nicht einsortiert“ im Tab „Dokumente“
+//   dateiHinweise: [{ zeichnen: (m, d, f) => html }]          Zeile unter einer Datei im Tab „Dokumente“ (leer = nichts)
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
 //   aktionen: { "<data-aktion>": (ds, event) => {} }
 //   tasten:   (event, route) => true, wenn verbraucht
@@ -41,7 +42,7 @@ const FEATURES = (() => {
       return;
     }
     for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
-    alle.push({ kursTabs: [], kopfChips: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], dokumentKnoepfe: [], aktionen: {}, tour: [], ...def });
+    alle.push({ kursTabs: [], kopfChips: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], dokumentKnoepfe: [], dateiHinweise: [], aktionen: {}, tour: [], ...def });
   }
 
   function eingeschaltet(id) {
@@ -99,6 +100,11 @@ const FEATURES = (() => {
     return sammelnImKurs("dokumentKnoepfe", d).map((k) => k.zeichnen(m, d, gruppe)).join("");
   }
 
+  // Zeilen der Bausteine unter einer Datei (Tab „Dokumente“), z. B. „dazu passt ecoreps-Kapitel 4“
+  function dateiHinweise(m, d, f) {
+    return sammelnImKurs("dateiHinweise", d).map((k) => k.zeichnen(m, d, f)).join("");
+  }
+
   function seiten() {
     return sammeln("seiten");
   }
@@ -147,6 +153,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, kopfChips, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, seiten, seite, aktion, tasten, ablage,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, kopfChips, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, dateiHinweise, seiten, seite, aktion, tasten, ablage,
            beiRoute, tour, knoepfeZeichnen };
 })();

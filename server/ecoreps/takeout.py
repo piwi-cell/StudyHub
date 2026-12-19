@@ -4,8 +4,8 @@ Nur zur eigenen Sicherung. Die Inhalte gehören ecoreps bzw. den Dozenten; ich v
 die Nutzungsbedingungen eine Weitergabe ausschließen. Das Paket trägt diesen Hinweis im Manifest.
 
 Format: eine ZIP-Datei ohne Kompression (PDFs, Bilder und mp4 lassen sich nicht weiter packen), Zip64.
-    technik/<kürzel>/…   Rohdaten: course.json, index.json, videos.json, fortschritt.json, chapters/<id>.json,
-                         images/<hash>.<endung>, text/<hash>.md (Abschriften)
+    technik/<kürzel>/…   Rohdaten: course.json, index.json, videos.json, fortschritt.json, zuordnung.json,
+                         chapters/<id>.json, images/<hash>.<endung>, text/<hash>.md (Abschriften)
     pdf/<kürzel>/…       fertige PDFs, Pfad wie unter <Kurs>/ecoreps/ im Kursordner
     video/<kürzel>/…     Original-mp4 so, wie yt-dlp sie geladen hat (nie umkodiert), Pfad ab Videos/
     manifest.json        zuletzt geschrieben (Hashes entstehen beim Schreiben): Format, Kurse, Dateien mit
@@ -41,8 +41,8 @@ NOTE = ("Persönliche Sicherung deines eigenen ecoreps-Zugangs. Nicht weitergebe
         "und den Dozenten.")
 CHUNK = 1 << 20
 
-TECH_FILES = ("course.json", "index.json", "videos.json", "fortschritt.json")
-_TECH = re.compile(r"(?:course|index|videos|fortschritt)\.json"
+TECH_FILES = ("course.json", "index.json", "videos.json", "fortschritt.json", "zuordnung.json")
+_TECH = re.compile(r"(?:course|index|videos|fortschritt|zuordnung)\.json"
                    r"|chapters/[A-Za-z0-9]{1,64}\.json"
                    r"|images/[0-9a-f]{64}\.[a-z0-9]{2,5}"
                    r"|text/[0-9a-f]{64}\.md")
@@ -363,6 +363,8 @@ def _finish(manifest, folders, loose, placed_videos, result) -> None:
         files = loose.get(slug, {})
         if "index.json" in files:
             _merge_json(store.tech_dir() / slug / "index.json", files["index.json"], "index.json")
+        if "zuordnung.json" in files:  # Schlüssel ist der Inhaltshash der Vorlesungsdatei, gilt also auch hier
+            _merge_json(store.tech_dir() / slug / "zuordnung.json", files["zuordnung.json"], "zuordnung.json")
         if "fortschritt.json" in files:
             _merge_json(store.tech_dir() / slug / "fortschritt.json", files["fortschritt.json"], "fortschritt.json")
         index = {}
