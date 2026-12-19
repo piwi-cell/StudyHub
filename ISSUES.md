@@ -439,7 +439,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 
 ### H46 · Aufgabenpool erkennt nummerierte Arbeitsaufträge
 
-- [x] Nummern wie „1.“ und „2)“ sowie englische Aufgabenüberschriften werden erkannt.
+- [x] Nummern wie „1.“, „2)“ und „3.1“ sowie englische Aufgabenüberschriften werden erkannt.
 - [x] Reine Agenda- und Inhaltsverzeichniszeilen erscheinen nicht als Aufgaben.
 
 ### H12 · Gemini als vierter KI-Anbieter

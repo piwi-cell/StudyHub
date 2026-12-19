@@ -30,7 +30,7 @@ EXERCISE_PATH = re.compile(r"übung|uebung|tutorium|exercise|problem[ _-]?set", 
 TASK_START = re.compile(
     r"^[^\S\n]*(?:#{1,6} +)?(?:"
     r"(?:Aufgabe|Teilaufgabe|Exercise|Problem|Task|Question|Frage) +\d[\w.]*(?:[):.]|(?=[ \t]|$))"
-    r"|\d{1,3}[.)](?=[ \t]+\S))[^\S\n]*",
+    r"|(?:\d{1,3}[.)]|\d{1,3}(?:\.\d{1,3})+[.):]?)(?=[ \t]+\S))[^\S\n]*",
     re.I | re.M,
 )
 TASK_PROMPT = re.compile(
