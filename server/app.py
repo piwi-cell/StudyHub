@@ -43,6 +43,7 @@ import goodnotes  # noqa: E402
 import integrations  # noqa: E402
 import library  # noqa: E402
 import markdown_docs  # noqa: E402
+import ordnung  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 import search_index  # noqa: E402
@@ -789,7 +790,8 @@ def studyhub_data() -> dict:
     files = file_infos(mirror_files(), cached)
     status = core.load_state()
     data = studyhub.overview(config, files, cached, studyhub.load_state(), exams=studyhub.load_exams(),
-                             hidden=[file_info(p, cached) for p in mirror_files(True)], contribute=features.overview)
+                             hidden=[file_info(p, cached) for p in mirror_files(True)], contribute=features.overview,
+                             rubriken=studyhub.rubriken())
     # feste Anker (VL03, Ü04 …) wie im Projektpaket und in den MCP-Werkzeugen get_slide/get_task
     files_by_module = [f for detail in data["details"].values() for g in detail["dokumente"] for f in g["dateien"]]
     anchors = projektpaket.anchors_for([f["pfad"] for f in files_by_module])
@@ -803,6 +805,7 @@ def studyhub_data() -> dict:
     data["theme"] = config.get("theme", "system")  # Hell/Dunkel (Einstellungen › Darstellung)
     data["tour_gesehen"] = bool(config.get("tour_gesehen"))  # geführte Tour einmal nach der Einrichtung
     data["zugeklappt"] = config.get("zugeklappt", [])  # eingeklappte Gruppen im Tab „Dokumente“ (app.js)
+    data["rubriken"] = list(ordnung.ARTEN)  # Ziele für „Verschieben nach“ (Mehrfachauswahl im Tab „Dokumente“)
     data["kategorien"] = list(uploads.CATEGORIES)  # Ziele für „Neu einsortieren“ im Tab „Dokumente“
     off = features.off_by_course()
     for detail in data["details"].values():
@@ -883,6 +886,24 @@ def studyhub_kategorie(body: Einsortieren) -> dict:
         studyhub.move_file(body.pfad, neu)
         _after_upload(config)
     return {"ok": True, "pfad": neu}
+
+
+class RubrikWahl(BaseModel):
+    pfade: list[str] = Field(min_length=1, max_length=1000)
+    rubrik: str | None = None  # leer = automatische Zuordnung wiederherstellen
+
+
+@app.patch("/api/studyhub/rubrik", dependencies=[api])
+def studyhub_rubrik(body: RubrikWahl) -> dict:
+    """Art (Vorlesung, Übung, …) für mehrere Dateien auf einmal wählen. Gilt nur in der Anzeige: Dateien bleiben
+    liegen (ILIAS-Dateien lassen sich ohnehin nicht verschieben), die Wahl bleibt auch nach dem Abgleich."""
+    for pfad in body.pfade:
+        mirror_path(pfad)
+    try:
+        count = studyhub.set_rubrik(body.pfade, body.rubrik)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"ok": True, "anzahl": count}
 
 
 class KlausurUpdate(BaseModel):
