@@ -17,6 +17,7 @@ from pathlib import Path, PurePosixPath
 
 import app_platform
 import core
+import events
 import goodnotes
 import library
 import notion_todo
@@ -271,7 +272,8 @@ def _run(config: dict, state: dict) -> None:
     if copied:
         log(f"Zielordner: {len(copied)} Dateien kopiert")
     try:
-        library.scan()  # Verzeichnis der Kursbibliothek (Metadaten) nachziehen
+        new = library.scan()  # Verzeichnis der Kursbibliothek (Metadaten) nachziehen, Ereignisse datei.*
+        events.emit("abgleich.fertig", {"neu": len(new), "kopiert": len(copied)})
     except Exception as error:  # darf den Abgleich nie abbrechen
         log(f"Kursbibliothek: Verzeichnis nicht aktualisiert ({error})")
 

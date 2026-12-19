@@ -15,6 +15,7 @@ Metadaten in APP_DIR/kursbibliothek.sqlite3, Tabelle files, eine Zeile je Datei 
   sorted_by wer die Datei einsortiert hat (später: KI-Sortierung); NULL = Abgleich bzw. Person
 
 Geschrieben wird aus zwei Prozessen (launchd-Abgleich und App), daher WAL und kurze Transaktionen.
+Änderungen gehen zugleich als Ereignisse in die Warteschlange (core/events.py, dieselbe Datei).
 """
 
 import hashlib
@@ -24,8 +25,9 @@ from contextlib import closing
 from pathlib import Path
 
 import core
+import events
 
-DB_FILE = core.APP_DIR / "kursbibliothek.sqlite3"
+DB_FILE = events.DB_FILE  # Verzeichnis und Ereignisse in einer Datei
 DEFAULT_DIR = Path.home() / "StudyHub"  # Vorschlag für Neuinstallationen
 UPLOAD_FOLDERS = ("Eigene Dateien", "Eigene Zusammenfassungen")  # wie server/uploads.py
 ECOREPS_FOLDER = "ecoreps"  # wie server/ecoreps/store.py
@@ -46,10 +48,7 @@ def library_dir(config: dict | None = None) -> Path | None:
 
 
 def connect() -> sqlite3.Connection:
-    DB_FILE.parent.mkdir(parents=True, exist_ok=True)
-    db = sqlite3.connect(DB_FILE, timeout=30)
-    db.row_factory = sqlite3.Row
-    db.execute("PRAGMA journal_mode=WAL")
+    db = events.connect()  # dieselbe Datei, damit Eintrag und Ereignis in einer Transaktion stehen
     db.executescript(SCHEMA)
     return db
 
@@ -86,13 +85,21 @@ def _mirror_files() -> dict[str, Path]:
 
 def scan(origin: dict[str, str] | None = None, sorted_by: str | None = None) -> list[str]:
     """Gleicht das Verzeichnis mit dem Spiegel ab: neue und geänderte Dateien eintragen (Hash nur bei
-    geänderter Größe oder Zeit), fehlende als entfernt markieren. Beim ersten Aufruf liest es den ganzen
-    Bestand ein. origin: Pfad → URL für neue Einträge. Liefert die neu hinzugekommenen Pfade."""
+    geänderter Größe oder Zeit), fehlende als entfernt markieren, je Änderung ein Ereignis (datei.neu,
+    datei.geaendert, datei.entfernt). Der erste Aufruf liest den ganzen Bestand ein, ohne Ereignisse.
+    origin: Pfad → URL für neue Einträge. Liefert die neu hinzugekommenen Pfade."""
     now, origin = time.time(), origin or {}
     files = _mirror_files()
     added = []
     with closing(connect()) as db:
-        known = {row["path"]: row for row in db.execute("SELECT path, size, mtime, removed FROM files")}
+        known = {row["path"]: row for row in db.execute("SELECT path, size, mtime, hash, removed FROM files")}
+        first_fill = not known
+
+        def emit(kind: str, relative: str, source: str | None = None) -> None:
+            if not first_fill:
+                payload = {"path": relative, "course": relative.split("/", 1)[0]}
+                events.emit(kind, payload | ({"source": source} if source else {}), db)
+
         for relative, path in sorted(files.items()):
             try:
                 stat = path.stat()
@@ -103,19 +110,27 @@ def scan(origin: dict[str, str] | None = None, sorted_by: str | None = None) -> 
                 digest = file_hash(path)
             except OSError:  # gerade gelöscht oder nicht lesbar: beim nächsten Mal
                 continue
+            source = source_of(relative)
             with db:
                 if row:
                     db.execute("UPDATE files SET size = ?, mtime = ?, hash = ?, updated = ?, removed = NULL "
                                "WHERE path = ?", (stat.st_size, stat.st_mtime, digest, now, relative))
+                    if row["removed"] is not None:  # wieder da
+                        emit("datei.neu", relative, source)
+                    elif row["hash"] != digest:  # nur Zeit geändert (z. B. kopiert): kein Ereignis
+                        emit("datei.geaendert", relative, source)
                 else:
                     db.execute("INSERT INTO files VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?)",
-                               (relative, relative.split("/", 1)[0], source_of(relative), origin.get(relative),
+                               (relative, relative.split("/", 1)[0], source, origin.get(relative),
                                 path.suffix.lower().lstrip("."), stat.st_size, stat.st_mtime, digest, now, now,
                                 sorted_by))
+                    emit("datei.neu", relative, source)
                     added.append(relative)
         gone = [p for p, row in known.items() if p not in files and row["removed"] is None]
         with db:
             db.executemany("UPDATE files SET removed = ? WHERE path = ?", [(now, p) for p in gone])
+            for relative in gone:
+                emit("datei.entfernt", relative)
     if added:
         core.log(f"Kursbibliothek: {len(added)} Dateien neu verzeichnet")
     return added
