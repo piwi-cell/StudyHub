@@ -463,7 +463,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Baustein-Andockstelle `widgets` wird zu `kopfChips`.
 - [x] Im Tab „Dokumente“ stehen Zählung, Filter und Symbolknöpfe (Eigene Dateien, Projektpaket, Finder) in einer Zeile.
 
-### H51 · Probeklausur: Zurück zur Übersicht, Werkzeuge unter „Erweitert“
+### H53 · Probeklausur: Zurück zur Übersicht, Werkzeuge unter „Erweitert“
 **Branch:** `claude/project-thread-frbh1h` · Wunsch Michael 19.12.
 
 - [x] Eine geladene Probeklausur lässt sich oben über „← Übersicht“ verlassen, auch nach der Abgabe. Die Zeit läuft weiter, Antworten bleiben gespeichert.
