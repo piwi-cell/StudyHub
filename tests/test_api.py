@@ -262,6 +262,14 @@ def test_interface_setting_window_or_menu_bar(client):
     assert client.patch("/api/settings", json={"oberflaeche": "dock"}, headers=AUTH).status_code == 422
 
 
+def test_tour_is_offered_until_seen(client):
+    """Geführte Tour (ui/studyhub/js/tour.js): /api/studyhub sagt, ob sie schon gelaufen ist."""
+    assert client.get("/api/studyhub", headers=AUTH).json()["tour_gesehen"] is False
+    client.patch("/api/settings", json={"tour_gesehen": True}, headers=AUTH)
+    assert client.get("/api/studyhub", headers=AUTH).json()["tour_gesehen"] is True
+    assert client.get("/api/settings", headers=AUTH).json()["tour_gesehen"] is True
+
+
 def test_questions_about_a_document_appear_in_its_topic(client, monkeypatch):
     path = "Statistik/Vorlesung/07 Tests.txt"
     (core.MIRROR_DIR / path).write_text("Hypothesentests prüfen eine Annahme anhand von Daten. " * 10, encoding="utf-8")

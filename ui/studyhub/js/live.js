@@ -130,6 +130,7 @@ LIVE.laden = async function () {
   LIVE.sync = studyhub.sync;
   FEATURES.setzeAktive(studyhub.features || []); // eingeschaltete Bausteine (server/features/)
   window.erscheinungsbild(studyhub.theme); // Hell/Dunkel aus den Einstellungen (index.html)
+  LIVE.tourGesehen = studyhub.tour_gesehen; // geführte Tour (tour.js)
   LIVE.pfade = {};
 
   for (const id of Object.keys(MODUL_DETAILS)) if (id !== "fima") delete MODUL_DETAILS[id];
@@ -182,6 +183,7 @@ LIVE.start = async function () {
       return;
     }
     route();
+    if (typeof TOUR !== "undefined") TOUR.anbieten({ tour_gesehen: LIVE.tourGesehen, sync: LIVE.sync });
     if (LIVE.sync.running && !LIVE.sync.demo) LIVE.synchronisieren(true); // läuft schon: Fortschritt zeigen
   } catch (fehler) {
     LIVE.fehler = fehler.message;

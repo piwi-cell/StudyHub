@@ -282,6 +282,15 @@ Schritt 3 · Oberfläche
 - [x] `pyobjc-framework-cocoa` als direkte Abhängigkeit (nur macOS, Version wie bisher über pywebview)
 - [ ] Am Mac: Oberfläche „Nur Menüleiste“, neu starten: kein Fenster und kein Dock-Symbol, Menüsymbol oben rechts, alle Einträge funktionieren; zweiter Start öffnet den Browser; zurück auf „Fenster“
 
+
+### H34 · Phase 1, PR 13: Geführte Tour
+**Branch:** `claude/project-thread-x5d4q2` · Plan: Phase 1 „Fundament“
+
+- [x] `ui/studyhub/js/tour.js`: Hervorhebung mit Sprechblase, Weiter/Zurück/Beenden, Tasten Enter, ←, →, Esc; Hell und Dunkel
+- [x] Schritte: Kern (Kurse, Suche, Abgleich, Einstellungen) plus `tour` der eingeschalteten Bausteine, nur sichtbare Ziele
+- [x] Einmal automatisch nach der Einrichtung (`tour_gesehen` in `config.json`), sonst über Einstellungen › Über die App
+- [ ] Am Mac: Tour im App-Fenster einmal durchklicken
+
 ### H27 · Lernseiten statt Plus-Knopf (offen, von Claude angelegt)
 **Branch:** `claude/project-thread-u8s6vy` · Wunsch Michael 17.12.
 

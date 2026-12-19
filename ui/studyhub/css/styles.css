@@ -2025,3 +2025,16 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .eg-aktionen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .eg-wahl { min-height: 32px; padding: 0 8px; border-radius: 10px; border: var(--glas-kante);
   background: rgba(var(--tint), .06); color: var(--ink); font: inherit; font-size: var(--gr-klein); }
+
+/* ---------- Geführte Tour (js/tour.js) ---------- */
+.tour { position: fixed; inset: 0; z-index: 1000; }
+.tour-loch {
+  position: fixed; border-radius: 12px; pointer-events: none;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.85), 0 0 0 9999px rgba(0, 0, 0, 0.5);
+  transition: top 0.2s ease, left 0.2s ease, width 0.2s ease, height 0.2s ease;
+}
+.tour-blase { position: fixed; width: 340px; padding: 14px 16px; border-radius: 14px; }
+.tour-blase p { margin: 0 0 12px; line-height: 1.4; }
+.tour-knoepfe { display: flex; align-items: center; gap: 8px; }
+.tour-knoepfe .klein { margin-right: auto; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .tour-loch { transition: none; } }

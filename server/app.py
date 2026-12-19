@@ -560,6 +560,7 @@ def settings() -> dict:
         "goodnotes_available": goodnotes.find_app() is not None,
         "theme": config.get("theme", "system"),
         "oberflaeche": config.get("oberflaeche", "fenster"),  # main.py: Fenster oder nur Menüleiste (menubar.py)
+        "tour_gesehen": bool(config.get("tour_gesehen")),
         "notion": bool(config["notion"]),
         "ai_provider": ai_provider(config),
         "claude_model": config.get("claude_model", ai.DEFAULT_CLAUDE_MODEL),
@@ -631,6 +632,7 @@ class SettingsUpdate(BaseModel):
     goodnotes: bool | None = None
     theme: Literal["system", "hell", "dunkel"] | None = None
     oberflaeche: Literal["fenster", "menueleiste"] | None = None
+    tour_gesehen: bool | None = None
     ai_provider: str | None = None
     claude_model: str | None = None
     api_key: str | None = None
@@ -668,6 +670,8 @@ def update_settings(body: SettingsUpdate) -> dict:
             config["theme"] = body.theme
         if body.oberflaeche is not None:
             config["oberflaeche"] = body.oberflaeche
+        if body.tour_gesehen is not None:
+            config["tour_gesehen"] = body.tour_gesehen
         if body.ai_provider in ai.PROVIDERS:
             config["ai_provider"], config["abo_standard"] = body.ai_provider, True
         if body.claude_model in ai.CLAUDE_MODELS:
@@ -776,6 +780,7 @@ def studyhub_data() -> dict:
     }
     data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus
     data["theme"] = config.get("theme", "system")  # Hell/Dunkel (Einstellungen › Darstellung)
+    data["tour_gesehen"] = bool(config.get("tour_gesehen"))  # geführte Tour einmal nach der Einrichtung
     off = features.off_by_course()
     for detail in data["details"].values():
         detail["bausteineAus"] = off.get(detail["kurs"], [])  # in diesem Kurs ausgeblendet
