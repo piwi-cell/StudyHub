@@ -23,6 +23,7 @@ import uploads
 STATE_FILE = core.APP_DIR / "studyhub.json"
 EXAM_FILE = core.APP_DIR / "klausuren.json"  # Kursordner → Klausurdatum (YYYY-MM-DD), von Hand eingetragen
 HIDDEN_FILE = core.APP_DIR / "ausgeblendet.json"  # relativer Pfad → Zeitpunkt; nur in der App ausgeblendet
+RUBRIK_FILE = core.APP_DIR / "rubriken.json"  # relativer Pfad → Art (ordnung.ARTEN), von Hand gewählt, nur Anzeige
 STATUS = ("offen", "inArbeit", "erledigt", "nochmal")
 NEU_TAGE = 3
 SEMESTER = re.compile(r"\((HWS|FSS|HS|FS|WS|SS|WT|ST)\s*(\d{2,4})\)")
@@ -108,10 +109,34 @@ def search_hits(query: str, files: list[dict], text_hits: list[dict], limit: int
     return (names[:10] + pages)[:limit]
 
 
+# --- Von Hand gewählte Art (Anzeige-Schicht über ordnung.classify; Dateien bleiben, wo sie sind) ------
+
+
+def rubriken() -> dict[str, str]:
+    return core.load_json(RUBRIK_FILE, {})
+
+
+def set_rubrik(paths: list[str], rubrik: str | None) -> int:
+    """Art für mehrere Dateien auf einmal setzen; None oder "" nimmt die Wahl zurück (dann gilt wieder die
+    automatische Zuordnung). Verschiebt nichts, auch ILIAS-Dateien nicht: PFERD würde sie am alten Ort neu laden."""
+    if rubrik and rubrik not in ordnung.ARTEN:
+        raise ValueError(f"Unbekannte Art: {rubrik}")
+    keys = [core.nfc(p) for p in paths]
+    with core.locked(RUBRIK_FILE):
+        data = core.load_json(RUBRIK_FILE, {})
+        for key in keys:
+            if rubrik:
+                data[key] = rubrik
+            else:
+                data.pop(key, None)
+        core.save_json(RUBRIK_FILE, data)
+    return len(keys)
+
+
 def move_file(old: str, new: str) -> None:
-    """Datei neu einsortiert: Lernplan-Status und Ausblendung ziehen mit."""
+    """Datei neu einsortiert: Lernplan-Status, Ausblendung und gewählte Art ziehen mit."""
     old, new = core.nfc(old), core.nfc(new)
-    for file in (STATE_FILE, HIDDEN_FILE):
+    for file in (STATE_FILE, HIDDEN_FILE, RUBRIK_FILE):
         data = core.load_json(file, {})
         if old in data:
             data[new] = data.pop(old)
@@ -120,7 +145,7 @@ def move_file(old: str, new: str) -> None:
 
 def rename_folder(old: str, new: str) -> None:
     """Kursordner umbenannt: Lernplan-Status, Ausblendungen und Klausurtermin hängen am Pfad bzw. Kursnamen."""
-    for file in (STATE_FILE, HIDDEN_FILE, EXAM_FILE):
+    for file in (STATE_FILE, HIDDEN_FILE, EXAM_FILE, RUBRIK_FILE):
         data = core.load_json(file, {})
         moved = {core.moved_path(key, old, new) or key: value for key, value in data.items()}
         if moved != data:
@@ -282,11 +307,12 @@ def _group_order(folder: str) -> tuple[int, str]:
 
 
 def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state: dict, now: float | None = None,
-             exams: dict | None = None, hidden: list[dict] | None = None, contribute: Contribute | None = None) -> dict:
+             exams: dict | None = None, hidden: list[dict] | None = None, contribute: Contribute | None = None,
+             rubriken: dict[str, str] | None = None) -> dict:
     """files: wie /api/files; ai_entries: Pfad → KI-Cache-Eintrag; exams: Kursordner → Klausurdatum;
     hidden: ausgeblendete Dateien (wie files), nur zum Wieder-Einblenden im Tab „Dokumente“;
     contribute(kurs, dateien, ai_entries): Beiträge der Bausteine je Kurs (features.overview), landen in
-    detail["features"]."""
+    detail["features"]; rubriken: von Hand gewählte Art je Pfad (überschreibt ordnung.classify)."""
     now = now or time.time()
     exams = exams or {}
 
@@ -317,7 +343,7 @@ def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state
         ids[name] = module_id
         details[module_id], module_rows[name] = _module(name, module_id, modules[name], ai_entries,
                                                         state, now, _exam(exams.get(core.nfc(name)), now),
-                                                        contribute)
+                                                        contribute, rubriken or {})
         details[module_id]["ausgeblendet"] = []
     for f in sorted(hidden or [], key=lambda f: f["name"].casefold()):
         if f["course"] in ids:
@@ -351,8 +377,12 @@ def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state
 
 
 def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, state: dict,
-            now: float, klausur: dict | None, contribute: Contribute | None) -> tuple[dict, dict]:
+            now: float, klausur: dict | None, contribute: Contribute | None,
+            rubriken: dict[str, str]) -> tuple[dict, dict]:
     info = {f["path"]: ordnung.classify(f["path"]) for f in files}  # Art, Nummer, Jahr; gilt für alle Kurse gleich
+    for f in files:
+        if (chosen := rubriken.get(core.nfc(f["path"]))) in ordnung.ARTEN:  # von Hand gewählt, schlägt die Regeln
+            info[f["path"]]["art"] = chosen
     files = sorted(files, key=lambda f: (_group_order(f["folder"]), ordnung.sort_key(info[f["path"]], f["name"])))
     status = {f["path"]: state.get(f["path"], {}) for f in files}
 
