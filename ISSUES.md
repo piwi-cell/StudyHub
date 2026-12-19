@@ -431,6 +431,13 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Über die App zeigt eine vom installierten Code abgeleitete Kennung neben der Versionsnummer.
 - [x] Die Kennung funktioniert auch in einer Installation ohne Git.
 
+### H47 · Probeklausur entkoppelt Auswertung und Entwürfe
+
+- [x] Eine laufende KI-Auswertung blockiert Start und Entwürfe anderer Kurse nicht.
+- [x] Eingaben werden gebündelt gespeichert. Der Timer nutzt die Serverzeit als Ausgangspunkt.
+- [x] Falsche und teilweise richtige Klausurantworten erscheinen beim Quelldokument in der Fehlerliste.
+- [x] Mehrfachauswahl und Umbenennen während der Auswertung getestet.
+
 ### H45 · Zeitgesteuerte Probeklausur pro Kurs
 
 - [x] Kurs-Tab „Probeklausur“ bei aktivem Reader. Bis zu drei Originalaufgaben aus lesbaren Übungsblättern und Altklausuren.

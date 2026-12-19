@@ -343,6 +343,48 @@ def test_reader_is_off_by_default(doc, fake_ai):
     assert _post(TestClient(app), "/api/reader/fragen", pfad=doc, seite=1).status_code == 404
 
 
+def test_mock_exam_grading_leaves_other_courses_writable_and_handles_rename(tmp_path, monkeypatch):
+    from concurrent.futures import ThreadPoolExecutor
+    from threading import Event
+
+    from features.reader import mock_exam
+
+    def tasks(course, current, files, pattern):
+        return {f"{course}/Übungen/Blatt.pdf": [(1, f"Aufgabe {i}: Berechne {i} + {i}.") for i in range(1, 5)]}
+
+    monkeypatch.setattr(logic, "numbered_tasks", tasks)
+    first = mock_exam.start(tmp_path, "Statistik", 30, [])
+    assert len({task["frage"] for task in first["aufgaben"]}) == mock_exam.TASK_COUNT
+    mock_exam.save_answers(tmp_path, "Statistik", first["id"], ["2", "", ""], submit=True)
+    in_provider, release = Event(), Event()
+
+    def complete(*args):
+        in_provider.set()
+        assert release.wait(5)
+        return {"bewertung": [{"urteil": "richtig"}]}
+
+    monkeypatch.setattr(ai, "complete", complete)
+
+    def update_other_course():
+        second = mock_exam.start(tmp_path, "Analysis", 30, [])
+        mock_exam.save_answers(tmp_path, "Analysis", second["id"], ["Entwurf", "", ""])
+        mock_exam.rename_course(tmp_path, "Statistik", "Statistik neu")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        grading = pool.submit(mock_exam.evaluate, tmp_path, "Statistik", first["id"], "claude-abo", None)
+        try:
+            assert in_provider.wait(5)
+            pool.submit(update_other_course).result(timeout=3)
+        finally:
+            release.set()
+        assert grading.result(timeout=3)["bewertung"][0]["urteil"] == "richtig"
+    assert mock_exam.current(tmp_path, "Statistik") is None
+    renamed = mock_exam.current(tmp_path, "Statistik neu")
+    assert renamed["bewertung"] is not None
+    assert all(task["pfad"].startswith("Statistik neu/") for task in renamed["aufgaben"])
+    assert mock_exam.current(tmp_path, "Analysis")["antworten"][0] == "Entwurf"
+
+
 def test_mock_exam_restores_saved_answers_and_ignores_late_changes(doc, monkeypatch):
     from types import SimpleNamespace
 
@@ -381,7 +423,7 @@ def test_mock_exam_restores_saved_answers_and_ignores_late_changes(doc, monkeypa
     assert finished.json()["versuch"]["antworten"] == answers["antworten"]
     assert finished.json()["versuch"]["bewertung"][0]["urteil"] == "richtig"
     assert "Entwurf vor Fristablauf" in calls[0] and "Zu spät" not in calls[0]
-    assert _post(client, finish_url, **late).json() == finished.json()
+    assert _post(client, finish_url, **late).json()["versuch"] == finished.json()["versuch"]
     assert len(calls) == 1
     assert _post(client, url, minuten=15).status_code == 200
     assert client.patch(url, headers=AUTH, json=answers).status_code == 400
@@ -408,3 +450,6 @@ def test_mock_exam_can_retry_evaluation_after_provider_failure(doc, monkeypatch)
     assert retry.status_code == 200
     assert retry.json()["versuch"]["antworten"] == answer["antworten"]
     assert retry.json()["versuch"]["bewertung"] == [{"urteil": "teilweise"}]
+    assert _post(client, finish_url, **answer).status_code == 200
+    mistakes = logic.mistakes(DATA, EXAM)
+    assert len(mistakes) == 1 and mistakes[0]["falsch"] == 1

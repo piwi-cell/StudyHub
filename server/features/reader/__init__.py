@@ -8,6 +8,7 @@ Teilrichtiges kommt nach der Bewertung hinein (fehler.json), POST /api/reader/wi
 DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über MCP (read_study_mistakes).
 """
 
+import time
 from typing import Annotated
 
 from fastapi import APIRouter, HTTPException
@@ -178,7 +179,7 @@ class MockExamAnswers(BaseModel):
 
 @router.get("/api/reader/probeklausur")
 def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
-    return {"versuch": mock_exam.current(ctx.data_dir, deps.require_course(kurs))}
+    return {"versuch": mock_exam.current(ctx.data_dir, deps.require_course(kurs)), "serverzeit": time.time()}
 
 
 @router.post("/api/reader/probeklausur")
@@ -188,7 +189,7 @@ def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict
         attempt = mock_exam.start(ctx.data_dir, course, body.minuten, deps.mirror_files())
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return {"versuch": attempt}
+    return {"versuch": attempt, "serverzeit": time.time()}
 
 
 @router.patch("/api/reader/probeklausur")
@@ -198,7 +199,7 @@ def save_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dic
         attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return {"versuch": attempt}
+    return {"versuch": attempt, "serverzeit": time.time()}
 
 
 @router.post("/api/reader/probeklausur/auswerten")
@@ -210,7 +211,7 @@ def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) ->
         attempt = mock_exam.evaluate(ctx.data_dir, course, body.id, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return {"versuch": attempt}
+    return {"versuch": attempt, "serverzeit": time.time()}
 
 
 def rename_course(ctx: Context, old: str, new: str) -> None:

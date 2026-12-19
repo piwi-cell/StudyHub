@@ -19,7 +19,8 @@ Die Build-Kennung unter Einstellungen › Über die App identifiziert den gelade
 
 Bei aktivem Reader bietet der Kurs-Tab „Probeklausur“ eine zeitgesteuerte Übung aus nummerierten Originalaufgaben.
 Je Kurs liegt der aktuelle Versuch in `reader/probeklausuren.json`. Die serverseitige Frist läuft auch bei geschlossener App weiter.
-Die KI bewertet erst nach Abgabe oder Ablauf der Zeit.
+Die KI bewertet erst nach Abgabe oder Ablauf der Zeit. Falsche und teilweise richtige Antworten neuer Probeklausuren erscheinen
+beim Quelldokument in der Fehlerliste des Readers.
 
 ## 2. Wo was liegt
 
