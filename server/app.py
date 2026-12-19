@@ -33,6 +33,7 @@ import cli  # noqa: E402
 import core  # noqa: E402
 import courses  # noqa: E402
 import deps  # noqa: E402
+import ecoreps.fetch  # noqa: E402
 import ecoreps.jobs  # noqa: E402
 import ecoreps.store  # noqa: E402
 import events  # noqa: E402
@@ -1018,7 +1019,10 @@ def ecoreps_login(body: EcorepsCourse) -> dict:
     """Öffnet ein Browserfenster für die Anmeldung bei ecoreps (StudyHub sieht kein Passwort)."""
     if DEMO:
         raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
-    if not ecoreps.jobs.start_login(_ecoreps_slug(body.kurs)):
+    slug = _ecoreps_slug(body.kurs)
+    if ecoreps.jobs.login_running():  # zweiter Klick: das offene Fenster zeigen
+        return {"ok": True, "fenster": ecoreps.fetch.show_login_window()}
+    if not ecoreps.jobs.start_login(slug):
         raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
     return {"gestartet": True}
 

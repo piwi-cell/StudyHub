@@ -325,8 +325,8 @@ function ecorepsKarte() {
   const a = e.aufgabe || {};
   const laeuft = e.laeuft;
   let stand = "";
-  if (laeuft && a.aufgabe === "anmeldung") stand = esc(a.fortschritt?.text || "Im Browserfenster bei ecoreps anmelden …");
-  else if (laeuft) stand = ""; // Fortschritt und „Anhalten“ stehen beim Kurs, direkt am Knopf
+  const anmeldung = laeuft && a.aufgabe === "anmeldung"; // Stand steht dann oben, direkt am Knopf
+  if (laeuft) stand = ""; // Fortschritt und „Anhalten“ stehen beim Kurs, direkt am Knopf
   else if (a.fehler) stand = `<span class="chat-fehler">${esc(a.fehler)}</span>`;
   else if (a.aufgabe === "abgleich" && a.ergebnis) {
     const r = a.ergebnis;
@@ -354,8 +354,8 @@ function ecorepsKarte() {
   }).join("");
   const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
   return karte("ecoreps", "dokument", `
-    ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : e.angemeldet ? "angemeldet; läuft die Sitzung ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
-      `${e.angemeldet ? bereit(true, "angemeldet") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${gesperrt || (e.kurse.length ? "" : "disabled")}>Anmelden</button>`)}
+    ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : anmeldung ? `<b>${esc(a.fortschritt?.text || "Browserfenster öffnet sich …")}</b>` : e.angemeldet ? "angemeldet; läuft die Sitzung ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
+      `${e.angemeldet ? bereit(true, "angemeldet") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${anmeldung ? "" : gesperrt || (e.kurse.length ? "" : "disabled")}>${anmeldung ? "Fenster zeigen" : "Anmelden"}</button>`)}
     ${kurse || `<p class="klein">Noch kein Kurs. Kursadresse von ecoreps einfügen und einem Kursordner zuordnen.</p>`}
     <form class="einst-form" data-form="einst-eco-kurs">
       <input class="tutor-feld" name="kurs" placeholder="Kursadresse, z. B. https://ecoreps.de/courses/course/fima" aria-label="ecoreps-Kursadresse">
@@ -504,7 +504,7 @@ EINSTELLUNGEN.klick = async function (ds) {
       api("/api/telegram/test", { method: "POST" }).then(() => zeigeToast("Testnachricht gesendet")).catch((f) => zeigeToast(f.message));
       break;
     case "live-e-eco-anmelden":
-      await ecorepsAktion("/api/ecoreps/anmelden", { method: "POST", body: { kurs: EINSTELLUNGEN.ecoreps.kurse[0].slug } }, "Browserfenster öffnet sich");
+      await ecorepsAktion("/api/ecoreps/anmelden", { method: "POST", body: { kurs: EINSTELLUNGEN.ecoreps.kurse[0].slug } }, EINSTELLUNGEN.ecoreps.laeuft ? "" : "Browserfenster öffnet sich");
       break;
     case "live-e-eco-abgleich":
       await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");

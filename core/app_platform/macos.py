@@ -25,6 +25,23 @@ def play_video(path: Path) -> None:
         open_path(path)
 
 
+def show_browser(profile: Path) -> bool:
+    """Ein von Playwright gestartetes Chrome bleibt sonst hinter den anderen Fenstern (Mac-Test 19.12.2026)."""
+    try:
+        from AppKit import NSApplicationActivateAllWindows, NSApplicationActivateIgnoringOtherApps, NSRunningApplication
+    except ImportError:
+        return False
+    listing = subprocess.run(["ps", "-axwwo", "pid=,command="], capture_output=True, text=True, check=False).stdout
+    for line in listing.splitlines():
+        if f"--user-data-dir={profile} " not in f"{line} " or "--type=" in line:  # --type: Hilfsprozesse
+            continue
+        app = NSRunningApplication.runningApplicationWithProcessIdentifier_(int(line.split()[0]))
+        if app is not None:
+            return bool(app.activateWithOptions_(
+                NSApplicationActivateAllWindows | NSApplicationActivateIgnoringOtherApps))
+    return False
+
+
 def reveal(path: Path) -> None:
     subprocess.run(["open", "-R", str(path)], check=False)
 

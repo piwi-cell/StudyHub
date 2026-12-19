@@ -15,6 +15,7 @@ from collections.abc import Callable
 from html import escape
 from pathlib import Path
 
+import app_platform
 import core
 from ecoreps import store
 
@@ -94,6 +95,15 @@ def _open_course_page(page, slug: str) -> None:
     raise EcorepsError("ecoreps.de antwortet nicht: Internetverbindung prüfen und noch einmal versuchen")
 
 
+def show_login_window() -> bool:
+    """Anmeldefenster nach vorn holen; scheitert das, bleibt es offen und der Hinweis in den Einstellungen gilt."""
+    try:
+        return app_platform.show_browser(profile_dir())
+    except Exception as error:
+        core.log(f"ecoreps: Anmeldefenster nicht nach vorn geholt: {error}")
+        return False
+
+
 def login(slug: str, timeout: int = LOGIN_TIMEOUT, progress: Callable[[str], None] = lambda text: None) -> str:
     """Öffnet ein Browserfenster bei ecoreps, geht gleich zur Anmeldeseite und wartet, bis die Anmeldung erkannt
     ist. Gilt die gespeicherte Sitzung noch, schließt sich das Fenster nach wenigen Sekunden von selbst.
@@ -106,6 +116,7 @@ def login(slug: str, timeout: int = LOGIN_TIMEOUT, progress: Callable[[str], Non
         context = _launch(playwright, headless=False, viewport={"width": 1200, "height": 850})
         try:
             page = context.pages[0] if context.pages else context.new_page()
+            show_login_window()
             return _wait_for_login(page, slug, timeout, progress)
         finally:
             context.close()

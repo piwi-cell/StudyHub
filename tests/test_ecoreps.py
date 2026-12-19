@@ -2,6 +2,7 @@
 
 import json
 import re
+import threading
 import urllib.parse
 from types import SimpleNamespace
 
@@ -979,3 +980,24 @@ def test_busy_profile_is_explained():
 
     with pytest.raises(fetch.EcorepsError, match="noch ein ecoreps-Fenster"):
         fetch._launch(SimpleNamespace(chromium=SimpleNamespace(launch_persistent_context=launch)), headless=False)
+
+
+def test_second_click_shows_open_login_window(api_client, platform_calls, monkeypatch):
+    import app
+
+    monkeypatch.setattr(app, "DEMO", False)
+    waiting, done = threading.Event(), threading.Event()
+
+    def login(_slug, progress):
+        waiting.set()
+        done.wait(10)
+        return "abc"
+
+    monkeypatch.setattr(fetch, "login", login)
+    click = {"headers": AUTH, "json": {"kurs": "fima"}}
+    assert api_client.post("/api/ecoreps/anmelden", **click).json() == {"gestartet": True}
+    assert waiting.wait(10)
+    assert api_client.post("/api/ecoreps/anmelden", **click).json() == {"ok": True, "fenster": True}
+    assert platform_calls[-1] == ("show_browser", str(fetch.profile_dir()))
+    done.set()
+    jobs._thread.join(10)

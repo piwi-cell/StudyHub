@@ -25,6 +25,11 @@ def play_video(path: Path) -> None:
     CALLS.append(("play_video", str(path)))
 
 
+def show_browser(profile: Path) -> bool:
+    CALLS.append(("show_browser", str(profile)))
+    return True
+
+
 def reveal(path: Path) -> None:
     CALLS.append(("reveal", str(path)))
 

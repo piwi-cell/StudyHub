@@ -58,6 +58,11 @@ def play_video(path: Path) -> None:
     backend.play_video(Path(path))
 
 
+def show_browser(profile: Path) -> bool:
+    """Fenster des Chrome mit diesem Profilordner nach vorn holen; False, wenn keines läuft oder es nicht geht."""
+    return backend.show_browser(Path(profile))
+
+
 def reveal(path: Path) -> None:
     """Datei im Dateimanager zeigen und auswählen."""
     backend.reveal(Path(path))

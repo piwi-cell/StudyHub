@@ -16,6 +16,10 @@ def running() -> bool:
     return _thread is not None and _thread.is_alive()
 
 
+def login_running() -> bool:
+    return running() and _state["aufgabe"] == "anmeldung"
+
+
 def _start(task: str, slug: str, work) -> bool:
     global _thread
     with _lock:
