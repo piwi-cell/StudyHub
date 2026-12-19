@@ -1262,6 +1262,11 @@ body.ablegen::after {
 .dok-quelle .dok-gruppe-kopf h2 { font-size: 1em; color: var(--body); }
 .dok-ausblenden { opacity: .45; transition: opacity var(--dauer) var(--ease); }
 .dok-eintrag:hover .dok-ausblenden, .dok-ausblenden:focus-visible { opacity: 1; }
+.ecoreps-zuordnung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 8px 88px; }
+.ecoreps-mini { min-height: 28px; padding: 0 10px; font-size: .85em; }
+.ecoreps-zu-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.ecoreps-zu-leer { opacity: 0; transition: opacity var(--dauer) var(--ease); }
+.dok-eintrag:hover .ecoreps-zu-leer, .ecoreps-zu-leer:focus-within { opacity: 1; }
 .dok-ausgeblendet { margin-top: 8px; }
 .dok-ausgeblendet .bereich-kopf { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--muted); }
 .dok-ausgeblendet .bereich-titel { color: var(--body); }

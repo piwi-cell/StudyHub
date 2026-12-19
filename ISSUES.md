@@ -500,6 +500,8 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Anmeldefenster kommt nach vorn (lag hinter StudyHub); „Fenster zeigen“, solange die Anmeldung läuft
 - [x] Chrome läuft auf Apple-Chips nativ statt unter Rosetta; die Anmeldeseite blieb sonst minutenlang weiß
 - [x] ecoreps-Paket: „Paket sichern“ (ZIP ohne Kompression mit Rohdaten, PDFs, Original-Videos, Manifest mit SHA-256; Positivliste, nie Browserprofil, Cookies oder Schlüssel) und „Paket einlesen“ auf einem zweiten Mac (prüft Hashes, überschreibt nichts, führt Index und Lernstand zusammen, Kursseite neu); `server/ecoreps/takeout.py`
+- [x] Zuordnung Vorlesung ↔ ecoreps-Kapitel („Dazu passt ecoreps 04 …“ unter der Datei im Tab Dokumente): von Hand oder per KI-Vorschlag (nur nach Klick gespeichert), Schlüssel Inhaltshash, reist im Paket mit; neue Andockstelle `dateiHinweise`; `server/ecoreps/zuordnung.py`
+- [ ] Am Mac: Zuordnung im echten Kurs ausprobieren (Auswahl, KI-Vorschlag, „Im Kurs öffnen“)
 - [ ] Am Mac: Paket sichern und auf einem zweiten Rechner einlesen (echte Videos, Zip64 über 4 GB)
 - [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen

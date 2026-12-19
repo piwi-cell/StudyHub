@@ -548,7 +548,7 @@ function kategorieWahl(f) {
     title="Falsch einsortiert? Kategorie ändern verschiebt die Datei">${aktuell ? "" : "<option value=\"\" selected disabled>Einsortieren …</option>"}${optionen}</select>`;
 }
 
-function dokumentZeile(m, f) {
+function dokumentZeile(m, f, d) {
   const e = findeEintrag(m.id, f.id); // eigene Zusammenfassungen haben keinen Eintrag
   const erledigt = e?.status === "erledigt";
   const notizOffen = e && zustand.offeneNotizen.has(e.id);
@@ -579,6 +579,7 @@ function dokumentZeile(m, f) {
             data-fokus="notiz-${e.id}" aria-label="Notiz zu ${e.titel}" aria-expanded="${notizOffen}">${icon("notiz", 16)}</button>
           ${statusKnopf(m.id, e)}` : ""}
       </div>
+      ${d ? FEATURES.dateiHinweise(m, d, f) : ""}
       ${notizOffen ? `
         <label class="notiz">
           <span class="sr-only">Notiz zu ${e.titel}</span>
@@ -627,7 +628,7 @@ function tabDokumenteLernplan(m, d) {
             <span class="dok-gruppe-stand">${zahl}</span>
           </button>
           ${aktionen ? `<div class="dok-gruppe-aktionen">${aktionen}</div>` : ""}
-          <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, f)).join("") : ""}</ul>
+          <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, f, d)).join("") : ""}</ul>
         </section>`;
   };
 

@@ -286,3 +286,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** `kein StudyHub-ecoreps-Paket`, `neueren StudyHub-Fassung`, `ZIP-Datei ist beschädigt` oder `Beschädigt (Hash stimmt nicht)` in Einstellungen › ecoreps.
 - **Ursache:** Falsche Datei, Paket aus einer neueren Version, beim Kopieren abgeschnittene ZIP (über 4 GB, Cloud-Ordner noch nicht fertig synchronisiert) oder einzelne Datei beschädigt.
 - **Lösung:** Paket erneut vollständig kopieren (Größe vergleichen), StudyHub auf dem Zielrechner aktualisieren. Bei Hash-Fehlern lädt der Import den Rest trotzdem; erneut einlesen setzt fort, Vorhandenes bleibt unberührt. Ohne Zielordner werden Videos übersprungen: Zielordner wählen und erneut einlesen.
+
+### F40 · „Dazu passt ecoreps-Kapitel“ fehlt oder der KI-Vorschlag scheitert
+- **Erkennung:** Die Zeile unter der Vorlesung fehlt, oder „Aus der Datei ließ sich kein Text lesen“ beim KI-Vorschlag.
+- **Ursache:** Die Zuordnung hängt am Dateiinhalt: Eine neue Fassung der Datei hat sie nicht mehr. Die Zeile erscheint nur bei lernbaren Dateien (PDF, Folien, Text) in Kursen mit abgeglichenem ecoreps-Kurs. Gescannte PDFs haben keinen Text für die KI.
+- **Lösung:** Kapitel von Hand wählen („ecoreps-Kapitel zuordnen“ beim Darüberfahren) oder neu zuordnen. Ohne Anbieter oder Netz schlägt der KI-Vorschlag fehl; die Handauswahl geht immer.

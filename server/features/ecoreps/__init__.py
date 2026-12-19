@@ -6,15 +6,20 @@ Daten: keine eigenen; die Seite entsteht aus APP_DIR/ecoreps/<kürzel>/ (Rohdate
 geladenen Videos im Zielordner (ecoreps.site).
 """
 
+from typing import Literal
 from urllib.parse import quote
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse, HTMLResponse
+from pydantic import BaseModel
 
+import ai
 import app_platform
+import core
 import deps
+import library
 import studyhub
-from ecoreps import site, store
+from ecoreps import site, store, zuordnung
 from features.contract import Context, CourseView, Feature
 
 router = APIRouter(dependencies=[deps.api])
@@ -93,12 +98,71 @@ def open_in_browser(kurs: str) -> dict:
     return {"ok": True, "datei": f"{folder}/{relative}"}
 
 
+CHEAP_MODEL = {ai.CLAUDE_ABO: "claude-haiku-5-5", "claude": "claude-haiku-5-5"}  # Zuordnen ist eine leichte Aufgabe
+
+
+def _course_file(kurs: str, datei: str) -> tuple[str, str]:
+    """(Pfad im Spiegel, Inhaltshash) einer Datei, die im Kursordner dieses ecoreps-Kurses liegt."""
+    folder = store.course_folders()[_slug(kurs)]
+    relative = core.nfc(datei)
+    if relative.split("/", 1)[0] != core.nfc(folder):
+        raise HTTPException(400, "Die Datei gehört nicht zu diesem Kurs")
+    return relative, ai.file_hash(deps.mirror_path(relative))
+
+
+@router.get("/api/ecoreps/zuordnung/{kurs}/kapitel")
+def zuordnung_chapters(kurs: str) -> list[dict]:
+    """Kapitel des Kurses zur Auswahl: [{id, nr, titel, bereich}]."""
+    try:
+        return studyhub.escape_tree(zuordnung.chapters(_slug(kurs)))
+    except store.StoreError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+class Assignment(BaseModel):
+    datei: str  # Pfad im Spiegel, wie in /api/files
+    kapitel: str | None = None  # None löst die Zuordnung
+
+
+@router.put("/api/ecoreps/zuordnung/{kurs}")
+def zuordnung_set(kurs: str, body: Assignment, by: Literal["manuell", "ki"] = "manuell") -> dict:
+    """Vorlesungsdatei einem ecoreps-Kapitel zuordnen („dazu passt …“) oder die Zuordnung lösen."""
+    relative, digest = _course_file(kurs, body.datei)
+    try:
+        zuordnung.assign(_slug(kurs), digest, body.kapitel, relative, by)
+    except store.StoreError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"ok": True}
+
+
+class Suggestion(BaseModel):
+    datei: str
+
+
+@router.post("/api/ecoreps/zuordnung/{kurs}/vorschlag")
+def zuordnung_suggest(kurs: str, body: Suggestion) -> dict:
+    """KI-Vorschlag: bis zu drei passende Kapitel. Speichert nichts; verbraucht etwas KI-Kontingent."""
+    relative, _digest = _course_file(kurs, body.datei)
+    config = core.load_config()
+    provider = deps.ai_provider(config)
+    model = CHEAP_MODEL.get(provider, deps.provider_model(config, provider))
+    try:
+        found = zuordnung.suggest(_slug(kurs), deps.mirror_path(relative), provider, model)
+    except store.StoreError as error:
+        raise HTTPException(400, str(error)) from None
+    except ai.AIError as error:
+        raise HTTPException(502, str(error)) from None
+    return {"vorschlaege": studyhub.escape_tree(found)}
+
+
 def overview(ctx: Context, course: CourseView) -> dict:
-    """Kürzel und geladene Videos des ecoreps-Kurses, der diesem Kursordner zugeordnet ist (nur dann gibt es
-    Tab und Kachel)."""
+    """Kürzel, geladene Videos und Zuordnungen „Datei → Kapitel“ des ecoreps-Kurses, der diesem Kursordner
+    zugeordnet ist (nur dann gibt es Tab und Kachel)."""
     for slug, folder in store.course_folders().items():
         if folder == course.name and store.course_file(slug).is_file():
-            return {"kurs": slug, "videos": studyhub.escape_tree(site.local_videos(slug))}
+            hashes = {e["path"]: e["hash"] for e in library.entries(course.name)}
+            return {"kurs": slug, "videos": studyhub.escape_tree(site.local_videos(slug)),
+                    "zuordnung": studyhub.escape_tree(zuordnung.for_files(slug, hashes))}
     return {}
 
 
