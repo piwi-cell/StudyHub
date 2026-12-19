@@ -72,7 +72,7 @@ def test_settings_offer_folder_suggestions(client, monkeypatch, tmp_path):
     assert suggestions[0]["path"] == str(Path.home() / "StudyHub")  # Standard für Neuinstallationen
 
 
-def test_settings_show_version_and_program_folder(client, monkeypatch):
+def test_settings_show_version_and_program_folder(client):
     import tomllib
 
     settings = client.get("/api/settings", headers=AUTH).json()
@@ -80,6 +80,8 @@ def test_settings_show_version_and_program_folder(client, monkeypatch):
     pyproject = tomllib.loads((project / "pyproject.toml").read_text(encoding="utf-8"))
     assert settings["version"] == pyproject["project"]["version"]
     assert settings["code_dir"] == str(project)
+    assert len(settings["build_id"]) == 12
+    assert settings["build_id"] == app_module.build_id(project)
 
 
 def test_status_shows_sync_progress_only_while_running(client, monkeypatch):
