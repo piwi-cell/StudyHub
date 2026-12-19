@@ -776,6 +776,12 @@ main:focus, main:focus-visible { outline: none; }
 .modul-kopf h1 { font-size: var(--gr-hero); }
 .modul-kopf-infos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .modul-fortschritt { display: flex; align-items: center; gap: 10px; flex-shrink: 0; line-height: 1.25; }
+.modul-kopf-rechts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 20px; }
+/* Kopfband: „Weiterlernen“ zeigt den Titel des nächsten Eintrags, gekürzt */
+.weiter-knopf { max-width: 340px; text-align: left; }
+.weiter-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.weiter-titel { font-weight: 600; }
+.weiter-ziel { font-size: var(--gr-mini); opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* --- Tabbar mit zwei Gruppen --- */
 .tabbar {
@@ -1243,7 +1249,13 @@ body.ablegen::after {
 .dok-quelle-kopf.klapp-kopf { display: flex; width: 100%; padding: 4px 0; }
 .dok-quelle-kopf h2 { display: flex; align-items: center; gap: 6px; }
 .dok-gruppe-aktionen { display: flex; gap: 8px; margin: 4px 0 8px; }
-.dok-stand { margin: -8px 4px 0; }
+.dok-stand { margin: 0 4px 0 0; }
+/* Eine Werkzeugzeile über den Dateien: Zählung, Filter, Symbolknöpfe */
+.dok-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.dok-leiste .dok-aktionen { margin-left: auto; }
+.dok-aktionen .icon-knopf { color: var(--ink); }
+.dok-aktionen .icon-knopf:disabled { opacity: .6; cursor: progress; }
+.dok-aktionen .icon-knopf:disabled .icon { animation: drehen .9s linear infinite; }
 .kategorie-wahl { font: inherit; font-size: .85em; min-height: 30px; max-width: 150px; padding: 0 8px; border-radius: var(--r-pille);
   border: 1px solid var(--trenner); background: transparent; color: var(--body); cursor: pointer; }
 .dok-quelle-kopf h2 { font-size: 1.35em; }
@@ -1647,6 +1659,7 @@ textarea.eingabe { resize: vertical; min-height: 240px; line-height: 1.55; }
 
 /* Klausurtermin im Modulkopf */
 .badge-knopf { cursor: pointer; border: 0; font-family: inherit; font-size: var(--gr-mini); font-weight: 600; color: inherit; }
+a.badge-knopf { text-decoration: none; }
 .badge-knopf:hover { background: rgba(var(--heben), .9); }
 .badge-edit input { font-family: inherit; font-size: var(--gr-mini); border: 0; background: transparent; color: var(--ink); }
 

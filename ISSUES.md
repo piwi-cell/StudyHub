@@ -455,6 +455,14 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Einen passenden extern erstellten Entwurf in StudyHub nativ bearbeiten, einschließlich Multiple Choice.
 - [x] Neue Versuche verwenden die aktuelle Vorlage. Laufende Versuche behalten Zeit und Punkte.
 
+### H49 · Modulseite: Kopfband statt Übersicht, kompakte Dokumente-Zeile
+**Branch:** `claude/project-thread-0gh2hc` · Wunsch Michael 19.12.
+
+- [x] Der Tab „Übersicht“ entfällt. Ein Kurs öffnet im Tab „Dokumente“; alte Links auf `/uebersicht` landen dort.
+- [x] Das Kopfband zeigt Fortschritt, „Weiterlernen“ (nächste offene Datei) und Hinweise der Bausteine (fällige Karten, Artefakte).
+- [x] Baustein-Andockstelle `widgets` wird zu `kopfChips`.
+- [x] Im Tab „Dokumente“ stehen Zählung, Filter und Symbolknöpfe (Eigene Dateien, Projektpaket, Finder) in einer Zeile.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
