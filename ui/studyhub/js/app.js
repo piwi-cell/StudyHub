@@ -712,6 +712,7 @@ function tabDokumenteLernplan(m, d) {
       const schluessel = `${m.id}|${g.gruppe}`;
       const titel = g.eigen && g.gruppe.startsWith("Eigene Dateien") ? g.gruppe.replace(/^Eigene Dateien\/?/, "") || "Nicht einsortiert" : g.gruppe;
       const offen = !zustand.zugeklappt.has(schluessel);
+      const aktionen = offen && g.eigen && g.gruppe === "Eigene Dateien" ? FEATURES.dokumentKnoepfe(m, d, g) : ""; // lose Dateien
       const listeId = `gruppe-${m.id}-${g.gruppe.replace(/[^\p{L}\p{N}]+/gu, "-")}`;
       return `
         <section class="dok-gruppe" aria-label="${g.gruppe}">
@@ -720,6 +721,7 @@ function tabDokumenteLernplan(m, d) {
             <h2>${icon("chevron", 16)} ${titel}</h2>
             <span class="dok-gruppe-stand">${zahl}</span>
           </button>
+          ${aktionen ? `<div class="dok-gruppe-aktionen">${aktionen}</div>` : ""}
           <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, f)).join("") : ""}</ul>
         </section>`;
   };

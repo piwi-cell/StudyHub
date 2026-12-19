@@ -1242,6 +1242,7 @@ body.ablegen::after {
 .dok-quelle-kopf { align-items: baseline; flex-wrap: wrap; gap: 4px 12px; }
 .dok-quelle-kopf.klapp-kopf { display: flex; width: 100%; padding: 4px 0; }
 .dok-quelle-kopf h2 { display: flex; align-items: center; gap: 6px; }
+.dok-gruppe-aktionen { display: flex; gap: 8px; margin: 4px 0 8px; }
 .dok-stand { margin: -8px 4px 0; }
 .kategorie-wahl { font: inherit; font-size: .85em; min-height: 30px; max-width: 150px; padding: 0 8px; border-radius: var(--r-pille);
   border: 1px solid var(--trenner); background: transparent; color: var(--body); cursor: pointer; }

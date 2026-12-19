@@ -206,3 +206,29 @@ def test_watch_folder_lives_in_target_dir_and_opens(tmp_path, platform_calls):
     assert client.post("/api/eingang/ordner/zeigen", headers=AUTH).json()["ok"] is True
     folder = tmp_path / "Uni" / "Eingang"
     assert folder.is_dir() and platform_calls == [("open_path", str(folder))]
+
+
+def test_unsorted_files_of_a_course_are_sorted_with_fixed_course(monkeypatch):
+    import studyhub
+
+    _course()
+    _course("Analysis")
+    _enable()
+    loose = "FIMA/Eigene Dateien/FIMA - - 01.03 Rechenregeln.pdf"
+    (core.MIRROR_DIR / loose).parent.mkdir(parents=True, exist_ok=True)
+    (core.MIRROR_DIR / loose).write_bytes(b"%PDF-1.4 Rechenregeln")
+    studyhub.set_state(loose, status="erledigt")
+    seen: dict = {}
+    _fake_ai(monkeypatch, {"FIMA - - 01.03 Rechenregeln.pdf": ("FIMA", "Skript", True)}, seen)
+    client = TestClient(app)
+    assert client.post("/api/eingang/kurs", headers=AUTH, json={"kurs": "Quatsch"}).status_code == 400
+    assert client.post("/api/eingang/kurs", headers=AUTH, json={"kurs": "FIMA"}).json() == {"angenommen": 1}
+    assert not (core.MIRROR_DIR / loose).exists()
+    assert client.post("/api/eingang/kurs", headers=AUTH, json={"kurs": "FIMA"}).status_code == 400  # nichts mehr lose
+
+    core.save_config({**core.load_config(), "ai_provider": "claude", "abo_standard": True})
+    assert eingang.process(_ctx()) == 1
+    assert seen["schema"]["properties"]["ergebnisse"]["items"]["properties"]["kurs"]["enum"] == ["FIMA"]  # fester Kurs
+    neu = "FIMA/Eigene Dateien/Skript/FIMA - - 01.03 Rechenregeln.pdf"
+    assert (core.MIRROR_DIR / neu).exists()
+    assert studyhub.load_state()[neu]["status"] == "erledigt"  # Lernplan-Status zieht mit
