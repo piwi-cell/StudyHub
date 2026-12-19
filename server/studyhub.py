@@ -17,6 +17,7 @@ from pathlib import PurePosixPath
 
 import ai
 import core
+import ordnung
 import uploads
 
 STATE_FILE = core.APP_DIR / "studyhub.json"
@@ -351,7 +352,8 @@ def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state
 
 def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, state: dict,
             now: float, klausur: dict | None, contribute: Contribute | None) -> tuple[dict, dict]:
-    files = sorted(files, key=lambda f: (_group_order(f["folder"]), f["name"].casefold()))
+    info = {f["path"]: ordnung.classify(f["path"]) for f in files}  # Art, Nummer, Jahr; gilt für alle Kurse gleich
+    files = sorted(files, key=lambda f: (_group_order(f["folder"]), ordnung.sort_key(info[f["path"]], f["name"])))
     status = {f["path"]: state.get(f["path"], {}) for f in files}
 
     def entry(f: dict, nr: str) -> dict:
@@ -382,6 +384,7 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
             "seiten": None, "groesse": f["size"], "typ": esc(f["ext"].upper() or "Datei"),
             "zusammengefasst": bool(f["ai"]["summary"]) or bool((ai_entries.get(f["path"]) or {}).get("thema")),
             "neu": now - f["mtime"] < NEU_TAGE * 86400,
+            "rubrik": info[f["path"]]["art"], "loesung": info[f["path"]]["loesung"],
         } for f in group]})
 
     all_entries = [e for k in kapitel for e in k["eintraege"]] + [a for b in bereiche for a in b["aufgaben"]]
