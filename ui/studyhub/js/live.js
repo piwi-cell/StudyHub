@@ -368,7 +368,7 @@ LIVE.klick = async function (ds) {
       neuZeichnen();
       try {
         const r = await api("/api/projektpaket", { method: "POST", body: { kurs: d.kurs } });
-        zeigeToast(`Projektpaket fertig: ${r.dateien} Dateien, ${r.markdown} als Markdown${r.gescannt ? `, ${r.gescannt} gescannt` : ""} · „Im Finder zeigen“`);
+        zeigeToast(`Projektpaket fertig: ${r.dateien} Dateien, ${r.markdown} als Markdown${r.gescannt ? `, ${r.gescannt} gescannt` : ""} · „Im Finder“`);
       } catch (fehler) {
         zeigeToast(fehler.message);
       } finally {

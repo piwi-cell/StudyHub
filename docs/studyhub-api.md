@@ -92,5 +92,5 @@ Antwort `{ saved: [Pfade], errors: [Meldungen] }`; teilweise Erfolg ist möglich
   ILIAS-Abgleiche löschen sie nicht (PFERD `on_conflict = no-delete`).
 - Erlaubt: PDF, Office/iWork, Text, Bilder, ZIP; keine ausführbaren Dateien (Öffnen würde sie starten).
 - Höchstens 100 MB pro Datei, gleichnamige Dateien werden nie überschrieben („Name (2).pdf“).
-- In StudyHub: Knopf „Eigene Dateien hinzufügen“ im Tab Dokumente oder Dateien auf eine Modulseite ziehen.
+- In StudyHub: Knopf „Eigene Dateien“ oben rechts im Tab Dokumente oder Dateien auf eine Modulseite ziehen.
 
