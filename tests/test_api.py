@@ -281,3 +281,14 @@ def test_questions_about_a_document_appear_in_its_topic(client, monkeypatch):
                                                 "provider": "claude"}, headers=AUTH).status_code == 200
     thema = client.get("/api/studyhub", headers=AUTH).json()["details"]["statistik"]["themen"][0]
     assert thema["fragen"] == [{"frage": "Was ist &lt;H0&gt;?", "antwort": "<b>H0</b> ist die Nullhypothese."}]
+
+
+def test_collapsed_groups_survive_restart(client):
+    """Tab „Dokumente“: eingeklappte Gruppen liegen in config.json, nicht im localStorage des Fensters."""
+    assert client.get("/api/studyhub", headers=AUTH).json()["zugeklappt"] == []
+    keys = ["statistik|lernplan", "statistik|Vorlesung", "statistik|Vorlesung"]
+    assert client.patch("/api/settings", json={"zugeklappt": keys}, headers=AUTH).status_code == 200
+    expected = ["statistik|Vorlesung", "statistik|lernplan"]
+    assert core.load_config()["zugeklappt"] == expected
+    assert client.get("/api/studyhub", headers=AUTH).json()["zugeklappt"] == expected
+    assert client.patch("/api/settings", json={"zugeklappt": ["x" * 301]}, headers=AUTH).status_code == 422

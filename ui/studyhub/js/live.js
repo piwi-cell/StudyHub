@@ -131,6 +131,7 @@ LIVE.laden = async function () {
   FEATURES.setzeAktive(studyhub.features || []); // eingeschaltete Bausteine (server/features/)
   window.erscheinungsbild(studyhub.theme); // Hell/Dunkel aus den Einstellungen (index.html)
   LIVE.tourGesehen = studyhub.tour_gesehen; // geführte Tour (tour.js)
+  zustand.zugeklappt = new Set(studyhub.zugeklappt || []); // Tab „Dokumente“ (app.js)
   LIVE.pfade = {};
 
   for (const id of Object.keys(MODUL_DETAILS)) if (id !== "fima") delete MODUL_DETAILS[id];
