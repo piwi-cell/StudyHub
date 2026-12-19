@@ -2146,6 +2146,13 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-fehler-eintrag.ist-erledigt { opacity: .6; }
 .reader-fehler-eintrag p { margin: 0 0 2px; }
 
+/* Probeklausur: Kopfleiste und eingeklappte Werkzeuge */
+.klausur-leiste { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; padding: 8px 0; }
+.klausur-erweitert { margin-top: 16px; }
+.klausur-erweitert > summary { cursor: pointer; color: var(--muted); }
+.klausur-werkzeug { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.klausur-werkzeug .knopf-hell { cursor: pointer; }
+
 /* Tab „Dokumente“: Kacheln nach Art, Pfad und Abschnitte bei Filter */
 .art-raster { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
 .art-kachel { padding: 16px; min-height: 120px; text-decoration: none; color: inherit; }
