@@ -9,7 +9,6 @@ wird bestimmt). Rückgängig gibt es für Einzeldateien: Sie wandern zurück in 
 """
 
 import shutil
-import threading
 import time
 import uuid
 import zipfile
@@ -30,6 +29,9 @@ SAMPLES = 15  # Beispielpfade je Kurs als Hinweis für die KI
 KEEP_DONE = 30  # so viele abgelegte Einträge bleiben für „Zuletzt einsortiert“ und Rückgängig
 CHEAP_MODEL = {ai.CLAUDE_ABO: "claude-haiku-5-5", "claude": "claude-haiku-5-5"}  # Einordnen ist eine leichte Aufgabe
 PROFILE_MARK = f"{uploads.FOLDER}/Lernstrategie"
+WATCH_FOLDER = "Eingang"  # im Zielordner (Bibliothek): was hier landet, übernimmt die App in den Eingang
+PARTIAL = {".crdownload", ".download", ".part", ".partial", ".tmp", ".opdownload"}  # Downloads im Gange
+SETTLE = 2.0  # Sekunden ohne Änderung, bevor eine Datei aus dem Eingangsordner als fertig gilt
 
 SYSTEM = (
     "Du sortierst Unterlagen von Studierenden der Universität Mannheim für die App StudyHub. Für jede Datei "
@@ -47,7 +49,11 @@ class InboxError(Exception):
     pass
 
 
-_lock = threading.Lock()
+
+
+def _locked(data_dir: Path):
+    """Sperre für eingang.json (core.locked: auch gegen andere Prozesse, im selben Thread wiederholt betretbar)."""
+    return core.locked(data_dir / STORE_NAME)
 
 
 # --- Speicher ---------------------------------------------------------------------
@@ -65,7 +71,7 @@ def _save(data_dir: Path, entries: list[dict]) -> None:
 
 
 def entries(data_dir: Path) -> list[dict]:
-    with _lock:
+    with _locked(data_dir):
         return _load(data_dir)
 
 
@@ -107,7 +113,7 @@ def add_file(data_dir: Path, filename: str, chunks) -> dict:
     except BaseException:
         shutil.rmtree(target.parent, ignore_errors=True)
         raise
-    with _lock:
+    with _locked(data_dir):
         items = _load(data_dir)
         items.append(entry)
         _save(data_dir, items)
@@ -120,11 +126,53 @@ def add_folder(data_dir: Path, folder: Path) -> dict:
     if not folder.is_dir():
         raise InboxError(f"{folder.name}: Ordner nicht gefunden")
     entry = _new(folder.name, "ordner", quelle=str(folder))
-    with _lock:
+    with _locked(data_dir):
         items = _load(data_dir)
         items.append(entry)
         _save(data_dir, items)
     return entry
+
+
+def watch_dir(config: dict) -> Path | None:
+    """Eingangsordner <Zielordner>/Eingang; None, solange kein Zielordner gewählt ist."""
+    target = config.get("target_dir")
+    return Path(target).expanduser() / WATCH_FOLDER if target else None
+
+
+def scan_folder(data_dir: Path, folder: Path, seen: dict, log=core.log, now: float | None = None) -> list[dict]:
+    """Fertige Dateien aus dem Eingangsordner in den Eingang übernehmen; dort werden sie danach entfernt.
+    seen: Pfad → (Größe, Änderungszeit) aus der letzten Runde. Übernommen wird eine Datei erst, wenn sie sich
+    seit der letzten Runde nicht geändert hat und SETTLE Sekunden alt ist (Downloads, Kopieren im Finder).
+    Unterordner, versteckte und halb geladene Dateien bleiben liegen; nicht erlaubte Typen werden einmal
+    protokolliert und bleiben ebenfalls liegen."""
+    if not folder.is_dir():
+        return []
+    now = time.time() if now is None else now
+    added, current = [], {}
+    for path in sorted(folder.iterdir()):
+        if path.name.startswith((".", "~$")) or path.suffix.lower() in PARTIAL or not path.is_file():
+            continue
+        stat = path.stat()
+        key, signature = str(path), (stat.st_size, stat.st_mtime)
+        rejected = ("abgelehnt", signature)
+        if seen.get(key) == rejected:  # unverändert und schon gemeldet
+            current[key] = rejected
+            continue
+        current[key] = signature
+        if seen.get(key) != signature or now - stat.st_mtime < SETTLE or not stat.st_size:
+            continue
+        try:
+            with open(path, "rb") as source:
+                entry = add_file(data_dir, path.name, iter(lambda: source.read(1 << 20), b""))
+        except uploads.UploadError as error:
+            current[key] = rejected
+            log(f"Eingang: {error} (bleibt im Eingangsordner)")
+            continue
+        path.unlink(missing_ok=True)
+        added.append(entry)
+    seen.clear()
+    seen.update(current)
+    return added
 
 
 # --- Einordnen --------------------------------------------------------------------
@@ -231,7 +279,7 @@ def process(data_dir: Path, config: dict, files: list[Path], provider: str, mode
 
 
 def _update(data_dir: Path, entry_id: str, **changes) -> dict:
-    with _lock:
+    with _locked(data_dir):
         items = _load(data_dir)
         entry = _find(items, entry_id)
         entry.update(changes)
@@ -294,7 +342,7 @@ def undo(data_dir: Path, entry_id: str) -> dict:
 
 
 def discard(data_dir: Path, entry_id: str) -> None:
-    with _lock:
+    with _locked(data_dir):
         items = _load(data_dir)
         entry = _find(items, entry_id)
         if entry["status"] == "abgelegt":

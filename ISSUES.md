@@ -345,6 +345,15 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Andockstelle `ablage` in `js/features.js` (Ziehen und Ablegen außerhalb eines Kurses)
 - [ ] Am Mac: Baustein einschalten, eine Altklausur und ein Strategie-PDF auf die Startseite ziehen, Einsortierung und Rückgängig prüfen
 
+### H35 · Ablegefeld und Eingangsordner
+**Branch:** `claude/project-thread-4dv94g` · Wunsch Michael 19.12.
+
+- [x] Beim Ziehen einer Datei erscheint ein großes Feld „Hier ablegen“ mit Ziel (Kurs bzw. Eingang); Eingang nimmt Dateien auf allen Seiten außer Kursseiten und Einrichtung an
+- [x] Eingangsordner `<Zielordner>/Eingang`: neue, fertig geladene Dateien übernimmt die laufende App alle 5 s in den Eingang (danach aus dem Ordner entfernt), die KI sortiert wie gehabt
+- [x] Halbe Downloads (`.crdownload`, `.part`, `.download` …), versteckte Dateien und Unterordner bleiben liegen; nicht erlaubte Typen einmal protokolliert
+- [x] Seite „Eingang“ zeigt den Ordner mit „Im Finder öffnen“; `eingang.json` über `core.locked`
+- [ ] Am Mac: Browser-Download in den Eingangsordner, Datei aus dem Finder hineinziehen, Ablegefeld hell und dunkel ansehen
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

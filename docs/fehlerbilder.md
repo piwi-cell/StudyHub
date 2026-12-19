@@ -255,3 +255,10 @@ bekommen die nächste freie Nummer; Nummern werden nie neu vergeben.
 - **Ursache:** StudyHub.app startet über ein Skript. Ohne `LSArchitecturePriority` in der `Info.plist` startet macOS es unter Rosetta, und Chrome erbt den Intel-Modus. Auch mit der Angabe kann macOS die App im Intel-Modus öffnen (Mac-Test 19.12.2026); deshalb startet das Skript Python über `arch -arm64`.
 - **Prüfung:** `plutil -p ~/Applications/StudyHub.app/Contents/Info.plist` zeigt `LSArchitecturePriority` mit `arm64` zuerst; `Contents/MacOS/StudyHub` enthält `arch -arm64`.
 - **Lösung:** StudyHub aktualisieren (`scripts/install.sh` baut die App neu) und neu starten.
+
+### F35 · Eingangsordner: Datei wird nicht abgeholt
+- **Symptom:** Eine Datei liegt im Ordner `<Zielordner>/Eingang` und verschwindet nicht.
+- **Erkennung:** `bleibt im Eingangsordner`
+- **Ursache:** App nicht geöffnet (der Ordner wird nur abgeholt, solange StudyHub läuft), Baustein „Eingang“ aus, Dateityp nicht erlaubt (z. B. Programme, Videos als Einzeldatei), Download noch nicht fertig (`.crdownload`, `.part`, `.download`) oder die Datei liegt in einem Unterordner.
+- **Prüfung:** Einstellungen › Bausteine; Protokoll `ILIAS-Sync.log` nach „bleibt im Eingangsordner“ durchsuchen.
+- **Lösung:** StudyHub öffnen und den Baustein einschalten; Unterordner als Ordner über „Eingang › Ordner wählen …“ übernehmen; nicht erlaubte Typen bleiben absichtlich liegen.

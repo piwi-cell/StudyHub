@@ -1141,6 +1141,16 @@ kbd {
 .hochladen-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-top: 12px; }
 /* Datei wird über eine Modulseite gezogen */
 body.ablegen #inhalt { outline: 2px dashed var(--gruen); outline-offset: -6px; border-radius: 24px; }
+/* Großes Hinweisfeld beim Ziehen (Text aus data-ablage, gesetzt in live.js); fängt selbst keine Ereignisse ab */
+body.ablegen::after {
+  content: attr(data-ablage); position: fixed; inset: 24px; z-index: 900; pointer-events: none;
+  display: flex; align-items: center; justify-content: center; padding: 40px; text-align: center;
+  border: 3px dashed var(--gruen); border-radius: var(--r-34); background: rgba(227, 236, 229, .82);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+  color: var(--gruen-dunkel); font-size: var(--gr-titel); font-weight: 600; white-space: pre-line;
+}
+:root[data-theme="dunkel"] body.ablegen::after { background: rgba(20, 40, 30, .82); color: #CFE3D6; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="hell"]) body.ablegen::after { background: rgba(20, 40, 30, .82); color: #CFE3D6; } }
 
 .dok-zeile {
   width: 100%;
@@ -2014,6 +2024,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Baustein Eingang (features/eingang.js) */
 .eg-knoepfe { margin: 4px 0 20px; }
+.eg-ordner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; border-radius: var(--r-20); margin-bottom: 20px; }
+.eg-ordner code { overflow-wrap: anywhere; color: var(--muted); }
 .eg-pruefe { margin-bottom: 12px; color: var(--sand-text); }
 .eg-abschnitt { margin-bottom: 24px; }
 .eg-abschnitt h2 { font-size: var(--gr-ueberschrift); margin-bottom: 10px; }
