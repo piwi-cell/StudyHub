@@ -33,6 +33,7 @@ if (TOKEN) {
 
 | Feld | Echt | Hinweis |
 |---|---|---|
+| `DATEN.heuteDran[].filter` | optional `"neu"` | Öffnet `#/modul/<id>/dokumente/neu` für Hinweise auf neue Dateien |
 | `DATEN.naechsteKlausur` | `null` | Klausurtermine kennt ILIAS nicht → Zeile „Klausur in X Tagen“ ausblenden |
 | `dokumente[].dateien[].seiten` | `null` | stattdessen `groesse` (Bytes) und `typ` („PDF“) |
 | `dokumente[].dateien[].pfad` | neu | für Öffnen und KI-Aufrufe |
