@@ -175,3 +175,31 @@ def test_import_tree_from_folder_and_zip(client, tmp_path):
     assert http.post("/api/import/takeout", json={"course": "Analysis", "path": str(tmp_path / "fehlt")},
                      headers=AUTH).status_code == 400
     assert http.post("/api/import/takeout", json={"course": "Analysis", "path": str(quelle)}).status_code == 403
+
+
+def test_recategorize_moves_file_and_state(tmp_path):
+    from fastapi.testclient import TestClient
+
+    import studyhub
+    from app import app
+    auth = {"x-app-token": "test-token"}
+    core.save_config({"uni_id": "demo", "target_dir": str(tmp_path / "Ziel"),
+                      "courses": {"MAT 100 Analysis [V] (HWS 2026)": {"name": "Analysis", "sync": True}}})
+    alt = "Analysis/Eigene Dateien/Skript/Taschenrechner.pdf"
+    (core.MIRROR_DIR / alt).parent.mkdir(parents=True, exist_ok=True)
+    (core.MIRROR_DIR / alt).write_bytes(b"%PDF-1.4")
+    studyhub.set_state(alt, status="erledigt")
+    client = TestClient(app)
+
+    assert "Organisatorisches" in client.get("/api/studyhub", headers=auth).json()["kategorien"]
+    neu = "Analysis/Eigene Dateien/Organisatorisches/Taschenrechner.pdf"
+    r = client.patch("/api/studyhub/kategorie", headers=auth, json={"pfad": alt, "kategorie": "Organisatorisches"})
+    assert r.json() == {"ok": True, "pfad": neu}
+    assert (core.MIRROR_DIR / neu).exists() and not (core.MIRROR_DIR / alt).exists()
+    assert not (core.MIRROR_DIR / "Analysis/Eigene Dateien/Skript").exists()  # leere Kategorie aufgeräumt
+    assert studyhub.load_state()[neu]["status"] == "erledigt"
+
+    for body in ({"pfad": neu, "kategorie": "Quatsch"}, {"pfad": "Analysis/Vorlesung/x.pdf", "kategorie": "Skript"}):
+        (core.MIRROR_DIR / "Analysis/Vorlesung").mkdir(parents=True, exist_ok=True)
+        (core.MIRROR_DIR / "Analysis/Vorlesung/x.pdf").write_bytes(b"%PDF-1.4")
+        assert client.patch("/api/studyhub/kategorie", headers=auth, json=body).status_code == 400

@@ -144,6 +144,7 @@ LIVE.laden = async function () {
   DATEN.nutzer = { ...daten.nutzer, vorname: null }; // der Server kennt nur die Uni-ID, keinen Vornamen
   DATEN.naechsteKlausur = daten.naechsteKlausur; // null: ILIAS kennt keine Klausurtermine
   DATEN.heuteDran = daten.heuteDran;
+  DATEN.kategorien = studyhub.kategorien || []; // Ziele für „Neu einsortieren“ (Tab Dokumente)
   DATEN.semester = daten.semester.length ? daten.semester : [{ id: "meine-kurse", name: "Meine Kurse", status: "aktuell", module: [] }];
   for (const m of DATEN.semester.flatMap((s) => s.module)) m.live = true;
   // Beispielmodul nur im Demo-Modus (--demo); im normalen Programm erscheinen nur echte Kurse
@@ -457,7 +458,19 @@ async function klausurSpeichern(modulId, datum) {
   }
 }
 
-document.addEventListener("change", (e) => {
+document.addEventListener("change", async (e) => {
+  if (e.target.classList?.contains("kategorie-wahl")) { // eigene Datei neu einsortieren
+    try {
+      await api("/api/studyhub/kategorie", { method: "PATCH", body: { pfad: e.target.dataset.pfad, kategorie: e.target.value } });
+      await LIVE.laden();
+      route();
+      zeigeToast(`Verschoben nach „${e.target.value}“`);
+    } catch (fehler) {
+      zeigeToast(fehler.message);
+      route();
+    }
+    return;
+  }
   if (e.target.id === "klausur-datum" && e.target.value) klausurSpeichern(e.target.dataset.modul, e.target.value);
 });
 

@@ -363,6 +363,15 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Zustand bleibt je Kurs gespeichert, auch nach App-Neustart: `config.json` → `zugeklappt` (PATCH `/api/settings`), weil das App-Fenster bei jedem Start einen neuen Port und privaten Modus hat und `localStorage` verliert (PR #55)
 - [ ] Am Mac: Tab Dokumente hell und dunkel ansehen, Gruppe einklappen, App neu starten
 
+### H37 · Dokumente: Ordnerebene, Kategorie ändern, kompakter Kopf
+**Branch:** `claude/project-thread-3dpkjt` · Wunsch Michael 19.12.
+
+- [x] Obere Ebene „Offizielle Unterlagen (ILIAS)“ und „Eigene Dateien“, beide einklappbar (Zustand je Kurs in `config.json` → `zugeklappt`, Schlüssel `<Kurs>|quelle-offiziell|eigen`); darunter die bisherigen Gruppen, bei eigenen Dateien als Kategorie
+- [x] Neue Kategorie „Organisatorisches“ (erlaubte Taschenrechner, Anmeldung, Prüfungsordnung); `uploads.CATEGORIES` ist die gemeinsame Liste für Eingang und Tab
+- [x] Falsch einsortiert: Auswahl je eigene Datei verschiebt sie (`PATCH /api/studyhub/kategorie`), Lernplan-Status und Ausblendung ziehen mit
+- [x] Fortschritt oben rechts neben dem Kursnamen; große Lernplan-Karte im Tab entfällt (damit auch ihr Einklappen aus H36), Übersicht ohne doppelte Prozentzahl, engere Abstände
+- [ ] Am Mac: Tab Dokumente und Übersicht hell und dunkel ansehen, Datei neu einsortieren
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
