@@ -186,8 +186,8 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
 def _exam_documents(course: str, current: str, files: list[Path]) -> list[tuple[str, str]]:
     """(Pfad, Text) der Altklausuren des Kurses mit Text (ohne Lösungen und ohne das offene Dokument)."""
     found: list[tuple[str, str]] = []
-    for path in files:
-        relative = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+    for path in files:  # aus deps.mirror_files(): Pfade unter MIRROR_DIR, nicht aufgelöst (Symlinks)
+        relative = core.nfc(path.relative_to(core.MIRROR_DIR).as_posix())
         if (relative.split("/", 1)[0] != course or relative == current or path.suffix.lower() not in
                 markdown_docs.EXTENSIONS or not EXAM_PATH.search(relative) or SOLUTION_PATH.search(relative)):
             continue

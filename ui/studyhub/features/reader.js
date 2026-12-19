@@ -38,11 +38,12 @@ READER.oeffnen = async function (pfad) {
   Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "" });
   try {
     const verlauf = await api(`/api/reader/verlauf?pfad=${encodeURIComponent(pfad)}`);
+    if (!READER.offen || READER.pfad !== pfad) return;
     READER.uebernehmen(verlauf);
     READER.seiten = verlauf.seiten || null;
     READER.seite = Math.min(verlauf.zuletzt || 1, READER.seiten || 9999); // dort weiter, wo die letzte Runde war
   } catch (_) { /* ohne Verlauf starten: der Server meldet sich beim ersten Knopfdruck */ }
-  if (!READER.offen || READER.pfad !== pfad) return;
+  if (!READER.offen || READER.pfad !== pfad || readerEl()) return; // zu, anderes Dokument oder Doppelklick
   const huelle = document.createElement("div");
   huelle.id = "reader";
   huelle.className = "reader";
@@ -78,6 +79,7 @@ READER.oeffnen = async function (pfad) {
 
 READER.schliessen = async function () {
   if (!READER.offen) return;
+  READER.entwurfSenden();
   READER.offen = false;
   readerEl()?.remove();
   document.body.classList.remove("reader-offen");
@@ -241,6 +243,21 @@ READER.antwortenLesen = function () {
   if (wunsch) READER.schwerpunkt = wunsch.value;
 };
 
+// Anfrage zum offenen Dokument. Ist inzwischen ein anderes offen, gehört die Antwort nicht in diese Ansicht (der Server
+// hat die Runde beim richtigen Dokument gespeichert). Liefert, ob das Dokument noch offen ist.
+READER.anfragen = async function (weg, optionen) {
+  const pfad = READER.pfad;
+  const aktuell = () => READER.offen && READER.pfad === pfad;
+  try {
+    await READER.entwurfSenden(); // sonst käme der Verlauf ohne die zuletzt getippte Antwort zurück
+    const antwort = await api(weg, optionen);
+    if (aktuell()) READER.uebernehmen(antwort);
+  } catch (fehler) {
+    if (aktuell()) READER.fehler = fehler.message;
+  }
+  return aktuell();
+};
+
 READER.uebernehmen = function (antwort) {
   READER.runden = antwort.runden;
   READER.stand = antwort.stand;
@@ -254,12 +271,7 @@ READER.starten = async function (weg, art) {
   Object.assign(READER, { wartet: art, fehler: "" });
   READER.leisteZeichnen();
   const seite = READER.seite;
-  try {
-    const antwort = await api(`/api/reader/${weg}`, { method: "POST", body: { pfad: READER.pfad, seite, schwerpunkt: READER.schwerpunkt } });
-    if (READER.offen) READER.uebernehmen(antwort);
-  } catch (fehler) {
-    READER.fehler = fehler.message;
-  }
+  if (!await READER.anfragen(`/api/reader/${weg}`, { method: "POST", body: { pfad: READER.pfad, seite, schwerpunkt: READER.schwerpunkt } })) return;
   READER.wartet = "";
   READER.leisteZeichnen();
   if (!READER.fehler) document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
@@ -270,22 +282,14 @@ READER.wiederholen = async function () {
   if (READER.wartet) return;
   READER.antwortenLesen();
   READER.fehler = "";
-  try {
-    READER.uebernehmen(await api("/api/reader/wiederholen", { method: "POST", body: { pfad: READER.pfad } }));
-  } catch (fehler) {
-    READER.fehler = fehler.message;
-  }
+  if (!await READER.anfragen("/api/reader/wiederholen", { method: "POST", body: { pfad: READER.pfad } })) return;
   READER.leisteZeichnen();
   if (!READER.fehler) document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
 };
 
 READER.fehlerLoeschen = async function (id) {
   READER.antwortenLesen();
-  try {
-    READER.uebernehmen(await api(`/api/reader/fehler?pfad=${encodeURIComponent(READER.pfad)}&id=${encodeURIComponent(id)}`, { method: "DELETE" }));
-  } catch (fehler) {
-    READER.fehler = fehler.message;
-  }
+  if (!await READER.anfragen(`/api/reader/fehler?pfad=${encodeURIComponent(READER.pfad)}&id=${encodeURIComponent(id)}`, { method: "DELETE" })) return;
   READER.leisteZeichnen();
 };
 
@@ -301,11 +305,7 @@ READER.pruefen = async function (id) {
   }
   Object.assign(READER, { wartet: "bewerten", fehler: "" });
   READER.leisteZeichnen();
-  try {
-    READER.uebernehmen(await api("/api/reader/bewerten", { method: "POST", body: { pfad: READER.pfad, runde: id, antworten: runde.antworten } }));
-  } catch (fehler) {
-    READER.fehler = fehler.message;
-  }
+  if (!await READER.anfragen("/api/reader/bewerten", { method: "POST", body: { pfad: READER.pfad, runde: id, antworten: runde.antworten } })) return;
   READER.wartet = "";
   READER.leisteZeichnen();
 };
@@ -315,21 +315,32 @@ READER.verwerfen = async function (id) {
   READER.antwortenLesen();
   READER.runden = READER.runden.filter((r) => r.id !== id);
   READER.leisteZeichnen();
-  try {
-    READER.uebernehmen(await api(`/api/reader/runde?pfad=${encodeURIComponent(READER.pfad)}&runde=${encodeURIComponent(id)}`, { method: "DELETE" }));
-  } catch (fehler) {
-    READER.fehler = fehler.message;
-  }
+  if (!await READER.anfragen(`/api/reader/runde?pfad=${encodeURIComponent(READER.pfad)}&runde=${encodeURIComponent(id)}`, { method: "DELETE" })) return;
   READER.leisteZeichnen();
 };
 
-// Entwurf sichern, sobald ein Antwortfeld verlassen wird: bleibt auch nach Schließen und Neustart
-READER.entwurfSichern = function (feld) {
+// Entwurf kurz nach dem Tippen sichern, nicht erst beim Verlassen des Felds: ⌘Q mitten im Satz verlöre sonst alles
+let entwurfUhr = 0;
+let entwurfRunde = ""; // Runde mit noch nicht gesicherter Eingabe
+let entwurfLaeuft = Promise.resolve(); // Entwürfe nacheinander senden, damit der neueste zuletzt ankommt
+READER.entwurfPlanen = function (feld) {
+  if (entwurfRunde && entwurfRunde !== feld.dataset.readerRunde) READER.entwurfSenden();
+  entwurfRunde = feld.dataset.readerRunde;
+  clearTimeout(entwurfUhr);
+  entwurfUhr = setTimeout(READER.entwurfSenden, 600);
+};
+READER.entwurfSenden = function () {
+  clearTimeout(entwurfUhr);
+  const id = entwurfRunde;
+  entwurfRunde = "";
+  if (!id) return entwurfLaeuft;
   READER.antwortenLesen();
-  const r = READER.runden.find((x) => x.id === feld.dataset.readerRunde);
+  const r = READER.runden.find((x) => x.id === id);
   if (r && !r.bewertung) {
-    api("/api/reader/runde", { method: "PATCH", body: { pfad: READER.pfad, runde: r.id, antworten: r.antworten } }).catch(() => {});
+    const body = { pfad: READER.pfad, runde: r.id, antworten: [...r.antworten] };
+    entwurfLaeuft = entwurfLaeuft.then(() => api("/api/reader/runde", { method: "PATCH", body })).catch(() => {});
   }
+  return entwurfLaeuft;
 };
 
 // Kleine Anzeige an der Datei im Tab „Dokumente“, z. B. „Reader: 2 offen · 3 von 4 richtig“
@@ -351,7 +362,10 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("fullscreenchange", () => { if (READER.offen && READER.vollbild && !document.fullscreenElement) READER.schliessen(); });
 document.addEventListener("change", (e) => {
   if (e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
-  else if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfSichern(e.target);
+  else if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfSenden();
+});
+document.addEventListener("input", (e) => {
+  if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfPlanen(e.target);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
