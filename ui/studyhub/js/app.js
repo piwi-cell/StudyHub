@@ -20,6 +20,11 @@
 
 const $ = (selektor) => document.querySelector(selektor);
 
+const UEBERSPRUNGEN_KEY = "studyhub.weiterlernen.uebersprungen";
+function uebersprungeneLaden() {
+  try { return new Set(JSON.parse(localStorage.getItem(UEBERSPRUNGEN_KEY) || "[]")); } catch (_) { return new Set(); }
+}
+
 const zustand = {
   // Welche Semester im Register aufgeklappt sind (aktuelle offen, alte zu)
   offeneSemester: new Set(DATEN.semester.filter((s) => s.status === "aktuell").map((s) => s.id)),
@@ -27,6 +32,7 @@ const zustand = {
   features: {}, // eigener Zustand der Bausteine (features.js), je Baustein-ID
 
   // Lernplan
+  uebersprungen: uebersprungeneLaden(), // Pfade, die „Weiterlernen“ nicht mehr vorschlägt (nur in diesem Browser/Fenster)
   lernplanFilter: "alles", // alles | nochmal | offen
   offeneBereiche: new Set(["tut3"]),
   offeneNotizen: new Set(),
@@ -443,17 +449,32 @@ function seiteModul(modulId, tabId) {
     <div role="tabpanel" aria-label="${tab.name}">${inhalt}</div>`;
 }
 
-// Knopf „Weiterlernen“ im Kopfband: öffnet die nächste Datei aus der Vorlesung, die noch nicht erledigt ist
+// Knopf „Weiterlernen“ im Kopfband: öffnet die nächste sinnvolle Datei. Vorlesungen und Übungen aus ILIAS kommen vor
+// Lösungen, Altklausuren, eigenen Dateien und Organisatorischem; „Überspringen“ merkt sich die Datei und schlägt die nächste vor.
+function weiterlernenWahl(d) {
+  const nachPfad = new Map(alleDateien(d).map((f) => [f.pfad, f]));
+  const wert = (e) => {
+    const f = nachPfad.get(e.pfad);
+    if (!f) return 2;
+    if (!["Vorlesung", "Übung"].includes(f.rubrik)) return 3;
+    return f.loesung || f.eigen ? 1 : 0;
+  };
+  const offen = naechsteAufgaben(d.lernplan, Infinity).filter((e) => !zustand.uebersprungen.has(e.pfad));
+  return offen.reduce((beste, e) => (!beste || wert(e) < wert(beste) ? e : beste), null);
+}
+
 function weiterlernen(m, d) {
-  const offen = d.lernplan ? naechsteAufgaben(d.lernplan, Infinity) : [];
-  const e = offen.find((x) => !String(x.pfad || "").includes("/Eigene Dateien/")) || offen[0]; // erst die offiziellen Unterlagen
+  const e = d.lernplan ? weiterlernenWahl(d) : null;
   if (!e) return "";
   const ziel = d.live
     ? `<button class="pille weiter-knopf" data-aktion="live-dokument" data-id="${e.id}"`
     : `<a class="pille weiter-knopf" href="#/modul/${m.id}/lernplan"`;
-  return `${ziel} title="Nächster Eintrag: ${e.nr} ${e.titel}">
+  const ueberspringen = d.live ? `
+    <button class="icon-knopf klein-knopf weiter-weg" data-aktion="weiter-ueberspringen" data-id="${e.id}"
+      aria-label="${e.titel} überspringen" title="Nicht vorschlagen: nächste Datei zeigen (Haken im Tab Dokumente setzt sie auf erledigt)">${icon("schliessen", 16)}</button>` : "";
+  return `<div class="weiter-gruppe">${ziel} title="Nächster Eintrag: ${e.nr} ${e.titel}">
     <span class="weiter-text"><span class="weiter-titel">Weiterlernen</span><span class="weiter-ziel">${e.titel}</span></span>
-    ${icon("pfeil", 18)}${d.live ? "</button>" : "</a>"}`;
+    ${icon("pfeil", 18)}${d.live ? "</button>" : "</a>"}${ueberspringen}</div>`;
 }
 
 // Tabbar mit den Gruppen Start │ Grundlage ┃ Lernen
@@ -1090,6 +1111,15 @@ document.addEventListener("click", (event) => {
     case "abhaken": {
       const e = findeEintrag(ds.modul, ds.id);
       setzeStatus(ds.modul, ds.id, e.status === "erledigt" ? "offen" : "erledigt");
+      neuZeichnen();
+      break;
+    }
+    case "weiter-ueberspringen": {
+      const pfad = LIVE.pfade[ds.id];
+      if (pfad) {
+        zustand.uebersprungen.add(pfad);
+        try { localStorage.setItem(UEBERSPRUNGEN_KEY, JSON.stringify([...zustand.uebersprungen])); } catch (_) { /* ohne Speicher: gilt nur bis zum Neuladen */ }
+      }
       neuZeichnen();
       break;
     }

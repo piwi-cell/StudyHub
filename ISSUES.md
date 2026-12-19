@@ -463,6 +463,14 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Baustein-Andockstelle `widgets` wird zu `kopfChips`.
 - [x] Im Tab „Dokumente“ stehen Zählung, Filter und Symbolknöpfe (Eigene Dateien, Projektpaket, Finder) in einer Zeile.
 
+### H50 · Dokumente nach Art gliedern, Weiterlernen sinnvoller
+**Branch:** `claude/project-thread-0gh2hc` · Wunsch Michael 19.12.
+
+- [x] `server/ordnung.py` ordnet jede Kursdatei einer Art zu (Vorlesung, Übung, Altklausur, Organisatorisches, …), allein aus Pfad und Dateiname, für alle Kurse gleich. Nichts wird verschoben.
+- [x] Der Tab „Dokumente“ zeigt Kacheln je Art mit Anzahl, Stand und Neuem; die Liste folgt nach dem Klick. „Offiziell/Eigene“ entfällt als oberste Ebene, eigene Dateien tragen die Marke „eigen“.
+- [x] Vorlesungen und Übungen sind nach Nummer, Altklausuren nach Jahr und Termin sortiert; Lösungen stehen hinter ihrem Blatt bzw. ihrer Klausur und tragen die Marke „Lösung“.
+- [x] „Weiterlernen“ schlägt zuerst Vorlesungen und Übungen aus ILIAS vor und lässt sich mit × überspringen.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
