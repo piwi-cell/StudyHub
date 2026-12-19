@@ -1631,6 +1631,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Spalten statt Raster: Karten unterschiedlicher Höhe lassen keine Lücken */
 .einst-raster { columns: 2 380px; column-gap: 16px; }
+/* nach dem Verteilen (einstellungenAusgleichen in einstellungen.js): eigene Spalten, gleichmäßig gefüllt */
+.einst-raster.verteilt { columns: auto; display: flex; gap: 16px; align-items: flex-start; }
+.einst-spalte { flex: 1 1 0; min-width: 0; }
 .einst-karte { display: flex; flex-direction: column; gap: 12px; padding: 24px; min-width: 0;
   break-inside: avoid; margin-bottom: 16px; }
 .einst-karte .segment { flex-wrap: wrap; border-radius: var(--r-20); }
