@@ -4,8 +4,9 @@
 // Ein Klick auf ein PDF im Tab „Dokumente“ (live.js, live-dokument) öffnet es hier statt in der Vorschau-App.
 // Die PDF kommt aus /api/file im Rahmen. Welche Seite der Rahmen gerade zeigt, verrät er nicht; deshalb gilt das
 // Seitenfeld in der Leiste: „Ich bin auf Seite N“. Ein Wechsel (Pfeile oder Zahl) lädt den Rahmen neu mit #page=N.
-// Fragen und Bewertung: POST /api/reader/fragen und /api/reader/bewerten; es wird nichts gespeichert.
-// Antworten der KI kommen nur über esc() ins HTML.
+// Fragen, Altklausuraufgabe und Bewertung: /api/reader/* (server/features/reader/). Jede Runde liegt je Dokument auf dem
+// Server (verlauf.json): Offene Fragen bleiben nach Schließen und Neustart, × wirft eine Runde weg, die Statusleiste im
+// Kopf zählt offene Fragen und richtige Antworten. Antworten der KI kommen nur über esc() ins HTML.
 // =====================================================
 
 const READER = {
@@ -13,10 +14,10 @@ const READER = {
   pfad: "",
   seite: 1,
   vollbild: false, // das Fenster ging durch uns in den Vollbildmodus, also auch wieder beenden
-  fragen: null, // [{ frage, seite }] oder null
-  antworten: [],
-  bewertung: null, // { bewertung: [...], richtig, gesamt } oder null
-  wartet: "", // "fragen" | "bewerten", solange die KI arbeitet
+  runden: [], // Verlauf des Dokuments vom Server, älteste zuerst: { id, art, seite, fragen, antworten, bewertung, … }
+  stand: { offen: 0, richtig: 0, gesamt: 0 },
+  schwerpunkt: "", // Wunschfeld, gilt für die nächste Runde
+  wartet: "", // "fragen" | "altklausur" | "bewerten", solange die KI arbeitet
   fehler: "",
 };
 
@@ -31,7 +32,14 @@ READER.url = () =>
 
 READER.oeffnen = async function (pfad) {
   if (READER.offen) READER.schliessen();
-  Object.assign(READER, { offen: true, pfad, seite: 1, fragen: null, antworten: [], bewertung: null, wartet: "", fehler: "" });
+  Object.assign(READER, { offen: true, pfad, seite: 1, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0 }, wartet: "", fehler: "" });
+  try {
+    const verlauf = await api(`/api/reader/verlauf?pfad=${encodeURIComponent(pfad)}`);
+    READER.runden = verlauf.runden;
+    READER.stand = verlauf.stand;
+    READER.seite = verlauf.zuletzt || 1; // dort weiter, wo die letzte Runde war
+  } catch (_) { /* ohne Verlauf starten: der Server meldet sich beim ersten Knopfdruck */ }
+  if (!READER.offen || READER.pfad !== pfad) return;
   const huelle = document.createElement("div");
   huelle.id = "reader";
   huelle.className = "reader";
@@ -42,6 +50,7 @@ READER.oeffnen = async function (pfad) {
   huelle.innerHTML = `
     <header class="reader-kopf">
       <h2 class="reader-titel" title="${esc(READER.pfad)}">${esc(readerName())}</h2>
+      <p class="reader-stand" id="reader-stand" role="status"></p>
       <div class="reader-knoepfe">
         <button class="knopf-hell" data-aktion="reader-extern">In Vorschau öffnen</button>
         <button class="knopf-hell" data-aktion="reader-schliessen" aria-label="Reader schließen (Esc)">${icon("schliessen", 16)} Schließen</button>
@@ -118,37 +127,62 @@ READER.seiteSetzen = function (nr) {
     READER.fokus();
     return;
   }
+  READER.antwortenLesen();
   READER.seite = neu;
-  READER.fragen = null; // Fragen gehören zu einer Seite
-  READER.antworten = [];
-  READER.bewertung = null;
   READER.fehler = "";
   READER.rahmenNeu();
   READER.leisteZeichnen();
   READER.fokus();
 };
 
+const readerDatum = (zeit) => new Date(zeit * 1000).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" });
+
+READER.statusText = function () {
+  const { offen, richtig, gesamt } = READER.stand;
+  if (!offen && !gesamt) return "Noch keine Fragen";
+  return [offen ? `${offen} ${offen === 1 ? "Frage" : "Fragen"} offen` : "", gesamt ? `${richtig} von ${gesamt} richtig` : ""]
+    .filter(Boolean).join(" · ");
+};
+
+READER.rundeZeichnen = function (r) {
+  const b = r.bewertung;
+  const titel = `${r.art === "altklausur" ? "Altklausuraufgabe" : "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
+  const fragen = r.fragen.map((f, i) => {
+    const urteil = b?.bewertung[i];
+    return `
+      <li class="reader-frage">
+        <p class="reader-frage-text">${esc(f.frage)}${r.art === "altklausur" ? "" : ` <span class="klein">(Seite ${f.seite})</span>`}</p>
+        ${f.quelle ? `<p class="klein">Quelle: ${esc(f.quelle)}</p>` : ""}
+        <textarea class="eingabe" rows="${r.art === "altklausur" ? 6 : 3}" data-reader-runde="${esc(r.id)}" data-reader-antwort="${i}"
+          aria-label="Antwort zu Frage ${i + 1}" placeholder="Deine Antwort …"
+          ${READER.wartet || b ? "disabled" : ""}>${esc(r.antworten?.[i] || "")}</textarea>
+        ${urteil ? `<div class="reader-urteil urteil-${esc(urteil.urteil)}"><b>${esc(urteil.urteil)}</b> · ${esc(urteil.rueckmeldung)}
+          <details><summary>Musterantwort</summary><p>${esc(urteil.musterantwort)}</p></details></div>` : ""}
+      </li>`;
+  }).join("");
+  return `
+    <section class="reader-runde" aria-label="${esc(titel)}">
+      <div class="reader-runde-kopf">
+        <h4>${esc(titel)}</h4>
+        <button class="icon-knopf klein-knopf" data-aktion="reader-verwerfen" data-runde="${esc(r.id)}"
+          aria-label="${esc(titel)} wegklicken" title="Wegklicken">${icon("schliessen", 14)}</button>
+      </div>
+      ${r.schwerpunkt ? `<p class="klein">Schwerpunkt: ${esc(r.schwerpunkt)}</p>` : ""}
+      <ol class="reader-fragen">${fragen}</ol>
+      ${b
+        ? `<p class="reader-ergebnis">${b.richtig} von ${b.gesamt} richtig</p>`
+        : `<button class="pille" data-aktion="reader-pruefen" data-runde="${esc(r.id)}" ${READER.wartet ? "disabled" : ""}>Antworten prüfen</button>`}
+    </section>`;
+};
+
 READER.leisteZeichnen = function () {
   const leiste = document.getElementById("reader-leiste");
   if (!leiste) return;
-  const b = READER.bewertung;
-  const fragen = READER.fragen
-    ? `<ol class="reader-fragen">${READER.fragen.map((f, i) => {
-        const r = b?.bewertung[i];
-        return `
-        <li class="reader-frage">
-          <p class="reader-frage-text">${esc(f.frage)} <span class="klein">(Seite ${f.seite})</span></p>
-          <textarea class="eingabe" rows="3" data-reader-antwort="${i}" aria-label="Antwort zu Frage ${i + 1}"
-            placeholder="Deine Antwort …" ${READER.wartet || b ? "disabled" : ""}>${esc(READER.antworten[i] || "")}</textarea>
-          ${r ? `<div class="reader-urteil urteil-${esc(r.urteil)}"><b>${esc(r.urteil)}</b> · ${esc(r.rueckmeldung)}
-            <details><summary>Musterantwort</summary><p>${esc(r.musterantwort)}</p></details></div>` : ""}
-        </li>`;
-      }).join("")}</ol>
-      ${b
-        ? `<p class="reader-ergebnis">${b.richtig} von ${b.gesamt} richtig</p>
-           <button class="knopf-hell" data-aktion="reader-fragen">Neue Fragen zu Seite ${READER.seite}</button>`
-        : `<button class="pille" data-aktion="reader-pruefen" ${READER.wartet ? "disabled" : ""}>Antworten prüfen</button>`}`
-    : "";
+  const stand = document.getElementById("reader-stand");
+  if (stand) stand.textContent = READER.statusText();
+  const neu = [...READER.runden].reverse(); // neueste zuerst
+  const aelter = neu.slice(1);
+  const wartetText = { fragen: "Claude stellt Fragen …", altklausur: "Claude sucht eine Altklausuraufgabe …", bewerten: "Claude prüft deine Antworten …" }[READER.wartet];
   leiste.innerHTML = `
     <h3>${icon("funken", 18)} Teste mich</h3>
     <div class="reader-seitenwahl">
@@ -157,58 +191,103 @@ READER.leisteZeichnen = function () {
         <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="9999" inputmode="numeric" value="${READER.seite}"></label>
       <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="1" aria-label="Eine Seite weiter" title="Eine Seite weiter">${icon("pfeil", 16)}</button>
     </div>
-    <p class="klein">Mit den Pfeiltasten (→ ↓ weiter, ← ↑ zurück) oder hier blätterst du: Anzeige und Seitenzahl springen gemeinsam, die Fragen beziehen sich auf das, was bis dahin dran war. Blätterst du in der Anzeige selbst, trag die Seite hier ein.</p>
-    ${READER.fragen ? "" : `<button class="pille" data-aktion="reader-fragen" ${READER.wartet ? "disabled" : ""}>Fragen zu Seite ${READER.seite}</button>`}
-    ${READER.wartet ? `<p class="chat-wartet" role="status">${icon("funken", 16)} ${READER.wartet === "fragen" ? "Claude stellt Fragen …" : "Claude prüft deine Antworten …"}</p>` : ""}
+    <p class="klein">Pfeiltasten: → ↓ weiter, ← ↑ zurück. Blätterst du in der Anzeige selbst, trag die Seite hier ein.</p>
+    <label class="reader-schwerpunkt">Schwerpunkt (optional)
+      <input class="eingabe" id="reader-schwerpunkt" type="text" maxlength="200" value="${esc(READER.schwerpunkt)}"
+        placeholder="z. B. vor allem Rechenaufgaben"></label>
+    <div class="reader-start">
+      <button class="pille" data-aktion="reader-fragen" ${READER.wartet ? "disabled" : ""}>Fragen zu Seite ${READER.seite}</button>
+      <button class="knopf-hell" data-aktion="reader-altklausur" ${READER.wartet ? "disabled" : ""}>Altklausuraufgabe</button>
+    </div>
+    ${READER.wartet ? `<p class="chat-wartet" role="status">${icon("funken", 16)} ${wartetText}</p>` : ""}
     ${READER.fehler ? `<p class="reader-fehler" role="alert">${esc(READER.fehler)}</p>` : ""}
-    ${fragen}`;
+    ${neu.length ? READER.rundeZeichnen(neu[0]) : ""}
+    ${aelter.length ? `<details class="reader-frueher"><summary>Frühere Runden (${aelter.length})</summary>${aelter.map((r) => READER.rundeZeichnen(r)).join("")}</details>` : ""}`;
 };
 
+// Getippte Antworten in den Verlauf im Speicher übernehmen (vor jedem Neuzeichnen)
 READER.antwortenLesen = function () {
   document.querySelectorAll("#reader-leiste [data-reader-antwort]").forEach((feld) => {
-    READER.antworten[Number(feld.dataset.readerAntwort)] = feld.value;
+    const r = READER.runden.find((x) => x.id === feld.dataset.readerRunde);
+    if (r && !r.bewertung) r.antworten[Number(feld.dataset.readerAntwort)] = feld.value;
   });
+  const wunsch = document.getElementById("reader-schwerpunkt");
+  if (wunsch) READER.schwerpunkt = wunsch.value;
 };
 
-READER.fragenHolen = async function () {
+READER.uebernehmen = function (antwort) {
+  READER.runden = antwort.runden;
+  READER.stand = antwort.stand;
+};
+
+// Neue Runde: Fragen oder Altklausuraufgabe zur aktuellen Seite
+READER.starten = async function (weg, art) {
   if (READER.wartet) return;
-  Object.assign(READER, { wartet: "fragen", fehler: "", fragen: null, antworten: [], bewertung: null });
+  READER.antwortenLesen();
+  Object.assign(READER, { wartet: art, fehler: "" });
   READER.leisteZeichnen();
   const seite = READER.seite;
   try {
-    const antwort = await api("/api/reader/fragen", { method: "POST", body: { pfad: READER.pfad, seite } });
-    if (READER.offen && READER.seite === seite) READER.fragen = antwort.fragen;
+    const antwort = await api(`/api/reader/${weg}`, { method: "POST", body: { pfad: READER.pfad, seite, schwerpunkt: READER.schwerpunkt } });
+    if (READER.offen) READER.uebernehmen(antwort);
   } catch (fehler) {
     READER.fehler = fehler.message;
   }
   READER.wartet = "";
   READER.leisteZeichnen();
-  document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
+  if (!READER.fehler) document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
 };
 
-READER.pruefen = async function () {
-  if (READER.wartet || !READER.fragen) return;
+READER.pruefen = async function (id) {
+  if (READER.wartet) return;
   READER.antwortenLesen();
-  const antworten = READER.fragen.map((_, i) => READER.antworten[i] || "");
-  if (!antworten.some((a) => a.trim())) {
+  const runde = READER.runden.find((r) => r.id === id);
+  if (!runde) return;
+  if (!runde.antworten.some((a) => String(a).trim())) {
     READER.fehler = "Schreib zu mindestens einer Frage eine Antwort.";
     READER.leisteZeichnen();
     return;
   }
   Object.assign(READER, { wartet: "bewerten", fehler: "" });
   READER.leisteZeichnen();
-  const seite = READER.seite;
   try {
-    const antwort = await api("/api/reader/bewerten", {
-      method: "POST", body: { pfad: READER.pfad, seite, fragen: READER.fragen.map((f) => f.frage), antworten },
-    });
-    if (READER.offen && READER.seite === seite) READER.bewertung = antwort;
+    READER.uebernehmen(await api("/api/reader/bewerten", { method: "POST", body: { pfad: READER.pfad, runde: id, antworten: runde.antworten } }));
   } catch (fehler) {
     READER.fehler = fehler.message;
   }
   READER.wartet = "";
   READER.leisteZeichnen();
 };
+
+// Wegklicken: sofort aus der Ansicht, dann auf dem Server
+READER.verwerfen = async function (id) {
+  READER.antwortenLesen();
+  READER.runden = READER.runden.filter((r) => r.id !== id);
+  READER.leisteZeichnen();
+  try {
+    READER.uebernehmen(await api(`/api/reader/runde?pfad=${encodeURIComponent(READER.pfad)}&runde=${encodeURIComponent(id)}`, { method: "DELETE" }));
+  } catch (fehler) {
+    READER.fehler = fehler.message;
+  }
+  READER.leisteZeichnen();
+};
+
+// Entwurf sichern, sobald ein Antwortfeld verlassen wird: bleibt auch nach Schließen und Neustart
+READER.entwurfSichern = function (feld) {
+  READER.antwortenLesen();
+  const r = READER.runden.find((x) => x.id === feld.dataset.readerRunde);
+  if (r && !r.bewertung) {
+    api("/api/reader/runde", { method: "PATCH", body: { pfad: READER.pfad, runde: r.id, antworten: r.antworten } }).catch(() => {});
+  }
+};
+
+// Kleine Anzeige an der Datei im Tab „Dokumente“, z. B. „Reader: 2 offen · 3 von 4 richtig“
+function readerChip(m, f) {
+  const stand = MODUL_DETAILS[m.id]?.features?.reader?.stand?.[f.pfad];
+  if (!stand || (!stand.offen && !stand.gesamt)) return "";
+  const text = [stand.offen ? `${stand.offen} offen` : "", stand.gesamt ? `${stand.richtig}/${stand.gesamt} richtig` : ""].filter(Boolean).join(" · ");
+  return `<span class="dok-status" title="Fragen im Reader">${icon("funken", 14)} ${esc(text)}</span>`;
+}
 
 document.addEventListener("keydown", READER.taste);
 document.addEventListener("keydown", (e) => {
@@ -220,6 +299,7 @@ document.addEventListener("keydown", (e) => {
 document.addEventListener("fullscreenchange", () => { if (READER.offen && READER.vollbild && !document.fullscreenElement) READER.schliessen(); });
 document.addEventListener("change", (e) => {
   if (e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
+  else if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfSichern(e.target);
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
@@ -231,7 +311,9 @@ FEATURES.register({
     "reader-schliessen": () => READER.schliessen(),
     "reader-extern": () => api("/api/open", { method: "POST", body: { path: READER.pfad } }).catch((f) => zeigeToast(f.message)),
     "reader-blaettern": (ds) => READER.seiteSetzen(READER.seite + Number(ds.schritt)),
-    "reader-fragen": () => READER.fragenHolen(),
-    "reader-pruefen": () => READER.pruefen(),
+    "reader-fragen": () => READER.starten("fragen", "fragen"),
+    "reader-altklausur": () => READER.starten("altklausur", "altklausur"),
+    "reader-pruefen": (ds) => READER.pruefen(ds.runde),
+    "reader-verwerfen": (ds) => READER.verwerfen(ds.runde),
   },
 });

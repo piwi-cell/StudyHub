@@ -7,6 +7,7 @@ import ai
 import core
 import markdown_docs
 from app import app
+from features import reader as reader_feature
 from features.reader import logic
 
 AUTH = {"x-app-token": "test-token"}
@@ -19,12 +20,18 @@ def switched_on():
     core.save_config({**core.load_config(), "features": {"reader": {"enabled": True}}})
 
 
+EXAM = "Statistik/Eigene Dateien/Altklausur/Klausur 2023.pdf"
+EXAM_TEXT = "## Seite 1\nAufgabe 1: Teste H0 gegen H1.\n"
+DATA = core.APP_DIR / "reader"
+
+
 @pytest.fixture
 def doc(monkeypatch):
-    path = core.MIRROR_DIR / DOC
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(b"%PDF-1.4 test")
-    monkeypatch.setattr(markdown_docs, "ensure", lambda p, r, **kw: (PAGES, "text"))
+    for relative in (DOC, EXAM, "Statistik/Eigene Dateien/Altklausur/Klausur 2023 Lösung.pdf"):
+        path = core.MIRROR_DIR / relative
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"%PDF-1.4 test")
+    monkeypatch.setattr(markdown_docs, "ensure", lambda p, r, **kw: (EXAM_TEXT if "Klausur" in r else PAGES, "text"))
     return DOC
 
 
@@ -36,12 +43,18 @@ def fake_ai(monkeypatch):
         calls.append({"provider": provider, "prompt": prompt, "schema": schema, "model": model})
         if schema is logic.QUESTIONS_SCHEMA:
             return {"fragen": [{"frage": "Was ist H0?", "seite": 7}, {"frage": "Was ist <b>H1</b>?", "seite": 99}]}
+        if schema is logic.EXAM_SCHEMA:
+            return {"aufgabe": "Teste H0 gegen H1 (Aufgabe 1).", "quelle": "Klausur 2023, Aufgabe 1"}
         n = prompt.count("<frage nr=")
         return {"bewertung": [{"urteil": "richtig" if i == 0 else "komisch", "rueckmeldung": "ok",
                                "musterantwort": "S. 7"} for i in range(n)]}
 
     monkeypatch.setattr(ai, "complete", complete)
     return calls
+
+
+def _post(client, url, **body):
+    return client.post(url, headers=AUTH, json=body)
 
 
 def test_material_stops_at_the_current_page_and_checks_range():
@@ -65,57 +78,115 @@ def test_claude_runs_on_sonnet_other_providers_keep_their_model():
     assert logic.model_for("openai", "gpt-x") == "gpt-x"
 
 
-def test_questions_use_pages_up_to_n_and_clamp_the_source_page(doc, fake_ai):
+def test_questions_are_stored_and_survive_a_new_request(doc, fake_ai):
     client = TestClient(app)
-    answer = client.post("/api/reader/fragen", headers=AUTH, json={"pfad": doc, "seite": 7, "anzahl": 2})
+    answer = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2, schwerpunkt="  vor allem   Rechnen ")
     assert answer.status_code == 200
     data = answer.json()
-    assert data["seiten"] == "5–7" and data["seitenzahl"] == 8
-    assert data["fragen"] == [{"frage": "Was ist H0?", "seite": 7}, {"frage": "Was ist <b>H1</b>?", "seite": 7}]
+    entry = data["runde"]
+    assert entry["seite"] == 7 and entry["art"] == "fragen" and entry["bewertung"] is None
+    assert entry["fragen"] == [{"frage": "Was ist H0?", "seite": 7}, {"frage": "Was ist <b>H1</b>?", "seite": 7}]
+    assert entry["schwerpunkt"] == "vor allem Rechnen" and data["stand"] == {"offen": 2, "richtig": 0, "gesamt": 0}
     prompt = fake_ai[0]["prompt"]
-    assert fake_ai[0]["model"] == "claude-sonnet-5-5"  # Standardanbieter in Tests: Claude-Abo
     assert "Seite 7" in prompt and "Seite 8" not in prompt and "genau 2 Verständnisfragen" in prompt
+    assert "<schwerpunkt>vor allem Rechnen</schwerpunkt>" in prompt
+    assert fake_ai[0]["model"] == "claude-sonnet-5-5"  # Standardanbieter in Tests: Claude-Abo
+    again = client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()  # „Projekt neu geöffnet“
+    assert again["runden"] == [entry] and again["zuletzt"] == 7 and again["stand"]["offen"] == 2
+    assert client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": EXAM}).json()["runden"] == []
 
 
-def test_grading_returns_one_verdict_per_question(doc, fake_ai):
+def test_draft_grade_and_status(doc, fake_ai):
     client = TestClient(app)
-    body = {"pfad": doc, "seite": 7, "fragen": ["Was ist H0?", "Was ist H1?"], "antworten": ["Nullhypothese", ""]}
-    data = client.post("/api/reader/bewerten", headers=AUTH, json=body).json()
-    assert [r["urteil"] for r in data["bewertung"]] == ["richtig", "offen"]  # unbekanntes Urteil wird „offen“
-    assert (data["richtig"], data["gesamt"]) == (1, 2)
-    assert "(leer)" in fake_ai[0]["prompt"]
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    assert client.patch("/api/reader/runde", headers=AUTH,
+                        json={"pfad": doc, "runde": entry["id"], "antworten": ["Nullhypothese"]}).json() == {"ok": True}
+    stored = client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()["runden"][0]
+    assert stored["antworten"] == ["Nullhypothese", ""]
+    graded = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["Nullhypothese", ""]).json()
+    assert [r["urteil"] for r in graded["runde"]["bewertung"]["bewertung"]] == ["richtig", "offen"]  # unbekannt = offen
+    assert graded["stand"] == {"offen": 0, "richtig": 1, "gesamt": 2}
+    assert "(leer)" in fake_ai[-1]["prompt"]
+    again = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["x"])
+    assert again.status_code == 400 and "schon bewertet" in again.json()["detail"]
+    assert _post(client, "/api/reader/bewerten", pfad=doc, runde="r0", antworten=[]).status_code == 400
 
 
-def test_wrong_number_of_verdicts_is_an_error(doc, monkeypatch):
+def test_discarding_a_round_removes_it_and_the_status(doc, fake_ai):
+    client = TestClient(app)
+    first = _post(client, "/api/reader/fragen", pfad=doc, seite=3).json()["runde"]
+    second = _post(client, "/api/reader/fragen", pfad=doc, seite=4).json()["runde"]
+    answer = client.delete("/api/reader/runde", headers=AUTH, params={"pfad": doc, "runde": first["id"]}).json()
+    assert [r["id"] for r in answer["runden"]] == [second["id"]] and answer["stand"]["offen"] == 2
+    client.delete("/api/reader/runde", headers=AUTH, params={"pfad": doc, "runde": second["id"]})
+    assert logic.rounds(DATA, doc) == [] and logic.load(DATA)["dokumente"] == {}
+
+
+def test_exam_task_picks_from_exams_without_solutions(doc, fake_ai):
+    client = TestClient(app)
+    answer = _post(client, "/api/reader/altklausur", pfad=doc, seite=5, schwerpunkt="Folie 5")
+    assert answer.status_code == 200
+    entry = answer.json()["runde"]
+    assert entry["art"] == "altklausur" and entry["seite"] == 5
+    assert entry["fragen"] == [{"frage": "Teste H0 gegen H1 (Aufgabe 1).", "seite": 5,
+                                "quelle": "Klausur 2023, Aufgabe 1"}]
+    prompt = fake_ai[0]["prompt"]
+    assert 'altklausur pfad="Statistik/Eigene Dateien/Altklausur/Klausur 2023.pdf"' in prompt
+    assert "Lösung" not in prompt and "Seite 6" not in prompt and "Folie 5" in prompt
+
+
+def test_exam_task_needs_an_exam_with_text(doc, fake_ai, monkeypatch):
+    (core.MIRROR_DIR / EXAM).unlink()
+    answer = _post(TestClient(app), "/api/reader/altklausur", pfad=doc, seite=2)
+    assert answer.status_code == 400 and "Keine Altklausur" in answer.json()["detail"]
+    assert not fake_ai
+
+
+def test_wrong_number_of_verdicts_is_an_error(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=3).json()["runde"]
     monkeypatch.setattr(ai, "complete", lambda *a, **k: {"bewertung": []})
-    body = {"pfad": doc, "seite": 3, "fragen": ["A?"], "antworten": ["a"]}
-    answer = TestClient(app).post("/api/reader/bewerten", headers=AUTH, json=body)
+    answer = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a"])
     assert answer.status_code == 400 and "unvollständig" in answer.json()["detail"]
+    assert logic.get_round(DATA, doc, entry["id"])["bewertung"] is None  # nichts gespeichert
 
 
 def test_scanned_document_and_ai_errors_are_explained(doc, fake_ai, monkeypatch):
     client = TestClient(app)
     monkeypatch.setattr(markdown_docs, "ensure", lambda p, r, **kw: ("", "gescannt"))
-    answer = client.post("/api/reader/fragen", headers=AUTH, json={"pfad": doc, "seite": 1})
+    answer = _post(client, "/api/reader/fragen", pfad=doc, seite=1)
     assert answer.status_code == 400 and "gescannt" in answer.json()["detail"]
     monkeypatch.setattr(markdown_docs, "ensure", lambda p, r, **kw: (PAGES, "text"))
     monkeypatch.setattr(ai, "complete", lambda *a, **k: (_ for _ in ()).throw(ai.AIError("Limit erreicht")))
-    answer = client.post("/api/reader/fragen", headers=AUTH, json={"pfad": doc, "seite": 1})
+    answer = _post(client, "/api/reader/fragen", pfad=doc, seite=1)
     assert answer.status_code == 400 and answer.json()["detail"] == "Limit erreicht"
+    assert logic.rounds(DATA, doc) == []  # fehlgeschlagene Anfrage hinterlässt keine Runde
 
 
 def test_reader_checks_token_path_and_input(doc, fake_ai):
     client = TestClient(app)
     assert client.post("/api/reader/fragen", json={"pfad": doc, "seite": 1}).status_code == 403
+    assert client.get("/api/reader/verlauf", params={"pfad": doc}).status_code == 403
+    assert client.delete("/api/reader/runde", params={"pfad": doc, "runde": "r1"}).status_code == 403
+    assert client.patch("/api/reader/runde", json={}).status_code == 403
     assert client.post("/api/reader/bewerten", json={}).status_code == 403
-    post = lambda url, body: client.post(url, headers=AUTH, json=body).status_code  # noqa: E731
-    assert post("/api/reader/fragen", {"pfad": "../../etc/passwd", "seite": 1}) == 404
-    assert post("/api/reader/fragen", {"pfad": doc, "seite": 0}) == 422
-    assert post("/api/reader/bewerten", {"pfad": doc, "seite": 1, "fragen": ["A?"], "antworten": []}) == 422
-    assert post("/api/reader/bewerten", {"pfad": doc, "seite": 1, "fragen": ["A?"], "antworten": ["a", "b"]}) == 422
+    assert client.post("/api/reader/altklausur", json={}).status_code == 403
+    assert _post(client, "/api/reader/fragen", pfad="../../etc/passwd", seite=1).status_code == 404
+    assert _post(client, "/api/reader/fragen", pfad=doc, seite=0).status_code == 422
+    assert _post(client, "/api/reader/fragen", pfad=doc, seite=1, schwerpunkt="x" * 501).status_code == 422
     assert not fake_ai
+
+
+def test_overview_reports_the_status_per_document_and_follows_a_rename(doc, fake_ai):
+    client = TestClient(app)
+    _post(client, "/api/reader/fragen", pfad=doc, seite=2, anzahl=2)
+    assert logic.course_stats(DATA, "Statistik") == {DOC: {"offen": 2, "richtig": 0, "gesamt": 0}}
+    assert logic.course_stats(DATA, "Mathe") == {}
+    logic.rename_folder(DATA, "Statistik", "Statistik I")
+    assert list(logic.course_stats(DATA, "Statistik I")) == [DOC.replace("Statistik/", "Statistik I/")]
+    assert reader_feature.FEATURE.overview is reader_feature.overview
 
 
 def test_reader_is_off_by_default(doc, fake_ai):
     core.save_config({**core.load_config(), "features": {}})
-    assert TestClient(app).post("/api/reader/fragen", headers=AUTH, json={"pfad": doc, "seite": 1}).status_code == 404
+    assert _post(TestClient(app), "/api/reader/fragen", pfad=doc, seite=1).status_code == 404

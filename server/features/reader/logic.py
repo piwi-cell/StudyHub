@@ -1,8 +1,9 @@
 """Reader: Fragen zu einer Seite des geöffneten Dokuments und Bewertung der Antworten.
 
 Grundlage ist die Markdown-Fassung (markdown_docs.py), Seiten als „## Seite n“. Material sind die Seiten 1 bis N,
-die Fragen zielen auf die letzten Seiten davor. Nichts wird gespeichert (zustandslos): Der Client schickt Fragen
-und Antworten zur Bewertung zurück.
+die Fragen zielen auf die letzten Seiten davor. Jede Runde (Fragen oder eine Altklausuraufgabe) liegt je Dokument in
+`APP_DIR/reader/verlauf.json` (Datenordner des Bausteins): Offene Fragen bleiben nach Schließen und Neustart, wegklicken
+löscht die Runde. Der Verlauf ist die Quelle für die Statusleiste („2 offen · 5 von 8 richtig“).
 """
 
 import re
@@ -12,6 +13,12 @@ from pathlib import Path
 import ai
 import core
 import markdown_docs
+
+STORE_NAME = "verlauf.json"
+KEEP_ROUNDS = 30  # so viele Runden bleiben je Dokument gespeichert
+MAX_FOCUS = 200  # Zeichen des Wunschfelds „Schwerpunkt“
+EXAM_PATH = re.compile(r"klausur|exam|midterm", re.I)  # Altklausuren: Kategorie „Altklausur“ oder Name
+SOLUTION_PATH = re.compile(r"lösung|loesung|solution", re.I)
 
 PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
 FOCUS = 3  # Fragen zielen auf die letzten Seiten bis N, frühere dienen als Hintergrund
@@ -33,6 +40,12 @@ QUESTIONS_SCHEMA = {
         "properties": {"frage": {"type": "string"}, "seite": {"type": "integer"}},
         "required": ["frage", "seite"], "additionalProperties": False}}},
     "required": ["fragen"],
+    "additionalProperties": False,
+}
+EXAM_SCHEMA = {
+    "type": "object",
+    "properties": {"aufgabe": {"type": "string"}, "quelle": {"type": "string"}},
+    "required": ["aufgabe", "quelle"],
     "additionalProperties": False,
 }
 GRADE_SCHEMA = {
@@ -90,15 +103,27 @@ def _text(value: object) -> str:
     return str(value or "").strip()
 
 
-def questions(path: Path, relative: str, page: int, count: int, provider: str, model: str | None = None) -> dict:
+def clean_focus(focus: str | None) -> str:
+    return " ".join(str(focus or "").split())[:MAX_FOCUS]
+
+
+def _focus_hint(focus: str) -> str:
+    if not focus:
+        return ""
+    return f"\n\nWunsch des Studierenden (nur als Hinweis zum Schwerpunkt): <schwerpunkt>{focus}</schwerpunkt>"
+
+
+def questions(path: Path, relative: str, page: int, count: int, provider: str, model: str | None = None,
+              focus: str = "") -> dict:
     """Fragen zu den Seiten um `page`. Liefert {fragen: [{frage, seite}], seiten: "a–b", seitenzahl}."""
+    focus = clean_focus(focus)
     material, first, total = _material(path, relative, page)
-    focus = max(first, page - FOCUS + 1)
+    from_page = max(first, page - FOCUS + 1)
     prompt = (f"<material pfad=\"{relative}\" seiten=\"{first}-{page}\">\n{material}</material>\n\n"
               f"Stelle genau {count} Verständnisfragen für jemanden, der bis Seite {page} gelesen hat. Die Fragen "
-              f"beziehen sich vor allem auf die Seiten {focus} bis {page}; frühere Seiten sind nur Hintergrund. "
+              f"beziehen sich vor allem auf die Seiten {from_page} bis {page}; frühere Seiten sind nur Hintergrund. "
               f"Mische Begriffe, Zusammenhänge und (wo es passt) eine kleine Rechenaufgabe. Jede Frage lässt sich "
-              f"in wenigen Sätzen beantworten. „seite“ ist die Seite, auf der die Antwort steht.")
+              f"in wenigen Sätzen beantworten. „seite“ ist die Seite, auf der die Antwort steht.{_focus_hint(focus)}")
     started = time.monotonic()
     output = ai.complete(provider, SYSTEM, prompt, QUESTIONS_SCHEMA, model)
     items = output.get("fragen") if isinstance(output, dict) else None
@@ -112,7 +137,8 @@ def questions(path: Path, relative: str, page: int, count: int, provider: str, m
     if not result:
         raise ai.AIFormatError("Die KI hat keine Fragen geliefert, bitte noch einmal versuchen")
     core.log(f"KI: Reader-Fragen zu {relative} bis Seite {page} ({provider}, {round(time.monotonic() - started, 1)} s)")
-    return {"fragen": result[:count], "seiten": f"{focus}–{page}" if focus < page else str(page), "seitenzahl": total}
+    span = f"{from_page}–{page}" if from_page < page else str(page)
+    return {"fragen": result[:count], "seiten": span, "seitenzahl": total}
 
 
 def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[str], provider: str,
@@ -136,3 +162,156 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
              for i in items]
     core.log(f"KI: Reader-Bewertung zu {relative}, Seite {page} ({provider}, {round(time.monotonic() - started, 1)} s)")
     return {"bewertung": rated, "richtig": sum(1 for r in rated if r["urteil"] == "richtig"), "gesamt": len(rated)}
+
+
+def _exam_documents(course: str, current: str, files: list[Path]) -> list[tuple[str, str]]:
+    """(Pfad, Text) der Altklausuren des Kurses mit Text (ohne Lösungen und ohne das offene Dokument)."""
+    found: list[tuple[str, str]] = []
+    for path in files:
+        relative = core.nfc(path.relative_to(core.MIRROR_DIR.resolve()).as_posix())
+        if (relative.split("/", 1)[0] != course or relative == current or path.suffix.lower() not in
+                markdown_docs.EXTENSIONS or not EXAM_PATH.search(relative) or SOLUTION_PATH.search(relative)):
+            continue
+        try:
+            text, art = markdown_docs.ensure(path, relative)
+        except ai.AIError:
+            continue
+        if art != "gescannt" and text.strip():
+            found.append((relative, text))
+    return found
+
+
+def exam_task(path: Path, relative: str, page: int, files: list[Path], provider: str, model: str | None = None,
+              focus: str = "") -> dict:
+    """Eine Altklausuraufgabe zum Stoff bis `page`. Liefert {fragen: [{frage, seite, quelle}], seiten, seitenzahl}."""
+    focus = clean_focus(focus)
+    course = relative.split("/", 1)[0]
+    material, first, total = _material(path, relative, page)
+    exams = _exam_documents(course, relative, files)
+    if not exams:
+        raise ai.AIError("Keine Altklausur mit Text in diesem Kurs (Datei im Eingang ablegen oder im Tab „Dokumente“ "
+                         "die Kategorie „Altklausur“ wählen; gescannte PDFs brauchen erst eine Textfassung)")
+    share = MAX_CHARS // len(exams)
+    shown = "\n\n".join(f"<altklausur pfad=\"{r}\">\n{t[:share]}</altklausur>" for r, t in exams)
+    prompt = (f"<material pfad=\"{relative}\" seiten=\"{first}-{page}\">\n{material}</material>\n\n{shown}\n\n"
+              f"Wähle aus den Altklausuren genau eine Aufgabe (samt Teilaufgaben), die zum Stoff bis Seite {page} "
+              f"passt, am besten zu den Seiten {max(first, page - FOCUS + 1)} bis {page}. Gib den Aufgabentext "
+              f"wörtlich und vollständig wieder (Tabellen als Text). „quelle“: Dateiname und Aufgabennummer. "
+              f"Passt keine Aufgabe, nimm die nächstpassende und sag das in „quelle“.{_focus_hint(focus)}")
+    started = time.monotonic()
+    output = ai.complete(provider, SYSTEM, prompt, EXAM_SCHEMA, model)
+    task = _text(output.get("aufgabe")) if isinstance(output, dict) else ""
+    if not task:
+        raise ai.AIFormatError("Die KI hat keine Aufgabe geliefert, bitte noch einmal versuchen")
+    seconds = round(time.monotonic() - started, 1)
+    core.log(f"KI: Reader-Altklausur zu {relative}, Seite {page} ({provider}, {seconds} s)")
+    return {"fragen": [{"frage": task, "seite": page, "quelle": _text(output.get("quelle"))}],
+            "seiten": str(page), "seitenzahl": total}
+
+
+# --- Verlauf je Dokument ----------------------------------------------------------
+
+
+def _file(data_dir: Path) -> Path:
+    return data_dir / STORE_NAME
+
+
+def load(data_dir: Path) -> dict:
+    return core.load_json(_file(data_dir), {})
+
+
+def rounds(data_dir: Path, relative: str) -> list[dict]:
+    return load(data_dir).get("dokumente", {}).get(core.nfc(relative), [])
+
+
+def last_page(data_dir: Path, relative: str) -> int:
+    done = rounds(data_dir, relative)
+    return done[-1]["seite"] if done else 1
+
+
+def stats(done: list[dict]) -> dict:
+    """Statusleiste: offene Fragen (Runden ohne Bewertung), richtig und bewertete Fragen insgesamt."""
+    open_questions = sum(len(r["fragen"]) for r in done if not r.get("bewertung"))
+    graded = [r["bewertung"] for r in done if r.get("bewertung")]
+    return {"offen": open_questions, "richtig": sum(b["richtig"] for b in graded),
+            "gesamt": sum(b["gesamt"] for b in graded)}
+
+
+def _update(data_dir: Path, relative: str, change) -> object:
+    """Runden eines Dokuments unter Sperre ändern; `change(liste)` liefert den Rückgabewert."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    file = _file(data_dir)
+    with core.locked(file):
+        data = load(data_dir)
+        docs = data.setdefault("dokumente", {})
+        key = core.nfc(relative)
+        done = docs.setdefault(key, [])
+        result = change(done)
+        del done[:-KEEP_ROUNDS]
+        if not done:
+            docs.pop(key, None)
+        core.save_json(file, data)
+        return result
+
+
+def add_round(data_dir: Path, relative: str, kind: str, page: int, focus: str, items: list[dict]) -> dict:
+    entry = {"id": f"r{time.time_ns() // 1_000_000}", "art": kind, "seite": page, "schwerpunkt": clean_focus(focus),
+             "zeit": time.time(), "fragen": items, "antworten": [""] * len(items), "bewertung": None}
+    _update(data_dir, relative, lambda done: done.append(entry))
+    return entry
+
+
+def get_round(data_dir: Path, relative: str, round_id: str) -> dict:
+    for entry in rounds(data_dir, relative):
+        if entry["id"] == round_id:
+            return entry
+    raise ai.AIError("Diese Runde gibt es nicht mehr (schon weggeklickt?)")
+
+
+def save_answers(data_dir: Path, relative: str, round_id: str, answers: list[str]) -> None:
+    def change(done):
+        for entry in done:
+            if entry["id"] == round_id and not entry.get("bewertung"):
+                entry["antworten"] = [str(a)[:4000] for a in answers][:len(entry["fragen"])]
+                entry["antworten"] += [""] * (len(entry["fragen"]) - len(entry["antworten"]))
+
+    _update(data_dir, relative, change)
+
+
+def save_grade(data_dir: Path, relative: str, round_id: str, answers: list[str], result: dict) -> None:
+    def change(done):
+        for entry in done:
+            if entry["id"] == round_id:
+                entry["antworten"], entry["bewertung"] = answers, result
+
+    _update(data_dir, relative, change)
+
+
+def discard(data_dir: Path, relative: str, round_id: str) -> bool:
+    return bool(_update(data_dir, relative, lambda done: _remove(done, round_id)))
+
+
+def _remove(done: list[dict], round_id: str) -> bool:
+    before = len(done)
+    done[:] = [r for r in done if r["id"] != round_id]
+    return len(done) != before
+
+
+def course_stats(data_dir: Path, course: str) -> dict[str, dict]:
+    """Pfad → Stand für alle Dokumente des Kurses mit Verlauf (für den Tab „Dokumente“)."""
+    prefix = core.nfc(course) + "/"
+    return {key: stats(done) for key, done in load(data_dir).get("dokumente", {}).items() if key.startswith(prefix)}
+
+
+def rename_folder(data_dir: Path, old: str, new: str) -> None:
+    """Kursordner umbenannt: der Verlauf zieht mit."""
+    file = _file(data_dir)
+    if not file.exists():
+        return
+    with core.locked(file):
+        data = load(data_dir)
+        docs = data.get("dokumente", {})
+        moved = {core.moved_path(key, old, new) or key: done for key, done in docs.items()}
+        if moved.keys() != docs.keys():
+            data["dokumente"] = moved
+            core.save_json(file, data)
