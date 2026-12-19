@@ -14,7 +14,8 @@
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
 //   aktionen: { "<data-aktion>": (ds, event) => {} }
 //   tasten:   (event, route) => true, wenn verbraucht
-//   ablage:   { ziel: (route) => bool, ablegen: (dateien, route) => {} }  Ziehen und Ablegen außerhalb eines Kurses
+//   ablage:   { ziel: (route) => bool, ablegen: (dateien, route) => {}, text }  Ziehen und Ablegen außerhalb eines Kurses
+//             (text: Hinweis im Ablegefeld)
 //   tour:     [{ ziel: "#selektor", text: "…" }]               Schritte der geführten Tour (js/tour.js), nur wenn das Ziel sichtbar ist
 // Welche Bausteine eingeschaltet sind, sagt der Server (/api/studyhub → features). Ohne Server
 // (Beispieldaten) sind alle registrierten sichtbar. Eigener Zustand eines Bausteins: zustand.features.<id>.

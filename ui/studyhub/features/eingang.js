@@ -2,8 +2,8 @@
 // Baustein „Eingang“ (Seite #/eingang): Dateien ablegen, die KI sortiert sie ein
 //
 // Daten: GET /api/eingang (server/features/eingang/). Dateien kommen per Ziehen und Ablegen (Startseite,
-// Kursliste, Eingang; auf einer Kursseite landen sie wie bisher direkt im Kurs) oder über den nativen Dialog
-// (POST /api/eingang/pfade, auch Ordner). Die KI wählt im Hintergrund Kurs oder „Allgemein“ und eine Kategorie;
+// Einstellungen, Eingang; auf einer Kursseite landen sie wie bisher direkt im Kurs), über den nativen Dialog
+// (POST /api/eingang/pfade, auch Ordner) oder über den Eingangsordner <Zielordner>/Eingang (holt der Server ab). Die KI wählt im Hintergrund Kurs oder „Allgemein“ und eine Kategorie;
 // Eindeutiges liegt danach unter <Kurs>/Eigene Dateien/<Kategorie>/, Unsicheres wartet hier mit dem Vorschlag.
 // =====================================================
 
@@ -100,13 +100,20 @@ function seiteEingang() {
     <header class="modul-kopf mit-aura">
       <div class="aura aura-klein" aria-hidden="true"></div>
       <div><p class="eyebrow">Ablegen und sortieren lassen</p><h1>Eingang</h1>
-        <p class="klein">Dateien hierher, auf die Startseite oder die Kursliste ziehen. Die KI legt sie in den passenden Kurs
+        <p class="klein">Dateien irgendwo ins Fenster ziehen (außer in einen geöffneten Kurs, dort landen sie direkt im Kurs). Die KI legt sie in den passenden Kurs
         oder nach „Allgemein“, jeweils in eine Kategorie wie Altklausur oder Lernstrategie. Unsicheres wartet unten auf dich.</p></div>
     </header>
     <div class="einst-chips eg-knoepfe">
       <button class="knopf-hell" data-aktion="eg-dateien">Dateien wählen …</button>
       ${window.pywebview?.api?.pick_folder ? `<button class="knopf-hell" data-aktion="eg-ordner">Ordner wählen …</button>` : ""}
     </div>`;
+  const ordner = EINGANG.daten?.ordner
+    ? `<section class="eg-ordner glas"><div class="eg-text"><b>Eingangsordner</b>
+        <span class="klein">Was in diesem Ordner landet, holt StudyHub automatisch ab, solange die App läuft, und die KI sortiert es ein.
+        Tipp: im Browser als Download-Ordner wählen oder in die Finder-Seitenleiste ziehen.</span>
+        <code class="klein">${esc(EINGANG.daten.ordner)}</code></div>
+        <button class="knopf-hell" data-aktion="eg-ordner-zeigen">Im Finder öffnen</button></section>`
+    : "";
   if (!LIVE.token) return `${kopf}<div class="platzhalter glas"><h2>Nur in der App</h2><p>Der Eingang braucht die laufende App.</p></div>`;
   const d = EINGANG.daten;
   if (d && !EINGANG.laedt && Date.now() - EINGANG.stand > 3000) eingangLaden(); // beim Öffnen auffrischen
@@ -132,7 +139,7 @@ function seiteEingang() {
       <div class="eg-aktionen">${e.art === "datei" ? `<button class="knopf-hell" data-aktion="eg-zurueck" data-id="${e.id}">Rückgängig</button>` : ""}</div>
     </li>`).join("");
 
-  return `${kopf}
+  return `${kopf}${ordner}
     ${pruefe.length ? `<p class="klein eg-pruefe">Die KI prüft ${pruefe.length === 1 ? "1 Datei" : `${pruefe.length} Dateien`} …</p>` : ""}
     <section class="eg-abschnitt"><h2>Wartet auf dich</h2>
       ${wartend.length ? `<ul class="eg-liste">${wartendHtml}</ul>` : `<p class="klein">Nichts offen.</p>`}</section>
@@ -143,6 +150,9 @@ function seiteEingang() {
 async function eingangKlick(ds) {
   const aktion = ds.aktion;
   if (aktion === "eg-dateien" || aktion === "eg-ordner") return eingangWaehlen(aktion === "eg-ordner");
+  if (aktion === "eg-ordner-zeigen") {
+    return api("/api/eingang/ordner/zeigen", { method: "POST" }).catch((f) => zeigeToast(f.message));
+  }
   try {
     if (aktion === "eg-ablegen") {
       const kurs = document.querySelector(`[data-eg-kurs="${ds.id}"]`)?.value;
@@ -167,10 +177,11 @@ FEATURES.register({
   id: "eingang",
   seiten: [{ id: "eingang", name: "Eingang", icon: "dokument", zeichnen: seiteEingang }],
   ablage: {
-    ziel: (r) => !r.modul && ["start", "kurse", "eingang"].includes(r.seite),
+    ziel: (r) => !r.modul && r.seite !== "einrichtung",
     ablegen: (dateien) => eingangSenden(dateien),
+    text: "Hier ablegen\nClaude sortiert in Kurs oder „Allgemein“ und Kategorie",
   },
-  aktionen: Object.fromEntries(["eg-dateien", "eg-ordner", "eg-ablegen", "eg-zurueck", "eg-verwerfen"]
+  aktionen: Object.fromEntries(["eg-dateien", "eg-ordner", "eg-ordner-zeigen", "eg-ablegen", "eg-zurueck", "eg-verwerfen"]
     .map((name) => [name, (ds) => eingangKlick(ds)])),
   tour: [{ ziel: 'a[href="#/eingang"]', text: "Dateien ablegen: Die KI sortiert sie in Kurs und Kategorie." }],
 });

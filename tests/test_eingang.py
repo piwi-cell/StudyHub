@@ -1,6 +1,7 @@
 """Baustein „Eingang“: Annehmen, Einordnen durch die KI (ersetzt), Ablegen, Rückgängig, Ordner/ZIP, Lernprofil."""
 
 import io
+import time
 import zipfile
 
 from fastapi.testclient import TestClient
@@ -153,3 +154,55 @@ def test_schema_is_strict():
     item = schema["properties"]["ergebnisse"]["items"]
     assert schema["additionalProperties"] is False and item["additionalProperties"] is False
     assert set(item["required"]) == set(item["properties"])
+
+
+def test_watch_folder_takes_finished_downloads_only(tmp_path):
+    folder = tmp_path / "Eingang"
+    folder.mkdir()
+    data_dir = core.APP_DIR / "eingang"
+    (folder / "Blatt 4.pdf").write_bytes(b"%PDF fertig")
+    (folder / "Video.mp4.crdownload").write_bytes(b"halb")
+    (folder / ".DS_Store").write_bytes(b"x")
+    (folder / "tool.exe").write_bytes(b"MZ")
+    (folder / "Unterordner").mkdir()
+    logged: list[str] = []
+    seen: dict = {}
+    now = time.time() + 60
+    assert logic.scan_folder(data_dir, folder, seen, logged.append, now) == []  # erste Runde: nur merken
+    added = logic.scan_folder(data_dir, folder, seen, logged.append, now)
+    assert [e["name"] for e in added] == ["Blatt 4.pdf"] and added[0]["status"] == "pruefe"
+    assert not (folder / "Blatt 4.pdf").exists() and (data_dir / "wartend" / added[0]["id"] / "Blatt 4.pdf").exists()
+    assert (folder / "Video.mp4.crdownload").exists() and (folder / "tool.exe").exists()
+    assert len(logged) == 1 and "tool.exe" in logged[0]
+    logic.scan_folder(data_dir, folder, seen, logged.append, now)
+    logic.scan_folder(data_dir, folder, seen, logged.append, now)
+    assert len(logged) == 1  # abgelehnte Datei nur einmal gemeldet
+
+
+def test_watch_folder_waits_while_file_grows(tmp_path):
+    folder = tmp_path / "Eingang"
+    folder.mkdir()
+    file = folder / "Skript.pdf"
+    file.write_bytes(b"%PDF 1")
+    seen: dict = {}
+    now = time.time() + 60
+    logic.scan_folder(core.APP_DIR / "eingang", folder, seen, now=now)
+    file.write_bytes(b"%PDF 1 und mehr")  # Download läuft noch
+    assert logic.scan_folder(core.APP_DIR / "eingang", folder, seen, now=now) == []
+    assert len(logic.scan_folder(core.APP_DIR / "eingang", folder, seen, now=now)) == 1
+    # gerade erst geändert: noch nicht übernehmen
+    (folder / "neu.pdf").write_bytes(b"%PDF")
+    logic.scan_folder(core.APP_DIR / "eingang", folder, seen)
+    assert logic.scan_folder(core.APP_DIR / "eingang", folder, seen) == []
+
+
+def test_watch_folder_lives_in_target_dir_and_opens(tmp_path, platform_calls):
+    _enable()
+    client = TestClient(app)
+    assert client.get("/api/eingang", headers=AUTH).json()["ordner"] is None
+    assert client.post("/api/eingang/ordner/zeigen", headers=AUTH).status_code == 400
+    core.update_config(lambda c: c.update(target_dir=str(tmp_path / "Uni")))
+    assert client.get("/api/eingang", headers=AUTH).json()["ordner"] == str(tmp_path / "Uni" / "Eingang")
+    assert client.post("/api/eingang/ordner/zeigen", headers=AUTH).json()["ok"] is True
+    folder = tmp_path / "Uni" / "Eingang"
+    assert folder.is_dir() and platform_calls == [("open_path", str(folder))]

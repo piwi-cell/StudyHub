@@ -743,9 +743,14 @@ document.addEventListener("dragover", (e) => {
   e.preventDefault();
   const r = aktuelleRoute();
   const imModul = LIVE.aktiv && r.modul && MODUL_DETAILS[r.modul]?.live;
-  document.body.classList.toggle("ablegen", Boolean(imModul || (LIVE.aktiv && FEATURES.ablage(r))));
+  const ablage = LIVE.aktiv && !imModul ? FEATURES.ablage(r) : null;
+  // Hinweisfeld über dem Inhalt (CSS body.ablegen::after mit data-ablage als Text)
+  document.body.dataset.ablage = imModul ? `Hier ablegen: kommt in „${MODUL_DETAILS[r.modul].kurs}“ unter „Eigene Dateien“`
+    : ablage ? ablage.text || "Hier ablegen" : "";
+  document.body.classList.toggle("ablegen", Boolean(imModul || ablage));
 });
 document.addEventListener("dragleave", (e) => { if (!e.relatedTarget) document.body.classList.remove("ablegen"); });
+document.addEventListener("dragend", () => document.body.classList.remove("ablegen"));
 document.addEventListener("drop", (e) => {
   if (!zieltDatei(e)) return;
   e.preventDefault();

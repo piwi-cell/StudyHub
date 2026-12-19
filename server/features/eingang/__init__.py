@@ -1,6 +1,7 @@
 """Baustein „Eingang“: Dateien in StudyHub ablegen, die KI sortiert sie ein (Werkzeug).
 
-Dateien landen per Ziehen und Ablegen (überall außerhalb eines Kurses) oder über den nativen Dialog im Eingang.
+Dateien landen per Ziehen und Ablegen (überall außerhalb eines Kurses), über den nativen Dialog oder über den
+Eingangsordner <Zielordner>/Eingang (z. B. als Download-Ziel im Browser) im Eingang.
 Ein Hintergrund-Thread lässt die eingestellte KI Kurs (oder „Allgemein“) und Kategorie wählen, je Anfrage bis zu
 acht Dateien, bei Claude mit Haiku. Eindeutiges wird gleich nach <Kurs>/Eigene Dateien/<Kategorie>/ abgelegt
 (Rückgängig möglich), Unsicheres wartet mit dem Vorschlag auf die Person. Ordner und ZIPs behalten ihre
@@ -25,6 +26,7 @@ from features.eingang import logic
 
 router = APIRouter(dependencies=[deps.api])
 _wake = threading.Event()  # neue Einträge: Hintergrund-Thread sofort wecken
+POLL = 5  # Sekunden zwischen zwei Blicken in den Eingangsordner
 
 
 class Paths(BaseModel):
@@ -39,7 +41,9 @@ class Target(BaseModel):
 def _view(ctx: Context) -> dict:
     items = sorted(logic.entries(ctx.data_dir), key=lambda e: e["zeit"], reverse=True)
     known = logic.courses(deps.mirror_files())
-    return {"eintraege": items, "kurse": list(known), "kategorien": list(logic.CATEGORIES)}
+    folder = logic.watch_dir(core.load_config())
+    return {"eintraege": items, "kurse": list(known), "kategorien": list(logic.CATEGORIES),
+            "ordner": str(folder) if folder else None}
 
 
 def _accepted(ctx: Context, added: list[dict], errors: list[str]) -> dict:
@@ -101,6 +105,17 @@ def receive_paths(ctx: FeatureContext, body: Paths) -> dict:
     return _accepted(ctx, added, errors)
 
 
+@router.post("/api/eingang/ordner/zeigen")
+def show_folder() -> dict:
+    """Eingangsordner im Finder öffnen (wird bei Bedarf angelegt)."""
+    folder = logic.watch_dir(core.load_config())
+    if folder is None:
+        raise HTTPException(400, "Erst einen Zielordner wählen (Einstellungen › Abgleich)")
+    folder.mkdir(parents=True, exist_ok=True)
+    app_platform.open_path(folder)
+    return {"ok": True, "ordner": str(folder)}
+
+
 @router.post("/api/eingang/{entry_id}/ablegen")
 def place(ctx: FeatureContext, entry_id: str, body: Target) -> dict:
     """Wartenden Eintrag von Hand einsortieren (Kurs und Kategorie wie gewählt)."""
@@ -144,15 +159,23 @@ def process(ctx: Context) -> int:
 
 
 def start(ctx: Context) -> None:
-    """Wartet auf neue Einträge; nach einem Neustart kommen abgebrochene Prüfungen wieder dran."""
+    """Schaut alle POLL Sekunden in den Eingangsordner und ordnet neue Einträge ein (sofort, wenn geweckt).
+    Nach einem Neustart kommen abgebrochene Prüfungen wieder dran. Läuft nur, solange die App offen ist;
+    was in der Zwischenzeit im Eingangsordner landet, übernimmt sie beim nächsten Start."""
     _wake.set()
+    seen: dict = {}
     while not ctx.stopping.is_set():
-        if _wake.wait(30):
-            _wake.clear()
-            try:
+        woke = _wake.wait(POLL)
+        _wake.clear()
+        try:
+            folder = logic.watch_dir(core.load_config())
+            if folder is not None:
+                folder.mkdir(parents=True, exist_ok=True)
+                woke = bool(logic.scan_folder(ctx.data_dir, folder, seen, ctx.log)) or woke
+            if woke:
                 process(ctx)
-            except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
-                ctx.log(f"Einsortieren fehlgeschlagen ({error})")
+        except Exception as error:  # der Hintergrund-Thread darf die App nie mitreißen
+            ctx.log(f"Einsortieren fehlgeschlagen ({error})")
 
 
 FEATURE = Feature(
