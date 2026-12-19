@@ -9,6 +9,7 @@ const PROBEKLAUSUR = (() => {
   const sekunden = (stand) => Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
   function uebernehmen(stand, antwort) {
     stand.versuch = antwort.versuch;
+    if (antwort.vorlage) stand.vorlage = antwort.vorlage;
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
   }
   const zeit = (rest) => `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
@@ -37,16 +38,22 @@ const PROBEKLAUSUR = (() => {
     const fehler = stand.fehler ? `<p role="alert">${esc(stand.fehler)}</p>` : "";
     if (stand.laden) return '<div class="platzhalter glas"><p>Probeklausur lädt …</p></div>';
     if (!v) {
+      const vorlage = stand.vorlage;
+      const layout = vorlage?.layout;
       return `<section class="platzhalter glas"><h2>Probeklausur</h2>
-        <p>Bis zu drei Originalaufgaben aus deinem Kurs. Die Zeit läuft auch weiter, wenn du den Tab verlässt.</p>
+        ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>`
+          : '<p>Für diesen Kurs fehlt ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
+        ${layout && !vorlage.entwurf ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern oder importiere die Entwurfsdatei.</p>' : ""}
         ${fehler}
         <form data-klausur-start data-kurs="${esc(kurs)}">
-          <label>Bearbeitungszeit <select name="minuten" ${stand.beschaeftigt ? "disabled" : ""}>
-            <option value="15">15 Minuten</option><option value="30" selected>30 Minuten</option>
-            <option value="45">45 Minuten</option><option value="60">60 Minuten</option>
-          </select></label>
-          <button class="knopf-hell" ${stand.beschaeftigt ? "disabled" : ""}>Klausur starten</button>
-        </form></section>`;
+          <button class="knopf-hell" ${!vorlage?.entwurf || stand.beschaeftigt ? "disabled" : ""}>Klausur starten</button>
+        </form>
+        <div data-klausur-vorlage="${esc(kurs)}">
+          <button class="knopf-hell" data-klausur-aktualisieren>Vorlage neu laden</button>
+          ${layout ? '<button class="knopf-hell" data-klausur-export>Layout exportieren</button>' : ""}
+          <label>Layout importieren <input data-klausur-import="klausurlayout" type="file" accept=".json,application/json"></label>
+          ${layout ? '<label>Entwurf importieren <input data-klausur-import="klausurentwurf" type="file" accept=".json,application/json"></label>' : ""}
+        </div></section>`;
     }
     const rest = sekunden(stand);
     const abgelaufen = rest === 0;
@@ -56,15 +63,22 @@ const PROBEKLAUSUR = (() => {
       return `<li class="glas reader-runde">
         <p class="reader-frage-text">${esc(aufgabe.frage)}</p>
         ${v.abgegeben || abgelaufen ? `<p class="klein">Quelle: ${esc(aufgabe.quelle)}</p>` : ""}
-        <label>Antwort zu Aufgabe ${index + 1}
-          <textarea class="eingabe" rows="4" maxlength="4000" data-klausur-antwort="${index}" ${editierbar ? "" : "readonly"}>${esc(v.antworten[index])}</textarea>
-        </label>
-        ${note ? `<p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}</p>
+        ${aufgabe.optionen?.length ? `<fieldset ${editierbar ? "" : "disabled"}>
+          <legend>Antwortoptionen für Aufgabe ${index + 1}</legend>
+          ${aufgabe.optionen.map((option, number) => `<label class="zeile">
+            <input type="checkbox" data-klausur-antwort="${index}" value="${number}"
+              ${v.antworten[index].split(",").includes(String(number)) ? "checked" : ""}>
+            ${esc(option)}</label>`).join("")}</fieldset>`
+          : `<label>Antwort zu Aufgabe ${index + 1}
+            <textarea class="eingabe" rows="4" maxlength="4000" data-klausur-antwort="${index}" ${editierbar ? "" : "readonly"}>${esc(v.antworten[index])}</textarea>
+          </label>`}
+        ${note ? `<p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}
+          ${note.max_punkte ? ` · ${note.punkte}/${note.max_punkte} Punkte` : ""}</p>
           ${note.musterantwort ? `<p>Musterantwort: ${esc(note.musterantwort)}</p>` : ""}` : ""}
       </li>`;
     }).join("");
     const status = v.bewertung
-      ? `${v.bewertung.filter((item) => item.urteil === "richtig").length} von ${v.aufgaben.length} richtig`
+      ? `${v.bewertung.filter((item) => item.urteil === "richtig").length} von ${v.aufgaben.length} richtig${v.gesamtpunkte ? ` · ${v.bewertung.reduce((sum, item) => sum + item.punkte, 0)}/${v.gesamtpunkte} Punkte` : ""}`
       : v.abgegeben ? "Abgegeben" : abgelaufen ? "Zeit abgelaufen" : `Restzeit <b data-klausur-uhr>${zeit(rest)}</b>`;
     return `<section class="tab-inhalt" data-klausur-kurs="${esc(kurs)}">
       <h2>Probeklausur</h2><p>${status}</p>
@@ -98,7 +112,10 @@ const PROBEKLAUSUR = (() => {
     if (!feld) return;
     const kurs = feld.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
-    stand.versuch.antworten[Number(feld.dataset.klausurAntwort)] = feld.value;
+    const index = Number(feld.dataset.klausurAntwort);
+    stand.versuch.antworten[index] = feld.type === "checkbox"
+      ? [...feld.closest("fieldset").querySelectorAll(":checked")].map((option) => option.value).join(",")
+      : feld.value;
     clearTimeout(stand.entwurfUhr);
     stand.entwurfUhr = setTimeout(() => speichern(kurs, stand), sekunden(stand) <= 1 ? 0 : 350);
   });
@@ -124,13 +141,17 @@ const PROBEKLAUSUR = (() => {
     const kurs = start ? form.dataset.kurs : form.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
     if (stand.beschaeftigt) return;
-    const body = start ? { minuten: Number(form.elements.minuten.value) }
-      : { id: stand.versuch.id, antworten: [...stand.versuch.antworten] };
+    const body = start ? {} : { id: stand.versuch.id, antworten: [...stand.versuch.antworten] };
     speichern(kurs, stand);
     Object.assign(stand, { beschaeftigt: true, fehler: "" });
     zeichneNeu(kurs);
     try {
       await stand.entwurf;
+      if (start) {
+        stand.vorlage = await api(`/api/reader/klausurlayout?kurs=${encodeURIComponent(kurs)}`);
+        if (!stand.vorlage.entwurf) throw new Error("Für das aktuelle Layout fehlt ein passender Entwurf.");
+        body.layout_revision = stand.vorlage.revision;
+      }
       uebernehmen(stand, await api(url(kurs, start ? "" : "/auswerten"), { method: "POST", body }));
     } catch (error) {
       stand.fehler = error.message;
@@ -149,8 +170,54 @@ const PROBEKLAUSUR = (() => {
     const knopf = event.target.closest("[data-klausur-neu]");
     if (!knopf) return;
     const kurs = knopf.closest("[data-klausur-kurs]").dataset.klausurKurs;
-    kurse.get(kurs).versuch = null;
+    const stand = kurse.get(kurs);
+    stand.versuch = null;
+    vorlageLaden(kurs, () => api(`/api/reader/klausurlayout?kurs=${encodeURIComponent(kurs)}`));
+  });
+
+  async function vorlageLaden(kurs, operation) {
+    const stand = kurse.get(kurs);
+    stand.laden = true;
+    stand.fehler = "";
     zeichneNeu(kurs);
+    try {
+      stand.vorlage = await operation();
+    } catch (error) {
+      stand.fehler = error.message;
+    } finally {
+      stand.laden = false;
+      zeichneNeu(kurs);
+    }
+  }
+
+  document.addEventListener("change", (event) => {
+    const field = event.target.closest("[data-klausur-import]");
+    if (!field?.files?.length) return;
+    const kurs = field.closest("[data-klausur-vorlage]").dataset.klausurVorlage;
+    const file = field.files[0];
+    const kind = field.dataset.klausurImport;
+    vorlageLaden(kurs, async () => {
+      if (file.size > 500000) throw new Error("Die JSON-Datei ist größer als 500 KB.");
+      const body = JSON.parse(await file.text());
+      return api(`/api/reader/${kind}?kurs=${encodeURIComponent(kurs)}`, { method: "PUT", body });
+    });
+  });
+
+  document.addEventListener("click", (event) => {
+    const target = event.target.closest("[data-klausur-aktualisieren], [data-klausur-export]");
+    if (!target) return;
+    const kurs = target.closest("[data-klausur-vorlage]").dataset.klausurVorlage;
+    if (target.hasAttribute("data-klausur-aktualisieren")) {
+      vorlageLaden(kurs, () => api(`/api/reader/klausurlayout?kurs=${encodeURIComponent(kurs)}`));
+      return;
+    }
+    const { revision, layout } = kurse.get(kurs).vorlage;
+    const datei = new Blob([JSON.stringify({ revision, layout }, null, 2)], { type: "application/json" });
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(datei);
+    link.download = "klausurlayout.json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   });
 
   setInterval(() => {

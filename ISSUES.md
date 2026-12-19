@@ -449,6 +449,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Nummern wie „1.“, „2)“ und „3.1“ sowie englische Aufgabenüberschriften werden erkannt.
 - [x] Reine Agenda- und Inhaltsverzeichniszeilen erscheinen nicht als Aufgaben.
 
+### H48 · Belegtes Klausurlayout aus dem KI-Client
+
+- [x] Kursbezogene Vorlage mit Belegen, Revision, Zeit, Punkten und Aufgabenformaten über MCP oder JSON übernehmen.
+- [x] Einen passenden extern erstellten Entwurf in StudyHub nativ bearbeiten, einschließlich Multiple Choice.
+- [x] Neue Versuche verwenden die aktuelle Vorlage. Laufende Versuche behalten Zeit und Punkte.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
