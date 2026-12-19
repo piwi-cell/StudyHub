@@ -31,12 +31,13 @@ async function eingangLaden() {
   }
   clearTimeout(EINGANG.timer);
   const pruefe = EINGANG.daten?.eintraege.some((e) => e.status === "pruefe");
-  if (pruefe && egRoute()) EINGANG.timer = setTimeout(eingangLaden, 2000);
+  if (pruefe) EINGANG.timer = setTimeout(eingangLaden, 2000);
   // Neu Einsortiertes erscheint gleich in der Kursliste (z. B. „Allgemein“ beim ersten Mal)
   const abgelegt = EINGANG.daten?.eintraege.filter((e) => e.status === "abgelegt").length ?? 0;
   if (abgelegt !== EINGANG.abgelegt) {
     EINGANG.abgelegt = abgelegt;
     await LIVE.laden().catch(() => {});
+    if (aktuelleRoute().modul) route(); // z. B. Tab „Dokumente“ nach „Von Claude einsortieren lassen“
   }
   if (egRoute()) route();
 }
@@ -173,15 +174,32 @@ async function eingangKlick(ds) {
   eingangLaden();
 }
 
+// Lose eigene Dateien eines Kurses (Gruppe „Nicht einsortiert“ im Tab „Dokumente“) von der KI sortieren lassen
+async function eingangKursSortieren(ds) {
+  try {
+    const r = await api("/api/eingang/kurs", { method: "POST", body: { kurs: MODUL_DETAILS[ds.modul].kurs } });
+    zeigeToast(`${r.angenommen === 1 ? "1 Datei" : `${r.angenommen} Dateien`} an Claude übergeben · Ergebnis und Rückgängig unter „Eingang“`);
+    await LIVE.laden().catch(() => {});
+    route();
+    eingangLaden(); // prüft im Takt weiter, bis die KI fertig ist
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+}
+
 FEATURES.register({
   id: "eingang",
+  dokumentKnoepfe: [{
+    zeichnen: (m) => `<button class="knopf-hell knopf-kompakt" data-aktion="eg-kurs-sortieren" data-modul="${m.id}"
+      title="Claude ordnet alle losen Dateien dieser Gruppe in Kategorien ein; Unsicheres wartet unter „Eingang“">${icon("funken", 16)} Von Claude einsortieren lassen</button>`,
+  }],
   seiten: [{ id: "eingang", name: "Eingang", icon: "dokument", zeichnen: seiteEingang }],
   ablage: {
     ziel: (r) => !r.modul && r.seite !== "einrichtung",
     ablegen: (dateien) => eingangSenden(dateien),
     text: "Hier ablegen\nClaude sortiert in Kurs oder „Allgemein“ und Kategorie",
   },
-  aktionen: Object.fromEntries(["eg-dateien", "eg-ordner", "eg-ordner-zeigen", "eg-ablegen", "eg-zurueck", "eg-verwerfen"]
-    .map((name) => [name, (ds) => eingangKlick(ds)])),
+  aktionen: Object.fromEntries(["eg-dateien", "eg-kurs-sortieren", "eg-ordner", "eg-ordner-zeigen", "eg-ablegen", "eg-zurueck", "eg-verwerfen"]
+    .map((name) => [name, (ds) => (name === "eg-kurs-sortieren" ? eingangKursSortieren(ds) : eingangKlick(ds))])),
   tour: [{ ziel: 'a[href="#/eingang"]', text: "Dateien ablegen: Die KI sortiert sie in Kurs und Kategorie." }],
 });

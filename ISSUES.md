@@ -372,7 +372,7 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Fortschritt oben rechts neben dem Kursnamen; große Lernplan-Karte im Tab entfällt (damit auch ihr Einklappen aus H36), Übersicht ohne doppelte Prozentzahl, engere Abstände
 - [ ] Am Mac: Tab Dokumente und Übersicht hell und dunkel ansehen, Datei neu einsortieren
 
-### H38 · Reader: Dokument im Vollbild mit „Teste mich zu Seite N“ (Stufe 1)
+### H39 · Reader: Dokument im Vollbild mit „Teste mich zu Seite N“ (Stufe 1)
 **Branch:** `claude/project-thread-eulqth` (aufbauend auf PR #56, H37) · Wunsch Michael 19.12.
 
 - [x] Baustein `reader` (Werkzeug, ab Werk aus): ein Klick auf eine PDF im Tab „Dokumente“ oder in der Suche öffnet sie im App-Fenster im Vollbild (Esc schließt, „In Vorschau öffnen“ bleibt); ohne den Baustein öffnet wie bisher die Vorschau-App
@@ -381,6 +381,13 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Fragen und Bewertung laufen bei Claude (Abo und API) mit Sonnet 5.5, andere Anbieter behalten ihr Modell
 - [ ] Am Mac prüfen: PDF erscheint im Rahmen des App-Fensters (WKWebView) und springt auf `#page=N`; Vollbild hin und zurück; hell und dunkel; Baustein im Katalog einschalten
 - Noch nicht Teil von Stufe 1: „Passende Übung/Altklausuraufgabe zu Seite N“ (braucht Aufgabenindex und Aufgabenpool-Schema), GoodNotes-Rückweg
+
+### H38 · „Von Claude einsortieren lassen“ für lose eigene Dateien
+**Branch:** `claude/project-thread-3dpkjt` · Wunsch Michael 19.12.
+
+- [x] Knopf über der Gruppe „Nicht einsortiert“ (Tab Dokumente, nur mit Baustein Eingang): holt alle losen Dateien unter `<Kurs>/Eigene Dateien/` in den Eingang (`POST /api/eingang/kurs`); der Kurs steht fest, die KI wählt nur die Kategorie
+- [x] Ergebnis wie im Eingang: Eindeutiges liegt gleich in der Kategorie (Tab aktualisiert sich), Unsicheres wartet unter „Eingang“, Rückgängig dort; Lernplan-Status und Ausblendung ziehen mit
+- [ ] Am Mac mit den FIMA-Dateien ausprobieren
 
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
