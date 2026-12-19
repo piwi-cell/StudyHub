@@ -254,6 +254,14 @@ def test_theme_setting(client):
     assert client.patch("/api/settings", json={"theme": "lila"}, headers=AUTH).status_code == 422
 
 
+def test_interface_setting_window_or_menu_bar(client):
+    """Einstellungen › Darstellung › Oberfläche: main.py startet danach Fenster oder nur Menüleiste."""
+    assert client.get("/api/settings", headers=AUTH).json()["oberflaeche"] == "fenster"
+    answer = client.patch("/api/settings", json={"oberflaeche": "menueleiste"}, headers=AUTH)
+    assert answer.status_code == 200 and core.load_config()["oberflaeche"] == "menueleiste"
+    assert client.patch("/api/settings", json={"oberflaeche": "dock"}, headers=AUTH).status_code == 422
+
+
 def test_questions_about_a_document_appear_in_its_topic(client, monkeypatch):
     path = "Statistik/Vorlesung/07 Tests.txt"
     (core.MIRROR_DIR / path).write_text("Hypothesentests prüfen eine Annahme anhand von Daten. " * 10, encoding="utf-8")

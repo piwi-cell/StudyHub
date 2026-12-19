@@ -3,6 +3,7 @@
   python main.py             App öffnen (StudyHub)
   python main.py --demo      mit Beispieldaten (eigener Datenordner, kein ILIAS-Abruf)
   python main.py --browser   nur Server starten und im Browser öffnen (zum Entwickeln)
+  python main.py --menueleiste   nur Symbol in der Menüleiste, kein Fenster (sonst laut config „oberflaeche“)
 """
 
 import argparse
@@ -172,11 +173,22 @@ def set_fullscreen(native, on: bool) -> bool:
     return True
 
 
+def run_menubar(port: int, token: str, url: str, listener: "ShowListener") -> None:
+    """Oberfläche „Nur Menüleiste“: Symbol mit Menü, die Oberfläche öffnet bei Bedarf im Browser."""
+    import menubar
+
+    listener.on_show = lambda: webbrowser.open(url)  # StudyHub ein zweites Mal geöffnet
+    handlers = menubar.actions(menubar.Api(port, token), webbrowser.open,
+                               lambda folder: platform().open_path(Path(folder)), url)
+    menubar.run(menubar.Api(port, token), handlers)
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("--demo", action="store_true")
     parser.add_argument("--browser", action="store_true")
     parser.add_argument("--port", type=int, default=0)
+    parser.add_argument("--menueleiste", action="store_true")
     args = parser.parse_args()
 
     if args.demo:
@@ -224,6 +236,11 @@ def main() -> None:
                 time.sleep(1)
         except KeyboardInterrupt:
             return
+
+    if args.menueleiste or core.load_config().get("oberflaeche") == "menueleiste":
+        run_menubar(port, token, f"http://127.0.0.1:{port}{start}?t={token}&theme={theme}", listener)
+        server.should_exit = True
+        return
 
     mac_app_identity()
     # Klick auf eine Videokarte im ecoreps-PDF: macOS gibt studyhub://video/… an die App (auch, wenn es
