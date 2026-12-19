@@ -12,11 +12,11 @@ mit Beispieldaten, ohne Build-Schritt.
 ## Bausteine (`js/features.js`)
 
 Abschaltbare Funktionen (Gegenstück zu `server/features/`) melden sich mit `FEATURES.register({ id, kursTabs,
-widgets, seiten, panels, themaKnoepfe, aktionen, tasten, tour })` an; Skript unter `features/<id>.js`, in `index.html` nach
-`js/features.js` und vor `js/app.js`. `app.js` liest Tabs, Übersichts-Kacheln, Seiten im Register, Panel-Knöpfe,
+kopfChips, seiten, panels, themaKnoepfe, aktionen, tasten, tour })` an; Skript unter `features/<id>.js`, in `index.html` nach
+`js/features.js` und vor `js/app.js`. `app.js` liest Tabs, Hinweise im Kopfband, Seiten im Register, Panel-Knöpfe,
 Klick-Aktionen und Tastenkürzel aus der Registry. Eingeschaltet ist, was `/api/studyhub` unter `features` meldet;
 ohne Server (Beispieldaten) sind alle registrierten Bausteine sichtbar. Eigener Zustand: `zustand.features.<id>`.
-Bausteine bisher: `features/cards.js` (Tab und Kachel „Karteikarten“, Knöpfe im Tab „Zusammenfassung“, Anki),
+Bausteine bisher: `features/cards.js` (Tab und Hinweis „fällig“ im Kopfband, Knöpfe im Tab „Zusammenfassung“, Anki),
 `features/chat.js` (Panel „Chat mit Claude“), `features/libraries.js` (Seite „Bibliotheken“).
 
 ## Echte Daten (`js/live.js`)
@@ -51,8 +51,9 @@ Das Mikrofon geht nur im Browser, nicht im nativen App-Fenster.
 - **Top-Bar:** Suche (⌘K), ILIAS-Status, simuliertes „Synchronisieren“
 - **Register links:** Semester, Module mit Lernstand, „+ Modul aus ILIAS hinzufügen“
 - **Startseite:** Begrüßung, nächste Klausur, „Heute dran“, Modul-Kacheln
-- **Modul Finanzmathematik** mit Tabbar `Übersicht │ Dokumente Lernplan ┃ Zusammenfassung Karteikarten +`
-  - **Übersicht:** Widgets für Lernplan, Karteikarten, Zusammenfassung, Dokumente
+- **Modul Finanzmathematik** mit Kopfband (Fortschritt, „Weiterlernen“, Hinweise der Bausteine wie fällige Karten)
+  und Tabbar `Dokumente Lernplan ┃ Zusammenfassung Karteikarten +` (frühere „Übersicht“ entfällt; alte Links
+  auf `/uebersicht` öffnen den ersten Tab)
   - **Dokumente:** gruppiert nach Vorlesung, Tutorium, Übung & Zusatz, mit „neu“-Badge
   - **Lernplan:** Gesamtfortschritt, Filter, Status antippen (offen → in Arbeit → erledigt → nochmal üben),
     Notizen, Tutorien/Übungen aufklappbar mit Mini-Balken
@@ -73,6 +74,6 @@ Das Mikrofon geht nur im Browser, nicht im nativen App-Fenster.
 | `js/icons.js` | Linien-Icons als SVG |
 | `js/live.js` | Anbindung an die echte App (`/api/studyhub`, KI, Lernplan speichern) |
 | `js/einstellungen.js` | Seiten „Kurse“ und „Einstellungen“ im StudyHub-Design |
-| `js/app.js` | Seiten, Tabs, Navigation (`#/modul/fima/uebersicht`) und Klicks |
+| `js/app.js` | Seiten, Tabs, Navigation (`#/modul/fima/dokumente`) und Klicks |
 
 Bereich: Oberfläche.

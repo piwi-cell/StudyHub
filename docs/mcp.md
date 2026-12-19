@@ -158,6 +158,10 @@ Server dabei auch einmal über stdio wie Claude Desktop).
 
 ## Kursbezogenes Klausurlayout
 
+Das Layout ist das einzige Austauschformat für extern erstellte Probeklausuren. Die Auswertung nutzt
+die mitgelieferte Lösung: Multiple Choice wird über `richtig` bewertet, Freitext mit `loesung` als Erwartung.
+Die API liefert `richtig` und `loesung` nie aus, nur die Musterantwort der Auswertung.
+
 Ein externer MCP-Client kann Klausurlayout und Entwurf an StudyHub übergeben. Er startet dazu mit
 `get_exam_layout(course)` und liest mit `list_files` und `read_file` die verfügbaren Quellen.
 Altklausuren, Mock-Examen und Lernstrategien dürfen im Kurs liegen oder im KI-Client zur Analyse

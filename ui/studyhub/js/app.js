@@ -7,13 +7,13 @@
 //   3) Lernplan-Logik (Status, Fortschritt)
 //   4) Register (Sidebar)
 //   5) Seiten: Startseite, Modulseite
-//   6) Tabs: Übersicht, Dokumente, Lernplan, Zusammenfassung,
+//   6) Tabs: Dokumente, Lernplan, Zusammenfassung,
 //            Karteikarten; Lernseiten kommen als Baustein (features/lernseiten.js)
 //   7) Router (welche Seite?) & Klicks
 //
 // Navigation läuft über den Teil der URL hinter dem #:
 //   #/                          → Startseite
-//   #/modul/fima/uebersicht     → Modul Finanzmathematik, Tab Übersicht
+//   #/modul/fima/dokumente      → Modul Finanzmathematik, Tab Dokumente (erster Tab)
 // =====================================================
 
 // ---------- 1) Zustand & Konstanten ----------
@@ -25,7 +25,6 @@ const zustand = {
   offeneSemester: new Set(DATEN.semester.filter((s) => s.status === "aktuell").map((s) => s.id)),
   animieren: true, // Seite beim nächsten Zeichnen einblenden (nur bei Seitenwechsel)
   features: {}, // eigener Zustand der Bausteine (features.js), je Baustein-ID
-  nachlauf: {}, // Eintrags-ID → Zeitpunkt (ms), bis zu dem ein gerade erledigter Eintrag in „Als Nächstes“ bleibt
 
   // Lernplan
   lernplanFilter: "alles", // alles | nochmal | offen
@@ -54,7 +53,7 @@ const STATUS_REIHENFOLGE = ["offen", "inArbeit", "erledigt", "nochmal"];
 
 const AMPEL = { sitzt: "sitzt", unsicher: "unsicher", offen: "offen" };
 
-// Tabs der Modulseite in drei Gruppen. Lernseiten (Baustein) reihen sich in „Lernen“ ein.
+// Tabs der Modulseite in zwei Gruppen (Grundlage │ Lernen); die frühere Übersicht ist das Kopfband über den Tabs. Lernseiten (Baustein) reihen sich in „Lernen“ ein.
 function tabGruppen(modulId) {
   // Echte Kurse: Lernplan steckt im Tab „Dokumente“ (jede Datei direkt abhaken)
   const live = Boolean(MODUL_DETAILS[modulId]?.live);
@@ -63,7 +62,6 @@ function tabGruppen(modulId) {
     : [{ id: "dokumente", name: "Dokumente", icon: "dokument" }, { id: "lernplan", name: "Lernplan", icon: "lernplan" }];
 
   return [
-    { label: "Start", tabs: [{ id: "uebersicht", name: "Übersicht", icon: "uebersicht" }] },
     { label: "Grundlage", tabs: [...grundlage, ...FEATURES.kursTabs("Grundlage", live, MODUL_DETAILS[modulId])] },
     {
       label: "Lernen",
@@ -258,23 +256,18 @@ function setzeStatus(modulId, eintragId, status) {
   m.zeile = `${stand.erledigt} von ${stand.gesamt} ${MODUL_DETAILS[modulId].live ? "erledigt" : "Einträgen"}`;
 }
 
-// Die nächsten Aufgaben aus der Vorlesung (alles, was nicht erledigt ist). Gerade erledigte bleiben
-// NACHLAUF_MS sichtbar und verblassen; so lässt sich ein versehentliches „erledigt“ zurücknehmen.
-const NACHLAUF_MS = 3000;
-function naechsteAufgaben(lp, anzahl = 3) {
+// Der nächste Eintrag aus der Vorlesung, der noch nicht erledigt ist (Knopf „Weiterlernen“ im Kopfband)
+function naechsteAufgaben(lp, anzahl = 1) {
   return lp.kapitel
     .flatMap((k) => k.eintraege.map((e) => ({ ...e, kapitel: `${k.nr} ${k.titel}` })))
-    .filter((e) => e.status !== "erledigt" || zustand.nachlauf[e.id] > Date.now())
+    .filter((e) => e.status !== "erledigt")
     .slice(0, anzahl);
 }
 
-// imWidget: Kachel „Lernplan“ der Übersicht; dort schaltet „erledigt“ im Nachlauf zurück auf „offen“
-function statusKnopf(modulId, e, imWidget = false) {
+function statusKnopf(modulId, e) {
   const s = STATUS[e.status];
-  const rueck = imWidget && zustand.nachlauf[e.id] > Date.now();
   return `<button class="status ${s.klasse}" data-aktion="status-weiter" data-modul="${modulId}" data-id="${e.id}"
-    ${imWidget ? 'data-widget="1"' : ""} data-fokus="status-${e.id}"
-    aria-label="${e.titel}: Status ${s.label}. ${rueck ? "Antippen setzt zurück auf offen" : "Antippen zum Weiterschalten"}">${s.label}</button>`;
+    data-fokus="status-${e.id}" aria-label="${e.titel}: Status ${s.label}. Antippen zum Weiterschalten">${s.label}</button>`;
 }
 
 // ---------- 4) Register (Sidebar) ----------
@@ -294,7 +287,7 @@ function renderSidebar(aktivesModulId, seite = "start") {
           const aktiv = m.id === aktivesModulId;
           return `
             <li>
-              <a href="#/modul/${m.id}/uebersicht" class="modul-link ${aktiv ? "aktiv" : ""}" ${aktiv ? 'aria-current="page"' : ""}>
+              <a href="#/modul/${m.id}/dokumente" class="modul-link ${aktiv ? "aktiv" : ""}" ${aktiv ? 'aria-current="page"' : ""}>
                 ${ring(m.fortschritt, 26, 3, false)}
                 <span class="modul-name">${m.name}${m.beispiel && LIVE.aktiv ? ' <span class="mini">Beispiel</span>' : ""}</span>
                 <span class="modul-prozent">${m.fortschritt == null ? "–" : m.fortschritt + " %"}</span>
@@ -339,8 +332,8 @@ function seiteStart() {
     ? `${icon("kalender", 18)} Klausur ${klausurModul.name} in <strong>${DATEN.naechsteKlausur.tage} Tagen</strong>`
     : `${icon("uebersicht", 18)} <strong>${aktuell.module.filter((m) => !m.beispiel).length} Module</strong> in ${aktuell.name}`;
   const weiterModul = klausurModul || findeModul(DATEN.heuteDran[0]?.modulId) || aktuell.module[0];
-  const lernTab = FEATURES.kursTab("karteikarten") ? "karteikarten" : "uebersicht"; // vor der Klausur: Karten
-  const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "uebersicht";
+  const lernTab = FEATURES.kursTab("karteikarten") ? "karteikarten" : "dokumente"; // vor der Klausur: Karten
+  const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "dokumente";
 
   const heuteChips = DATEN.heuteDran
     .map((a) => {
@@ -383,11 +376,11 @@ function seiteStart() {
     </section>`;
 }
 
-// Modul-Kachel = Mini-Version der Modul-Übersicht
+// Modul-Kachel auf der Startseite; Klick öffnet das Modul (erster Tab: Dokumente)
 function modulKachel(m) {
   const neuBadge = m.neu ? `<span class="badge badge-neu">${m.neu} neu</span>` : "";
   return `
-    <a class="kachel glas" href="#/modul/${m.id}/uebersicht" aria-label="${m.name} öffnen">
+    <a class="kachel glas" href="#/modul/${m.id}/dokumente" aria-label="${m.name} öffnen">
       <div class="kachel-kopf">
         ${ring(m.fortschritt, 60, 5)}
         <span class="kachel-pfeil">${icon("pfeil", 16)}</span>
@@ -433,19 +426,34 @@ function seiteModul(modulId, tabId) {
         ${ring(stand.prozent, 56, 5)}
         <span class="klein">${stand.erledigt} von ${stand.gesamt}<br>erledigt</span>
       </div>` : "";
+  const chips = d ? FEATURES.kopfChips(m, d) : "";
 
   return `
     <header class="modul-kopf">
       <div>
         <p class="eyebrow">${m.semester.name} · ${m.semester.status}</p>
         <h1>${m.name}</h1>
-        <div class="modul-kopf-infos">${herkunft}${klausur}${neu}<span class="badge">${m.zeile}</span></div>
-      </div>${fortschritt}
+        <div class="modul-kopf-infos">${herkunft}${klausur}${neu}${fortschritt ? "" : `<span class="badge">${m.zeile}</span>`}${chips}</div>
+      </div>
+      <div class="modul-kopf-rechts">${d ? weiterlernen(m, d) : ""}${fortschritt}</div>
     </header>
 
     ${tabbar(m.id, tab.id)}
 
     <div role="tabpanel" aria-label="${tab.name}">${inhalt}</div>`;
+}
+
+// Knopf „Weiterlernen“ im Kopfband: öffnet die nächste Datei aus der Vorlesung, die noch nicht erledigt ist
+function weiterlernen(m, d) {
+  const offen = d.lernplan ? naechsteAufgaben(d.lernplan, Infinity) : [];
+  const e = offen.find((x) => !String(x.pfad || "").includes("/Eigene Dateien/")) || offen[0]; // erst die offiziellen Unterlagen
+  if (!e) return "";
+  const ziel = d.live
+    ? `<button class="pille weiter-knopf" data-aktion="live-dokument" data-id="${e.id}"`
+    : `<a class="pille weiter-knopf" href="#/modul/${m.id}/lernplan"`;
+  return `${ziel} title="Nächster Eintrag: ${e.nr} ${e.titel}">
+    <span class="weiter-text"><span class="weiter-titel">Weiterlernen</span><span class="weiter-ziel">${e.titel}</span></span>
+    ${icon("pfeil", 18)}${d.live ? "</button>" : "</a>"}`;
 }
 
 // Tabbar mit den Gruppen Start │ Grundlage ┃ Lernen
@@ -473,121 +481,10 @@ function tabbar(modulId, aktiverTab) {
   return `<nav class="tabbar glas" role="tablist" aria-label="Bereiche des Moduls">${gruppen}</nav>`;
 }
 
-// ---------- 6a) Tab „Übersicht“ ----------
-
-function tabUebersicht(m, d) {
-  // Kern-Kacheln mit festem Rang; Kacheln der Bausteine reihen sich nach ihrem Rang ein
-  const kacheln = [
-    { rang: 10, zeichnen: widgetLernplan },
-    { rang: 30, zeichnen: widgetZusammenfassung },
-    { rang: 40, zeichnen: widgetDokumente },
-    ...FEATURES.widgets(d),
-  ].sort((a, b) => (a.rang ?? 50) - (b.rang ?? 50));
-  return `
-    <div class="widget-raster mit-aura">
-      <div class="aura" aria-hidden="true"></div>
-      ${kacheln.map((k) => k.zeichnen(m, d)).join("")}
-    </div>`;
-}
-
-// Kopfzeile eines Widgets mit "Alle anzeigen"
-function widgetKopf(titel, iconName, modulId, tabId) {
-  return `
-    <div class="widget-kopf">
-      <h2>${icon(iconName)} ${titel}</h2>
-      <a class="link-alle" href="#/modul/${modulId}/${tabId}" aria-label="${titel}: alle anzeigen">
-        Alle anzeigen ${icon("pfeil", 16)}
-      </a>
-    </div>`;
-}
-
-function widgetLernplan(m, d) {
-  const stand = lernstand(m.id);
-  const aufgaben = naechsteAufgaben(d.lernplan)
-    .map((a) => {
-      const rest = a.status === "erledigt" ? zustand.nachlauf[a.id] - Date.now() : 0;
-      return `
-      <li class="zeile ${rest > 0 ? "verblasst" : ""}" ${rest > 0 ? `style="animation-delay:${rest - NACHLAUF_MS}ms"` : ""}>
-        <span class="nr">${a.nr}</span>
-        <div class="zeile-text">
-          <p class="zeile-titel">${a.titel}</p>
-          <p class="klein">${rest > 0 ? "Erledigt · antippen macht es rückgängig" : a.kapitel}</p>
-        </div>
-        ${statusKnopf(m.id, a, true)}
-      </li>`;
-    })
-    .join("");
-
-  return `
-    <article class="widget glas">
-      ${widgetKopf("Lernplan", "lernplan", m.id, "lernplan")}
-      ${MODUL_DETAILS[m.id]?.live ? "" : `<div class="lernplan-stand">
-        <span class="zahl-gross">${stand.prozent} %</span>
-        <span class="klein">${stand.erledigt} von ${stand.gesamt} Einträgen erledigt</span>
-      </div>`}
-      <div class="balken" role="progressbar" aria-valuenow="${stand.prozent}" aria-valuemin="0" aria-valuemax="100"
-        aria-label="Lernplan-Fortschritt"><span style="width:${stand.prozent}%"></span></div>
-      <div class="lernplan-zahlen">
-        <span><b>${stand.offen}</b> offen</span>
-        <span><b>${stand.nochmal}</b> nochmal üben</span>
-      </div>
-      <div>
-        <h3 class="mini-titel" style="margin-bottom:4px">Als Nächstes</h3>
-        <ul class="liste-zeilen">${aufgaben || '<li class="klein">Alles erledigt 🎉</li>'}</ul>
-      </div>
-    </article>`;
-}
-
-function widgetZusammenfassung(m, d) {
-  const themen = d.themen
-    .map((t) => `
-      <li>
-        <a class="zeile zeile-link" href="#/modul/${m.id}/zusammenfassung" data-aktion="thema-waehlen" data-modul="${m.id}" data-nr="${t.nr}">
-          <span class="nr">${t.nr}</span>
-          <span class="zeile-text"><span class="zeile-titel">${t.titel}</span></span>
-          <span class="ampel ampel-${t.stand}">${AMPEL[t.stand]}</span>
-        </a>
-      </li>`)
-    .join("");
-
-  const zaehle = (stand) => d.themen.filter((t) => t.stand === stand).length;
-
-  return `
-    <article class="widget glas">
-      ${widgetKopf("Zusammenfassung", "zusammenfassung", m.id, "zusammenfassung")}
-      <div class="ampel-legende">
-        <span>${zaehle("sitzt")} sitzen</span><span>${zaehle("unsicher")} unsicher</span><span>${zaehle("offen")} offen</span>
-      </div>
-      <ul class="liste-zeilen">${themen}</ul>
-    </article>`;
-}
+// ---------- 6a) Hilfen für Dokumente und Kopfband ----------
 
 function alleDateien(d) {
   return d.dokumente.flatMap((g) => g.dateien.map((f) => ({ ...f, gruppe: g.gruppe, eigen: Boolean(g.eigen) })));
-}
-
-function widgetDokumente(m, d) {
-  // Nach Datum sortieren (neueste zuerst), die ersten 3 nehmen
-  const neueste = alleDateien(d).sort((a, b) => b.datum.localeCompare(a.datum)).slice(0, 3);
-
-  const zeilen = neueste
-    .map((f) => `
-      <li class="zeile">
-        <span class="datei-icon">${icon("dokument", 18)}</span>
-        <div class="zeile-text">
-          <p class="zeile-titel">${f.name}</p>
-          <p class="klein">${f.gruppe} · ${datumKurz(f.datum)}</p>
-        </div>
-        ${f.neu ? '<span class="badge badge-neu">neu</span>' : ""}
-      </li>`)
-    .join("");
-
-  return `
-    <article class="widget glas">
-      ${widgetKopf("Dokumente", "dokument", m.id, "dokumente")}
-      <p class="klein">${anzahl(alleDateien(d).length, "Datei", "Dateien")} aus ILIAS · sortiert nach Vorlesung, Tutorium, Übung</p>
-      <ul class="liste-zeilen">${zeilen}</ul>
-    </article>`;
 }
 
 // ---------- 6b) Tab „Dokumente“ ----------
@@ -699,8 +596,8 @@ function tabDokumenteLernplan(m, d) {
   const filter = [
     { id: "alles", name: "Alles" },
     { id: "neu", name: "Neu" },
-    { id: "offen", name: "Noch nicht erledigt" },
-    { id: "nochmal", name: "Nur „nochmal üben“" },
+    { id: "offen", name: "Offen" },
+    { id: "nochmal", name: "Nochmal üben" },
   ]
     .map((f) => `<button class="segment-knopf" data-aktion="dokumente-filter" data-wert="${f.id}" data-fokus="filter-${f.id}"
       aria-pressed="${aktiverFilter === f.id}">${f.name}</button>`)
@@ -787,20 +684,22 @@ function tabDokumenteLernplan(m, d) {
   const leer = gruppen ? "" : `<div class="platzhalter glas"><h2>Nichts gefunden</h2><p>${dateien.length
     ? "Für diesen Filter gibt es gerade keine Dateien." : "Noch keine Dateien. Sie erscheinen nach dem nächsten Abgleich mit ILIAS."}</p></div>`;
 
+  // Eine Werkzeugzeile: Zählung, Filter und kleine Symbolknöpfe nebeneinander, damit die Dateien oben beginnen
+  const projektLaeuft = zustand.projektpaketLaeuft;
   return `
     <div class="tab-inhalt">
-      <p class="klein dok-stand">${anzahl(dateien.filter((f) => !f.eigen).length, "Datei", "Dateien")} aus ILIAS · ${dateien.filter((f) => f.eigen).length} eigene · ${neu} neu · ${stand.nochmal} nochmal üben</p>
-      <div class="lp-werkzeuge">
+      <div class="dok-leiste">
+        <p class="klein dok-stand">${anzahl(dateien.filter((f) => !f.eigen).length, "Datei", "Dateien")} aus ILIAS · ${dateien.filter((f) => f.eigen).length} eigene · ${neu} neu · ${stand.nochmal} nochmal üben</p>
         <div class="segment" role="group" aria-label="Dateien filtern"
           title="Haken setzen: erledigt · Chip antippen: offen → in Arbeit → erledigt → nochmal üben · Name öffnet die Datei">${filter}</div>
         <div class="dok-aktionen">
-          <button class="knopf-hell knopf-kompakt" data-aktion="live-hochladen" data-modul="${m.id}"
-            title="Oder Dateien ins Fenster ziehen · landen unter „Eigene Dateien“">${icon("plus", 16)} Eigene Dateien</button>
-          <button class="knopf-hell knopf-kompakt" data-aktion="live-projektpaket" data-modul="${m.id}" ${zustand.projektpaketLaeuft ? "disabled" : ""}
-            title="Alle Unterlagen vollständig als Markdown mit Ankern wie [VL03 · F12]; den Kursordner in ein Claude-Projekt laden">
-            ${icon("funken", 16)} ${zustand.projektpaketLaeuft ? "Wird erstellt …" : "Projektpaket für Claude"}</button>
-          <button class="knopf-hell knopf-kompakt" data-aktion="live-projektpaket-zeigen" data-modul="${m.id}"
-            title="Projektpaket im Finder zeigen">Im Finder</button>
+          <button class="icon-knopf klein-knopf" data-aktion="live-hochladen" data-modul="${m.id}" aria-label="Eigene Dateien hinzufügen"
+            title="Eigene Dateien hinzufügen (oder ins Fenster ziehen) · landen unter „Eigene Dateien“">${icon("plus", 18)}</button>
+          <button class="icon-knopf klein-knopf" data-aktion="live-projektpaket" data-modul="${m.id}" ${projektLaeuft ? "disabled" : ""}
+            aria-label="Projektpaket für Claude erstellen"
+            title="${projektLaeuft ? "Projektpaket wird erstellt …" : "Projektpaket für Claude: alle Unterlagen vollständig als Markdown mit Ankern wie [VL03 · F12]; den Kursordner in ein Claude-Projekt laden"}">${icon("funken", 18)}</button>
+          <button class="icon-knopf klein-knopf" data-aktion="live-projektpaket-zeigen" data-modul="${m.id}"
+            aria-label="Projektpaket im Finder zeigen" title="Projektpaket im Finder zeigen">${icon("ordner", 18)}</button>
         </div>
       </div>
       ${gruppen}${leer}${nurNeu ? "" : ausgeblendet}
@@ -840,8 +739,8 @@ function tabLernplan(m, d) {
 
   const filter = [
     { id: "alles", name: "Alles" },
-    { id: "nochmal", name: "Nur „nochmal üben“" },
-    { id: "offen", name: "Noch nicht erledigt" },
+    { id: "nochmal", name: "Nochmal üben" },
+    { id: "offen", name: "Offen" },
   ]
     .map((f) => `<button class="segment-knopf" data-aktion="lernplan-filter" data-wert="${f.id}" data-fokus="filter-${f.id}"
       aria-pressed="${zustand.lernplanFilter === f.id}">${f.name}</button>`)
@@ -1039,7 +938,7 @@ function hinweisKeineDaten(m) {
       <h2>${m.name}</h2>
       ${LIVE.aktiv ? `<p>Für diesen Kurs gibt es noch keine Unterlagen. Sie erscheinen nach dem nächsten Abgleich mit ILIAS.</p>`
         : `<p>Für die Demo ist nur Finanzmathematik ausgearbeitet.</p>
-      <a class="knopf-hell" href="#/modul/fima/uebersicht">Finanzmathematik öffnen</a>`}
+      <a class="knopf-hell" href="#/modul/fima/dokumente">Finanzmathematik öffnen</a>`}
     </div>`;
 }
 
@@ -1053,7 +952,6 @@ function seiteNichtGefunden() {
 
 // Welche Funktion zeichnet welchen Tab?
 const TAB_INHALT = {
-  uebersicht: tabUebersicht,
   dokumente: tabDokumente,
   lernplan: tabLernplan,
   zusammenfassung: tabZusammenfassung,
@@ -1065,7 +963,7 @@ const TAB_INHALT = {
 function aktuelleRoute() {
   const teile = (location.hash || "#/").replace(/^#\/?/, "").split("/");
   if (teile[0] === "modul") {
-    const tab = teile[2] || "uebersicht";
+    const tab = teile[2] || "dokumente"; // alte Links auf „uebersicht“ landen im ersten Tab (seiteModul)
     return { modul: teile[1], tab, filter: tab === "dokumente" ? teile[3] : undefined };
   }
   if (["kurse", "einstellungen", "einrichtung"].includes(teile[0]) || FEATURES.seite(teile[0])) {
@@ -1138,23 +1036,9 @@ document.addEventListener("click", (event) => {
     // --- Lernplan ---
     case "status-weiter": {
       const e = findeEintrag(ds.modul, ds.id);
-      if (ds.widget && e.status === "erledigt" && zustand.nachlauf[ds.id] > Date.now()) {
-        delete zustand.nachlauf[ds.id]; // in der Übersicht: versehentlich erledigt → zurück auf offen
-        setzeStatus(ds.modul, ds.id, "offen");
-        neuZeichnen();
-        break;
-      }
       const pos = STATUS_REIHENFOLGE.indexOf(e.status);
       const neu = STATUS_REIHENFOLGE[(pos + 1) % STATUS_REIHENFOLGE.length];
       setzeStatus(ds.modul, ds.id, neu);
-      if (neu === "erledigt") {
-        const bis = zustand.nachlauf[ds.id] = Date.now() + NACHLAUF_MS;
-        setTimeout(() => {
-          if (zustand.nachlauf[ds.id] !== bis) return; // inzwischen zurückgesetzt oder neu erledigt
-          delete zustand.nachlauf[ds.id];
-          if (document.querySelector(`[data-widget][data-id="${ds.id}"]`)) neuZeichnen();
-        }, NACHLAUF_MS);
-      }
       neuZeichnen();
       break;
     }

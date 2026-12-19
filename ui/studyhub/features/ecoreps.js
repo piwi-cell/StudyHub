@@ -5,7 +5,7 @@
 // Kursordnern mit zugeordnetem ecoreps-Kurs; sonst gibt es den Tab nicht. Die Seite selbst kommt fertig vom
 // Server (GET /api/ecoreps/seite/<kurs>, ecoreps/site.py) und läuft in einem iframe; Bilder und Videos über
 // /api/ecoreps/medien/… Dieselbe Seite liegt als Datei Kursseite.html im Zielordner.
-// Kachel in der Übersicht und Leiste über der Seite: geladene Videos in QuickTime (POST …/video/<id>/oeffnen) und
+// Leiste über der Seite: geladene Videos in QuickTime (POST …/video/<id>/oeffnen) und
 // „Im Browser öffnen“ (POST /api/ecoreps/seite/<kurs>/browser: Kursseite.html, läuft auch ohne StudyHub).
 // Klick auf eine Videokarte im PDF mit Einstellung „StudyHub“: main.py ruft ecorepsOeffnen(Kursordner, Video).
 //
@@ -29,17 +29,6 @@ const ecorepsVideoZeile = (kurs, v) => `
       <span class="zeile-text"><span class="zeile-titel">${v.titel}</span><span class="klein">${v.bereich}</span></span>
     </button>
   </li>`;
-
-function widgetEcoreps(m, d) {
-  const { kurs, videos = [] } = d.features.ecoreps;
-  return `
-    <article class="widget glas">
-      ${widgetKopf("ecoreps", "probeklausur", m.id, "ecoreps")}
-      <p class="klein">${videos.length ? `${anzahl(videos.length, "Video", "Videos")} geladen · Klick öffnet QuickTime` : "Noch keine Videos geladen (Einstellungen › ecoreps)"}</p>
-      ${videos.length ? `<ul class="liste-zeilen">${videos.slice(0, 4).map((v) => ecorepsVideoZeile(kurs, v)).join("")}</ul>` : ""}
-      <div class="ecoreps-knoepfe"><a class="knopf-hell" href="#/modul/${m.id}/ecoreps">Kapitel ansehen</a>${ecorepsBrowserKnopf(kurs)}</div>
-    </article>`;
-}
 
 const ecorepsVollbildText = () => (ECOREPS_VOLLBILD.an ? "Vollbild beenden" : "Vollbild");
 
@@ -114,7 +103,6 @@ FEATURES.register({
   id: "ecoreps",
   name: "ecoreps",
   fehltImKurs: (d) => (ecorepsDa(d) ? "" : "Noch kein abgeglichener ecoreps-Kurs für dieses Fach (Einstellungen › ecoreps)"),
-  widgets: [{ id: "ecoreps", rang: 15, fuer: ecorepsDa, zeichnen: widgetEcoreps }],
   kursTabs: [{
     id: "ecoreps", name: "ecoreps", icon: "probeklausur", gruppe: "Grundlage", rang: 20, nurLive: true,
     fuer: ecorepsDa, zeichnen: tabEcoreps,

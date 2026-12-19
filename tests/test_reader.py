@@ -535,3 +535,90 @@ def test_layout_rejects_missing_sources_and_inconsistent_totals(doc):
     layout["punkte"] = 2
     assert client.put(url, headers=AUTH, json={"revision": 0, "layout": layout}).status_code == 400
     assert client.get(url, headers=AUTH).json()["layout"] is None
+
+
+def _layout_config(sections, minutes=30):
+    points = sum(s["anzahl"] * s["punkte_pro_aufgabe"] for s in sections)
+    return exam_layout_model().model_validate({
+        "minuten": minutes, "punkte": points, "abschnitte": sections,
+        "belege": [{"art": "altklausur", "pfad": EXAM, "nachweis": "Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    })
+
+
+def exam_layout_model():
+    from features.reader import exam_layout
+    return exam_layout.Layout
+
+
+def test_mock_exam_grades_multiple_choice_by_key_and_gives_free_text_the_expectation(tmp_path, monkeypatch):
+    from features.reader import mock_exam
+
+    prompts = []
+
+    def complete(provider, system, prompt, schema=None, model=None):
+        prompts.append(prompt)
+        return {"bewertung": [{"urteil": "teilweise", "rueckmeldung": "fast", "musterantwort": "x"}]}
+
+    monkeypatch.setattr(ai, "complete", complete)
+    attempt = {
+        "id": "a", "ende": 0, "abgegeben": True, "bewertung": None,
+        "aufgaben": [
+            {"abschnitt": "A", "frage": "MC", "optionen": ["1", "2", "3"], "richtig": [0, 2], "loesung": "Weil.",
+             "punkte": 4},
+            {"abschnitt": "A", "frage": "MC2", "optionen": ["1", "2"], "richtig": [1], "loesung": "Darum.",
+             "punkte": 4},
+            {"abschnitt": "A", "frage": "MC3", "optionen": ["1", "2"], "richtig": [1], "loesung": "Darum.",
+             "punkte": 4},
+            {"abschnitt": "B", "frage": "Frei", "optionen": [], "richtig": [], "loesung": "Erwartung H0 ablehnen.",
+             "punkte": 10},
+        ],
+        "antworten": ["2,0", "0", "", "Antwort"],
+    }
+    grades = mock_exam._grade(attempt, "claude-abo", None)
+    assert [g["urteil"] for g in grades] == ["richtig", "falsch", "offen", "teilweise"]
+    assert [g["punkte"] for g in grades] == [4, 0, 0, 5]
+    assert grades[0]["musterantwort"].startswith("1, 3.")
+    assert len(prompts) == 1 and "Erwartung H0 ablehnen." in prompts[0]
+    assert "Weil." not in prompts[0] and "MC2" not in prompts[0]
+
+
+def test_exam_layout_draft_survives_only_structurally_matching_changes(tmp_path):
+    from features.reader import exam_layout
+
+    sections = [{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}]
+    assert exam_layout.get(tmp_path, "Statistik") == {"revision": 0, "layout": None}
+    with pytest.raises(ai.AIError, match="Klausurlayout"):
+        exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+            revision=1, aufgaben=[{"abschnitt": "A", "frage": "?", "loesung": "!"}]))
+    source = core.MIRROR_DIR / EXAM
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"%PDF-1.4 test")
+    update = exam_layout.LayoutUpdate(revision=0, layout=_layout_config(sections))
+    exam_layout.save(tmp_path, "Statistik", update, [source])
+    exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+        revision=1, aufgaben=[{"abschnitt": "A", "frage": "?", "loesung": "!"}]))
+    more_time = exam_layout.LayoutUpdate(revision=1, layout=_layout_config(sections, minutes=60))
+    assert exam_layout.save(tmp_path, "Statistik", more_time, [source])["entwurf"] is True
+    two = [{**sections[0], "anzahl": 2}]
+    restructured = exam_layout.LayoutUpdate(revision=2, layout=_layout_config(two, minutes=60))
+    result = exam_layout.save(tmp_path, "Statistik", restructured, [source])
+    assert result["revision"] == 3 and result["entwurf"] is False
+    with pytest.raises(ai.AIError, match="Revision"):
+        exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+            revision=1, aufgaben=[{"abschnitt": "A", "frage": "?", "loesung": "!"}]))
+
+
+def test_exam_layout_rename_moves_evidence_paths(tmp_path):
+    from features.reader import exam_layout
+
+    source = core.MIRROR_DIR / EXAM
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"%PDF-1.4 test")
+    sections = [{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}]
+    exam_layout.save(tmp_path, "Statistik", exam_layout.LayoutUpdate(
+        revision=0, layout=_layout_config(sections)), [source])
+    exam_layout.rename_course(tmp_path, "Statistik", "Statistik neu")
+    assert exam_layout.get(tmp_path, "Statistik") == {"revision": 0, "layout": None}
+    moved = exam_layout.get(tmp_path, "Statistik neu")["layout"]["belege"][0]["pfad"]
+    assert moved == EXAM.replace("Statistik/", "Statistik neu/", 1)
