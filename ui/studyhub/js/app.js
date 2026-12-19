@@ -32,6 +32,12 @@ const zustand = {
   features: {}, // eigener Zustand der Bausteine (features.js), je Baustein-ID
 
   // Lernplan
+  auswahlModus: false, // Tab „Dokumente“: Dateien markieren und gemeinsam einer Art zuordnen
+  auswahl: new Set(), // markierte Pfade (unabhängig vom Erledigt-Haken)
+  sichtbarePfade: [], // Pfade in der gezeichneten Reihenfolge (für „Alle“ und Shift-Klick)
+  gruppenPfade: {}, // Gruppen-Schlüssel → Pfade der Gruppe
+  letzteMarkierung: null,
+  auswahlZiel: "", // gewählte Art in der Leiste ("" = noch keine, "auto" = automatische Zuordnung)
   uebersprungen: uebersprungeneLaden(), // Pfade, die „Weiterlernen“ nicht mehr vorschlägt (nur in diesem Browser/Fenster)
   lernplanFilter: "alles", // alles | nochmal | offen
   offeneBereiche: new Set(["tut3"]),
@@ -584,6 +590,28 @@ const ART_ICON = { Vorlesung: "dokument", Übung: "lernplan", Altklausur: "probe
   Formelsammlung: "formel", Lernstrategie: "einfach", ecoreps: "karten", Import: "ordner", Zusammenfassung: "zusammenfassung",
   "Nicht einsortiert": "plus", Sonstiges: "dokument" };
 
+// Leiste unten, solange „Auswählen“ an ist: Auswahl vergrößern, Art wählen, gemeinsam zuordnen
+function auswahlLeiste() {
+  const n = zustand.auswahl.size;
+  const ziel = zustand.auswahlZiel;
+  const arten = (DATEN.rubriken || ART_REIHENFOLGE)
+    .map((a) => `<option value="${a}" ${ziel === a ? "selected" : ""}>${ART_NAME[a] || a}</option>`).join("");
+  return `
+    <div class="auswahl-leiste glas" role="region" aria-label="Auswahl">
+      <span class="auswahl-zahl"><b>${n}</b> ausgewählt</span>
+      <button class="knopf-hell knopf-kompakt" data-aktion="auswahl-alle">Alle ${zustand.sichtbarePfade.length} in dieser Ansicht</button>
+      ${n ? '<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-leeren">Auswahl aufheben</button>' : ""}
+      <label class="auswahl-ziel">Zuordnen zu
+        <select id="auswahl-ziel" data-fokus="auswahl-ziel" aria-label="Art für die ausgewählten Dateien">
+          <option value="" disabled ${ziel ? "" : "selected"}>Art wählen …</option>${arten}
+          <option value="auto" ${ziel === "auto" ? "selected" : ""}>↺ Automatisch (Wahl zurücknehmen)</option>
+        </select>
+      </label>
+      <button class="pille" data-aktion="auswahl-verschieben" ${n && ziel ? "" : "disabled"}>Zuordnen</button>
+      <button class="icon-knopf klein-knopf" data-aktion="auswahl-umschalten" aria-label="Auswählen beenden" title="Fertig">${icon("schliessen", 16)}</button>
+    </div>`;
+}
+
 // Kachel einer Art im Tab „Dokumente“: Anzahl, Stand und Neues; Klick zeigt die Liste
 function artKachel(m, d, art) {
   const gruppen = d.dokumente.map((g) => ({ eigen: g.eigen, dateien: g.dateien.filter((f) => f.rubrik === art) }));
@@ -611,16 +639,19 @@ function dokumentZeile(m, f, d) {
   const e = findeEintrag(m.id, f.id); // eigene Zusammenfassungen haben keinen Eintrag
   const erledigt = e?.status === "erledigt";
   const notizOffen = e && zustand.offeneNotizen.has(e.id);
-  const haken = e
+  const gewaehlt = zustand.auswahl.has(f.pfad);
+  const auswahlFeld = `<button class="auswahl-box" data-aktion="auswahl-datei" data-pfad="${esc(f.pfad)}" data-fokus="auswahl-${esc(f.pfad)}" role="checkbox"
+        aria-checked="${gewaehlt}" aria-label="${f.name} auswählen" title="Auswählen (Shift-Klick wählt einen Bereich)">${gewaehlt ? icon("haken", 14) : ""}</button>`;
+  const haken = zustand.auswahlModus ? auswahlFeld : e
     ? `<button class="abhaken" data-aktion="abhaken" data-modul="${m.id}" data-id="${e.id}" data-fokus="abhaken-${e.id}"
         role="checkbox" aria-checked="${erledigt}" aria-label="${e.titel}: ${erledigt ? "erledigt" : "als erledigt abhaken"}"
         title="${erledigt ? "Erledigt · antippen für offen" : "Als erledigt abhaken"}">${erledigt ? icon("haken", 16) : ""}</button>`
     : `<span class="abhaken-platz" aria-hidden="true"></span>`;
   return `
-    <li class="lp-eintrag dok-eintrag ${erledigt ? "ist-erledigt" : ""}">
+    <li class="lp-eintrag dok-eintrag ${erledigt ? "ist-erledigt" : ""} ${gewaehlt ? "ist-gewaehlt" : ""}">
       <div class="zeile">
         ${haken}
-        <button class="dok-zeile dok-oeffnen" data-aktion="live-dokument" data-id="${f.id}" title="${f.name} öffnen">
+        <button class="dok-zeile dok-oeffnen" ${zustand.auswahlModus ? `data-aktion="auswahl-datei" data-pfad="${esc(f.pfad)}"` : `data-aktion="live-dokument" data-id="${f.id}"`} title="${zustand.auswahlModus ? "Auswählen" : `${f.name} öffnen`}">
           <span class="datei-icon">${icon("dokument", 18)}</span>
           <span class="zeile-text">
             <span class="zeile-titel">${f.name}</span>
@@ -651,6 +682,8 @@ function dokumentZeile(m, f, d) {
 
 function tabDokumenteLernplan(m, d) {
   const route = aktuelleRoute();
+  zustand.sichtbarePfade = [];
+  zustand.gruppenPfade = {};
   const nurNeu = route.filter === "neu";
   const aktiverFilter = nurNeu ? "neu" : zustand.lernplanFilter;
   const dateien = alleDateien(d);
@@ -671,6 +704,8 @@ function tabDokumenteLernplan(m, d) {
       const sichtbar = (nurNeu || aktiverFilter === "alles") ? g.dateien
         : g.dateien.filter((f) => { const e = findeEintrag(m.id, f.id); return e && passtZumFilter(e); });
       if (!sichtbar.length) return "";
+      zustand.sichtbarePfade.push(...sichtbar.map((f) => f.pfad));
+      zustand.gruppenPfade[`${m.id}|${g.gruppe}`] = sichtbar.map((f) => f.pfad);
       const z = zaehleStatus(eintraege);
       const zahl = z.gesamt
         ? `<span class="mini-balken" aria-hidden="true"><span style="width:${(z.erledigt / z.gesamt) * 100}%"></span></span>
@@ -680,7 +715,9 @@ function tabDokumenteLernplan(m, d) {
       const titel = g.eigen && g.gruppe.startsWith("Eigene Dateien") ? g.gruppe.replace(/^Eigene Dateien\/?/, "") || "Nicht einsortiert" : g.gruppe;
       const klappSchluessel = nurNeu ? `neu|${schluessel}` : schluessel;
       const offen = !zustand.zugeklappt.has(klappSchluessel);
-      const aktionen = offen && g.eigen && g.gruppe === "Eigene Dateien" ? FEATURES.dokumentKnoepfe(m, d, g) : ""; // lose Dateien
+      const gruppeWaehlen = zustand.auswahlModus
+        ? `<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-gruppe" data-gruppe="${esc(`${m.id}|${g.gruppe}`)}">Alle ${sichtbar.length} in dieser Gruppe wählen</button>` : "";
+      const aktionen = gruppeWaehlen + (offen && g.eigen && g.gruppe === "Eigene Dateien" ? FEATURES.dokumentKnoepfe(m, d, g) : ""); // lose Dateien
       const listeId = `gruppe-${m.id}-${g.gruppe.replace(/[^\p{L}\p{N}]+/gu, "-")}`;
       return `
         <section class="dok-gruppe" aria-label="${g.gruppe}">
@@ -703,7 +740,7 @@ function tabDokumenteLernplan(m, d) {
     .map((g) => ({ ...g, dateien: g.dateien.filter((f) => f.rubrik === art) }))
     .filter((g) => g.dateien.length);
   const arten = ART_REIHENFOLGE.filter((art) => d.dokumente.some((g) => g.dateien.some((f) => f.rubrik === art)));
-  const gewaehlt = ART_REIHENFOLGE.find((art) => ART_SLUG[art] === route.art);
+  const gewaehlt = ART_REIHENFOLGE.find((art) => ART_SLUG[art] === route.art && arten.includes(art)); // leer geworden: zurück zu den Kacheln
   const kacheln = !nurNeu && aktiverFilter === "alles" && !gewaehlt;
 
   let gruppen;
@@ -758,6 +795,8 @@ function tabDokumenteLernplan(m, d) {
         <div class="segment" role="group" aria-label="Dateien filtern"
           title="Haken setzen: erledigt · Chip antippen: offen → in Arbeit → erledigt → nochmal üben · Name öffnet die Datei">${filter}</div>
         <div class="dok-aktionen">
+          ${kacheln ? "" : `<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-umschalten" aria-pressed="${zustand.auswahlModus}"
+            title="Mehrere Dateien markieren und gemeinsam einer Art zuordnen">${icon("haken", 16)} ${zustand.auswahlModus ? "Fertig" : "Auswählen"}</button>`}
           <button class="icon-knopf klein-knopf" data-aktion="live-hochladen" data-modul="${m.id}" aria-label="Eigene Dateien hinzufügen"
             title="Eigene Dateien hinzufügen (oder ins Fenster ziehen) · landen unter „Eigene Dateien“">${icon("plus", 18)}</button>
           <button class="icon-knopf klein-knopf" data-aktion="live-projektpaket" data-modul="${m.id}" ${projektLaeuft ? "disabled" : ""}
@@ -768,6 +807,7 @@ function tabDokumenteLernplan(m, d) {
         </div>
       </div>
       ${gruppen}${leer}${nurNeu ? "" : ausgeblendet}
+      ${zustand.auswahlModus && !kacheln ? auswahlLeiste() : ""}
     </div>`;
 }
 
@@ -1080,6 +1120,28 @@ window.addEventListener("hashchange", () => {
   $("#inhalt").focus({ preventScroll: true }); // Screenreader landen auf dem neuen Inhalt
 });
 
+// Ausgewählte Dateien gemeinsam einer Art zuordnen (nur Anzeige; Dateien bleiben liegen, siehe server/studyhub.py)
+async function auswahlZuordnen(rubrik) {
+  const pfade = [...zustand.auswahl];
+  if (!pfade.length) return;
+  try {
+    await api("/api/studyhub/rubrik", { method: "PATCH", body: { pfade, rubrik: rubrik === "auto" ? null : rubrik } });
+    zustand.auswahl.clear();
+    zustand.auswahlModus = false;
+    await LIVE.laden();
+    route();
+    zeigeToast(rubrik !== "auto" ? `${anzahl(pfade.length, "Datei", "Dateien")} zugeordnet: ${ART_NAME[rubrik] || rubrik}` : "Automatische Zuordnung wiederhergestellt");
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+}
+
+document.addEventListener("change", (e) => {
+  if (e.target.id !== "auswahl-ziel") return;
+  zustand.auswahlZiel = e.target.value;
+  neuZeichnen("auswahl-ziel"); // „Zuordnen“ wird erst mit gewählter Art frei
+});
+
 // Ein zentraler Klick-Handler für alle Elemente mit data-aktion="…"
 document.addEventListener("click", (event) => {
   const el = event.target.closest("[data-aktion]");
@@ -1114,6 +1176,42 @@ document.addEventListener("click", (event) => {
       neuZeichnen();
       break;
     }
+    case "auswahl-umschalten":
+      zustand.auswahlModus = !zustand.auswahlModus;
+      if (!zustand.auswahlModus) zustand.auswahl.clear();
+      zustand.letzteMarkierung = null;
+      neuZeichnen();
+      break;
+    case "auswahl-datei": {
+      const pfad = ds.pfad;
+      const liste = zustand.sichtbarePfade;
+      if (event.shiftKey && zustand.letzteMarkierung && liste.includes(zustand.letzteMarkierung) && liste.includes(pfad)) {
+        const [a, b] = [liste.indexOf(zustand.letzteMarkierung), liste.indexOf(pfad)].sort((x, y) => x - y);
+        for (const p of liste.slice(a, b + 1)) zustand.auswahl.add(p); // Bereich wie im Finder
+      } else if (zustand.auswahl.has(pfad)) zustand.auswahl.delete(pfad);
+      else zustand.auswahl.add(pfad);
+      zustand.letzteMarkierung = pfad;
+      neuZeichnen(`auswahl-${pfad}`);
+      break;
+    }
+    case "auswahl-gruppe": {
+      const pfade = zustand.gruppenPfade[ds.gruppe] || [];
+      const alle = pfade.every((p) => zustand.auswahl.has(p));
+      for (const p of pfade) alle ? zustand.auswahl.delete(p) : zustand.auswahl.add(p);
+      neuZeichnen();
+      break;
+    }
+    case "auswahl-alle":
+      for (const p of zustand.sichtbarePfade) zustand.auswahl.add(p);
+      neuZeichnen();
+      break;
+    case "auswahl-leeren":
+      zustand.auswahl.clear();
+      neuZeichnen();
+      break;
+    case "auswahl-verschieben":
+      auswahlZuordnen(zustand.auswahlZiel);
+      break;
     case "weiter-ueberspringen": {
       const pfad = LIVE.pfade[ds.id];
       if (pfad) {

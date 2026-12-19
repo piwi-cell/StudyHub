@@ -216,3 +216,52 @@ def test_studyhub_survives_lock_files_and_vanished_files():
     assert data.status_code == 200
     namen = [f["name"] for g in data.json()["details"]["vwl"]["dokumente"] for f in g["dateien"]]
     assert namen == ["Einfuehrung.pptx"]
+
+
+def test_rubrik_choice_overrides_rules_and_survives_moves():
+    config = {"uni_id": "", "courses": {"MAT 100 Mathe [V] (HWS 2026)": {"name": "Mathe", "sync": True}}}
+    files = [_file("Mathe/Eigene Dateien/FIMA 01.pdf"), _file("Mathe/Eigene Dateien/FIMA 02.pdf"),
+             _file("Mathe/Vorlesung/Kapitel 1.pdf")]
+
+    def arten(rubriken):
+        gruppen = studyhub.overview(config, files, {}, {}, now=NOW, rubriken=rubriken)["details"]["mathe"]["dokumente"]
+        return {f["name"]: f["rubrik"] for g in gruppen for f in g["dateien"]}
+
+    assert arten({})["FIMA 01.pdf"] == "Nicht einsortiert"
+    both = ["Mathe/Eigene Dateien/FIMA 01.pdf", "Mathe/Eigene Dateien/FIMA 02.pdf"]
+    assert studyhub.set_rubrik(both, "Sonstiges") == 2
+    chosen = arten(studyhub.rubriken())
+    assert chosen["FIMA 01.pdf"] == chosen["FIMA 02.pdf"] == "Sonstiges" and chosen["Kapitel 1.pdf"] == "Vorlesung"
+    studyhub.move_file("Mathe/Eigene Dateien/FIMA 01.pdf", "Mathe/Eigene Dateien/Skript/FIMA 01.pdf")
+    assert studyhub.rubriken() == {"Mathe/Eigene Dateien/FIMA 02.pdf": "Sonstiges",
+                                   "Mathe/Eigene Dateien/Skript/FIMA 01.pdf": "Sonstiges"}
+    studyhub.set_rubrik(["Mathe/Eigene Dateien/FIMA 02.pdf"], None)  # zurück auf automatisch
+    assert arten(studyhub.rubriken())["FIMA 02.pdf"] == "Nicht einsortiert"
+    with pytest.raises(ValueError):
+        studyhub.set_rubrik(["Mathe/x.pdf"], "Quatsch")
+
+
+def test_rubrik_endpoint_validates_and_applies(tmp_path):
+    auth = {"x-app-token": "test-token"}
+    core.save_config({"uni_id": "demo", "target_dir": "",
+                      "courses": {"MAT 100 Analysis [V] (HWS 2026)": {"name": "Analysis", "sync": True}}})
+    pfade = ["Analysis/Eigene Dateien/FIMA a.pdf", "Analysis/Eigene Dateien/FIMA b.pdf"]
+    for pfad in pfade:
+        (core.MIRROR_DIR / pfad).parent.mkdir(parents=True, exist_ok=True)
+        (core.MIRROR_DIR / pfad).write_bytes(b"%PDF-1.4")
+    client = TestClient(app)
+    assert "Sonstiges" in client.get("/api/studyhub", headers=auth).json()["rubriken"]
+
+    r = client.patch("/api/studyhub/rubrik", headers=auth, json={"pfade": pfade, "rubrik": "Sonstiges"})
+    assert r.json() == {"ok": True, "anzahl": 2}
+    dok = client.get("/api/studyhub", headers=auth).json()["details"]["analysis"]["dokumente"]
+    assert {f["rubrik"] for g in dok for f in g["dateien"]} == {"Sonstiges"}
+
+    wrong = {"pfade": pfade, "rubrik": "Quatsch"}
+    assert client.patch("/api/studyhub/rubrik", headers=auth, json=wrong).status_code == 400
+    assert client.patch("/api/studyhub/rubrik", headers=auth,
+                        json={"pfade": ["Analysis/fehlt.pdf"], "rubrik": "Sonstiges"}).status_code == 404
+    assert client.patch("/api/studyhub/rubrik", json={"pfade": pfade, "rubrik": "Sonstiges"}).status_code == 403
+    client.patch("/api/studyhub/rubrik", headers=auth, json={"pfade": pfade})  # ohne Art: zurück auf automatisch
+    dok = client.get("/api/studyhub", headers=auth).json()["details"]["analysis"]["dokumente"]
+    assert {f["rubrik"] for g in dok for f in g["dateien"]} == {"Nicht einsortiert"}

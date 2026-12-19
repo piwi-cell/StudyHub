@@ -471,6 +471,13 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Vorlesungen und Übungen sind nach Nummer, Altklausuren nach Jahr und Termin sortiert; Lösungen stehen hinter ihrem Blatt bzw. ihrer Klausur und tragen die Marke „Lösung“.
 - [x] „Weiterlernen“ schlägt zuerst Vorlesungen und Übungen aus ILIAS vor und lässt sich mit × überspringen.
 
+### H51 · Dokumente: Mehrfachauswahl und gemeinsames Zuordnen
+**Branch:** `claude/project-thread-0gh2hc` · Wunsch Michael 19.12.
+
+- [x] Im Tab „Dokumente“ lassen sich Dateien markieren („Auswählen“): einzeln, als Bereich mit Shift-Klick, je Gruppe oder alle in der Ansicht. Das Auswahlfeld (rund, blau) ist vom Erledigt-Haken (eckig, grün) getrennt.
+- [x] Die Auswahl wird gemeinsam einer Art zugeordnet (`PATCH /api/studyhub/rubrik`, bis 1000 Pfade). Das gilt nur in der Anzeige und für ILIAS-Dateien ebenso; „Automatisch“ nimmt die Wahl zurück. Die Wahl zieht bei Umbenennen und Einsortieren mit.
+- [x] Der Erledigt-Haken ist mittig (Browser-Standard-Innenabstand des Buttons entfernt).
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
