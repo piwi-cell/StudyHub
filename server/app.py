@@ -1089,6 +1089,35 @@ def ecoreps_stop() -> dict:
     return {"ok": True}
 
 
+class EcorepsPackageExport(BaseModel):
+    ziel: str | None = None  # Ordner oder .zip-Datei; ohne Angabe: Downloads
+    videos: bool = True
+
+
+@app.post("/api/ecoreps/paket/export", dependencies=[api])
+def ecoreps_package_export(body: EcorepsPackageExport) -> dict:
+    """ecoreps-Bestand (Rohdaten, PDFs, Videos) als ZIP sichern; nur eigene Sicherung, ohne Login-Daten."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_export(body.ziel, body.videos):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"ok": True}
+
+
+class EcorepsPackageImport(BaseModel):
+    pfad: str
+
+
+@app.post("/api/ecoreps/paket/import", dependencies=[api])
+def ecoreps_package_import(body: EcorepsPackageImport) -> dict:
+    """ecoreps-Paket (ZIP) von einem anderen Rechner einlesen: danach ohne Download lesbar."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_import(body.pfad, on_done=lambda: _after_upload(core.load_config())):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"ok": True}
+
+
 class EcorepsSettings(BaseModel):
     loesungen: Literal["inline", "ende"] | None = None
     abschrift: bool | None = None

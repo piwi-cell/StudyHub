@@ -2,9 +2,10 @@
 
 import threading
 import time
+from pathlib import Path
 
 import core
-from ecoreps import fetch, pipeline, store
+from ecoreps import fetch, pipeline, store, takeout
 
 _lock = threading.Lock()
 _thread: threading.Thread | None = None
@@ -32,6 +33,8 @@ def _start(task: str, slug: str, work) -> bool:
         def worker():
             try:
                 _state["ergebnis"] = work()
+            except takeout.TakeoutError as error:
+                _state["fehler"] = str(error)
             except fetch.LoginRequired as error:
                 store.set_logged_in(False)
                 _state["fehler"], _state["anmelden"] = str(error), True
@@ -67,6 +70,28 @@ def start_sync(slug: str, on_done=None) -> bool:
         return result
 
     return _start("abgleich", slug, work)
+
+
+def _package_progress(done: int, total: int, name: str) -> None:
+    _state["fortschritt"] = {"fertig": done, "gesamt": total, "kapitel": name}
+
+
+def start_export(target: str | None, include_videos: bool) -> bool:
+    """ecoreps-Paket (Takeout) im Hintergrund schreiben, siehe takeout.py."""
+    return _start("paket-export", "", lambda: takeout.export_package(
+        Path(target).expanduser() if target else None, include_videos, stop=_stop.is_set,
+        progress=_package_progress))
+
+
+def start_import(source: str, on_done=None) -> bool:
+    """ecoreps-Paket im Hintergrund einlesen. on_done(): danach neue PDFs in den Zielordner kopieren."""
+    def work():
+        result = takeout.import_package(Path(source), stop=_stop.is_set, progress=_package_progress)
+        if on_done:
+            on_done()
+        return result
+
+    return _start("paket-import", "", work)
 
 
 def stop() -> None:
