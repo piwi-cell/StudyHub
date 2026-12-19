@@ -669,6 +669,7 @@ function dokumentZeile(m, f) {
           </span>
         </button>
         ${f.zusammengefasst ? `<span class="dok-status">${icon("haken", 14)} In Zusammenfassung</span>` : ""}
+        ${typeof readerChip === "function" ? readerChip(m, f) : ""}
         ${f.neu ? '<span class="badge badge-neu">neu</span>' : ""}
         ${kategorieWahl(f)}
         <button class="icon-knopf klein-knopf dok-ausblenden" data-aktion="live-ausblenden" data-id="${f.id}" data-name="${f.name}"

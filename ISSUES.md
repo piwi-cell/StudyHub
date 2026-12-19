@@ -390,6 +390,18 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Ergebnis wie im Eingang: Eindeutiges liegt gleich in der Kategorie (Tab aktualisiert sich), Unsicheres wartet unter „Eingang“, Rückgängig dort; Lernplan-Status und Ausblendung ziehen mit
 - [ ] Am Mac mit den FIMA-Dateien ausprobieren
 
+### H40 · Reader 2: Verlauf, Wegklicken, Schwerpunkt, Altklausuraufgabe
+**Branch:** `claude/project-thread-eulqth` · Wunsch Michael 19.12. (Phase A; Phase B = Fehlerliste, H41)
+
+- [x] Jede Runde (Fragen oder Altklausuraufgabe) wird je Dokument gespeichert (`reader/verlauf.json`, `core.locked`); offene Fragen und Antwortentwürfe bleiben nach Schließen und Neustart, der Reader öffnet auf der Seite der letzten Runde
+- [x] × wirft eine Runde weg (auch aus Versehen gestartete), ohne Rückfrage
+- [x] Optionales Feld „Schwerpunkt“ (z. B. „vor allem Folie 6, Rechnen“) gilt für die nächste Runde
+- [x] Knopf „Altklausuraufgabe“: Claude wählt aus den Altklausuren des Kurses mit Text (Pfad enthält klausur/exam/midterm, keine Lösungen) eine Aufgabe zum Stoff bis Seite N; Bewertung wie bei den Fragen
+- [x] Statusleiste: „2 Fragen offen · 5 von 8 richtig“ im Reader-Kopf und als Hinweis je Datei im Tab „Dokumente“ (`features.reader.stand` aus `overview`)
+- [x] API: `GET /api/reader/verlauf`, `POST /fragen`, `/altklausur`, `/bewerten` (jetzt über die gespeicherte Runde), `PATCH /runde` (Entwurf), `DELETE /runde`
+- [ ] Am Mac: Reader schließen, App neu starten, Fragen wieder da? Altklausuraufgabe mit einer Altklausur mit Text; Statushinweis im Tab Dokumente (aktualisiert sich nach dem nächsten Abgleich)
+- Grenzen: gescannte Altklausuren gehen nicht; ohne Aufgabenindex passt die Aufgabe nur ungefähr
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

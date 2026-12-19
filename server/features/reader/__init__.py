@@ -1,17 +1,18 @@
-"""Baustein „Reader“: Dokument im App-Fenster (Vollbild) mit Seitenleiste „Teste mich zu Seite N“ (Werkzeug).
+"""Baustein „Reader“: Dokument im App-Fenster (Vollbild) mit Seitenleiste „Teste mich“ (Werkzeug).
 
-Die Anzeige selbst übernimmt die Oberfläche (PDF aus /api/file im Rahmen). Der Server liefert Fragen zu einer Seite
-und bewertet Antworten (logic.py). Er speichert nichts, daher kein Datenformat zu migrieren.
-Endpunkte: POST /api/reader/fragen, POST /api/reader/bewerten.
+Die Anzeige selbst übernimmt die Oberfläche (PDF aus /api/file im Rahmen). Der Server stellt Fragen zu einer Seite oder
+wählt eine Altklausuraufgabe, bewertet Antworten (logic.py) und merkt sich jede Runde je Dokument in
+`APP_DIR/reader/verlauf.json`: GET /api/reader/verlauf, POST /api/reader/fragen und /altklausur, PATCH /runde
+(Entwurf der Antworten), POST /api/reader/bewerten, DELETE /api/reader/runde (wegklicken).
 """
 
 from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field
 
 import ai
 import core
 import deps
-from features.contract import Feature
+from features.contract import Context, CourseView, Feature, FeatureContext
 from features.reader import logic
 
 router = APIRouter(dependencies=[deps.api])
@@ -21,21 +22,19 @@ class QuestionsRequest(BaseModel):
     pfad: str
     seite: int = Field(ge=1, le=5000)
     anzahl: int = Field(default=4, ge=1, le=8)
+    schwerpunkt: str = Field(default="", max_length=500)
 
 
-class GradeRequest(BaseModel):
+class ExamRequest(BaseModel):
     pfad: str
     seite: int = Field(ge=1, le=5000)
-    fragen: list[str] = Field(min_length=1, max_length=8)
-    antworten: list[str] = Field(min_length=1, max_length=8)
+    schwerpunkt: str = Field(default="", max_length=500)
 
-    @model_validator(mode="after")
-    def same_length(self):
-        if len(self.fragen) != len(self.antworten):
-            raise ValueError("Zu jeder Frage gehört eine Antwort")
-        if any(len(q) > 1000 for q in self.fragen) or any(len(a) > 4000 for a in self.antworten):
-            raise ValueError("Frage oder Antwort zu lang")
-        return self
+
+class AnswersRequest(BaseModel):
+    pfad: str
+    runde: str
+    antworten: list[str] = Field(max_length=8)
 
 
 def _target(pfad: str):
@@ -45,38 +44,98 @@ def _target(pfad: str):
     return path, relative
 
 
-@router.post("/api/reader/fragen")
-def questions(body: QuestionsRequest) -> dict:
-    """Fragen zu den Seiten bis `seite` des Dokuments."""
-    path, relative = _target(body.pfad)
+def _ai() -> tuple[str, str | None]:
     config = core.load_config()
     provider = deps.ai_provider(config)
+    return provider, logic.model_for(provider, deps.provider_model(config, provider))
+
+
+def _answer(ctx: Context, relative: str, entry: dict | None = None) -> dict:
+    done = logic.rounds(ctx.data_dir, relative)
+    return {"runden": done, "stand": logic.stats(done), **({"runde": entry} if entry else {})}
+
+
+@router.get("/api/reader/verlauf")
+def history(ctx: FeatureContext, pfad: str) -> dict:
+    """Alle Runden des Dokuments, Stand für die Statusleiste und die zuletzt benutzte Seite."""
+    _, relative = _target(pfad)
+    return {**_answer(ctx, relative), "zuletzt": logic.last_page(ctx.data_dir, relative)}
+
+
+@router.post("/api/reader/fragen")
+def questions(ctx: FeatureContext, body: QuestionsRequest) -> dict:
+    """Fragen zu den Seiten bis `seite`; die Runde wird gespeichert."""
+    path, relative = _target(body.pfad)
+    provider, model = _ai()
     try:
-        model = logic.model_for(provider, deps.provider_model(config, provider))
-        return logic.questions(path, relative, body.seite, body.anzahl, provider, model)
+        result = logic.questions(path, relative, body.seite, body.anzahl, provider, model, body.schwerpunkt)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
+    entry = logic.add_round(ctx.data_dir, relative, "fragen", body.seite, body.schwerpunkt, result["fragen"])
+    return _answer(ctx, relative, entry)
+
+
+@router.post("/api/reader/altklausur")
+def exam(ctx: FeatureContext, body: ExamRequest) -> dict:
+    """Eine Altklausuraufgabe zum Stoff bis `seite`; die Runde wird gespeichert."""
+    path, relative = _target(body.pfad)
+    provider, model = _ai()
+    try:
+        result = logic.exam_task(path, relative, body.seite, deps.mirror_files(), provider, model, body.schwerpunkt)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    entry = logic.add_round(ctx.data_dir, relative, "altklausur", body.seite, body.schwerpunkt, result["fragen"])
+    return _answer(ctx, relative, entry)
+
+
+@router.patch("/api/reader/runde")
+def draft(ctx: FeatureContext, body: AnswersRequest) -> dict:
+    """Entwurf der Antworten sichern (sie bleiben nach Schließen und Neustart stehen)."""
+    _, relative = _target(body.pfad)
+    logic.save_answers(ctx.data_dir, relative, body.runde, body.antworten)
+    return {"ok": True}
 
 
 @router.post("/api/reader/bewerten")
-def grade(body: GradeRequest) -> dict:
-    """Bewertet Antworten zu den Fragen aus /api/reader/fragen."""
+def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
+    """Bewertet die Antworten einer gespeicherten Runde."""
     path, relative = _target(body.pfad)
-    config = core.load_config()
-    provider = deps.ai_provider(config)
+    provider, model = _ai()
     try:
-        model = logic.model_for(provider, deps.provider_model(config, provider))
-        return logic.grade(path, relative, body.seite, body.fragen, body.antworten, provider, model)
+        entry = logic.get_round(ctx.data_dir, relative, body.runde)
+        if entry.get("bewertung"):
+            raise ai.AIError("Diese Runde ist schon bewertet")
+        answers = [str(a)[:4000] for a in body.antworten][:len(entry["fragen"])]
+        answers += [""] * (len(entry["fragen"]) - len(answers))
+        result = logic.grade(path, relative, entry["seite"], [f["frage"] for f in entry["fragen"]], answers,
+                             provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
+    logic.save_grade(ctx.data_dir, relative, body.runde, answers, result)
+    return _answer(ctx, relative, logic.get_round(ctx.data_dir, relative, body.runde))
+
+
+@router.delete("/api/reader/runde")
+def discard(ctx: FeatureContext, pfad: str, runde: str) -> dict:
+    """Runde wegklicken (z. B. aus Versehen gestartet)."""
+    _, relative = _target(pfad)
+    logic.discard(ctx.data_dir, relative, runde)
+    return _answer(ctx, relative)
+
+
+def overview(ctx: Context, course: CourseView) -> dict:
+    """Stand je Dokument für den Tab „Dokumente“ (Schlüssel: Pfad im Spiegel)."""
+    return {"stand": logic.course_stats(ctx.data_dir, course.name)}
 
 
 FEATURE = Feature(
     id="reader",
     name="Reader",
     kind="werkzeug",
-    description="Dokumente im Vollbild lesen, mit Fragen zur aktuellen Seite („Teste mich“) und Bewertung.",
+    description="Dokumente im Vollbild lesen, mit Fragen oder Altklausuraufgabe zur aktuellen Seite und Bewertung.",
     data_version=1,
     router=router,
     ui=("reader.js",),
+    overview=overview,
+    on_course_renamed=lambda ctx, old, new: logic.rename_folder(ctx.data_dir, old, new),
 )
