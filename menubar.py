@@ -40,8 +40,8 @@ def menu_entries(status: dict | None) -> list[Entry]:
         entries.append(Entry("Jetzt abgleichen", None if status.get("running") or status.get("demo") else "sync"))
         if status.get("target_dir"):
             entries.append(Entry("Bibliotheksordner öffnen", "folder"))
-    return entries + [Entry("-", "-"), Entry("StudyHub öffnen", "open"), Entry("Einstellungen …", "settings"),
-                      Entry("-", "-"), Entry("Beenden", "quit")]
+    return entries + [Entry("-", "-"), Entry("StudyHub öffnen", "open"), Entry("Tour: Wo ist was?", "tour"),
+                      Entry("Einstellungen …", "settings"), Entry("-", "-"), Entry("Beenden", "quit")]
 
 
 class Api:
@@ -74,6 +74,7 @@ def actions(api: Api, open_url: Callable[[str], None], open_folder: Callable[[st
         "open": lambda: open_url(ui_url),
         "settings": lambda: open_url(ui_url + "#/einstellungen"),
         "setup": lambda: open_url(ui_url + "#/einrichtung"),
+        "tour": lambda: open_url(ui_url + "#/tour"),
     }
 
 
