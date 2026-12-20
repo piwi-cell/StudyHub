@@ -321,3 +321,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** `Für diese Aufgabe ist kein belegter Lösungsschlüssel hinterlegt`
 - **Ursache:** Die Originalaufgabe wurde ohne eindeutigen Multiple-Choice-Lösungsschlüssel importiert.
 - **Lösung:** Den offiziellen Schlüssel auf der PDF-Lösungsseite prüfen und die Altklausur mit diesem Beleg aktualisieren.
+
+### F48 · Aufgabenpool einer vorhandenen Klausur fehlt
+- **Symptom:** Die Altklausur erscheint in der Übersicht, read_task_pool meldet einen älteren Eintrag.
+- **Ursache:** Ältere Archive haben noch keine Aufgaben-IDs. Ein Lesezugriff über MCP verändert keine Daten.
+- **Lösung:** Die vollständige Klausur aus dem ursprünglichen Import erneut speichern oder beim nächsten regulären Üben automatisch ergänzen lassen. Nicht aus der schlüssellosen Leseansicht neu aufbauen.

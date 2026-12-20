@@ -1,6 +1,6 @@
-# Aufgabenpool V1 · Entwurf für den Reader
+# Aufgabenpool V1 · Reader
 
-Stand H46, H60 und H61. Vorschlag für die nächste Implementierung. Keine Migration und keine neuen MCP-Werkzeuge in diesem Schritt.
+Stand H46, H60 und H61. Das interne Modell ist Task in task_pool.py. Das Importformat ist PastExam in past_exams.py. Siehe docs/mcp.md.
 
 ## Kleinste Einheit
 
@@ -16,7 +16,7 @@ Eine einzeln beantwortbare Teilaufgabe bekommt eine dauerhafte ID. Eine Klausur 
   "aufgabe_id": "aufgabe-demo",
   "revision": 1,
   "nummer": "2a",
-  "gruppe_id": null,
+  "gruppe": null,
   "typ": "einfachwahl",
   "frage": "Wie viel ist 3 + 4?",
   "optionen": ["6", "7", "8"],
@@ -24,10 +24,11 @@ Eine einzeln beantwortbare Teilaufgabe bekommt eine dauerhafte ID. Eine Klausur 
   "quelle": {"art": "original", "pfad": "Demo/Test.pdf", "seiten": [2]},
   "loesung": {
     "richtig": [1],
-    "beleg": {"pfad": "Demo/Schluessel.pdf", "seiten": [1]},
+    "beleg": {"art": "original", "pfad": "Demo/Schluessel.pdf", "seiten": [1]},
     "herkunft": "offiziell",
     "pruefung": "belegt",
-    "erklaerung": {"text": "Drei plus vier ergibt sieben.", "herkunft": "ki"}
+    "erklaerung": "Drei plus vier ergibt sieben.",
+    "erklaerung_von": "ki"
   },
   "themen": [{"thema_id": "addition", "von": "ki", "status": "vorschlag"}]
 }
@@ -41,7 +42,7 @@ Eine einzeln beantwortbare Teilaufgabe bekommt eine dauerhafte ID. Eine Klausur 
 - Original, bearbeitete Fassung und KI-Entwurf unterscheiden. Bei Bearbeitung das Original referenzieren. Für generierte Aufgaben Entwurf und Layoutrevision mitführen. Ein KI-Vorschlag bleibt ungeprüft, bis eine dokumentierte Prüfung erfolgt. Eine KI-Erklärung erbt nie den offiziellen Status des Schlüssels.
 - Änderungen an Frage, Optionen, Schlüssel oder gemeinsamem Kontext erzeugen eine neue Inhaltsrevision. Versuche behalten ihren damaligen Stand. Unbekannte Schema-Hauptversionen mit verständlicher Meldung zurückweisen.
 
-## Themen und Lernverlauf
+## Ausblick auf Themen und Lernverlauf
 
 Themen haben pro Kurs eine stabile ID, einen Namen und optional ein übergeordnetes Thema. Skriptabschnitte und ecoreps-Kapitel sind getrennte Quellen für Zuordnungen. Mehrere Abschnitte können auf dasselbe Thema verweisen und umgekehrt. Bei fehlender Evidenz bleibt die Liste leer. Manuelle Korrekturen haben Vorrang vor späteren KI-Vorschlägen.
 
@@ -55,9 +56,8 @@ Ein Lernereignis referenziert Versuch, Aufgaben-ID, Revision, Zeitpunkt, damalig
 | Finanzmathematik | Rechnung mit drei Teilaufgaben auf zwei Seiten und nur einer Gesamtpunktzahl | Drei Antworten, ein Kontext, keine erfundenen Teilpunkte. |
 | Management | Gemeinsamer Fall mit Matrix und zwei offenen Fragen ohne offiziellen Schlüssel | Kontext bleibt beim Wiederholen sichtbar. Beide Antworten bleiben ohne Bewertung offen. |
 
-## Umsetzung in kleinen Schritten
+## Grenzen der ersten Fassung
 
-1. Lesende Adapter für past_exams.Question, exam_layout.Task und Kandidaten aus numbered_tasks. Kandidaten erst nach Prüfung ins Archiv aufnehmen. Bestehende MCP-Formate unverändert lassen. Vorhandene strikte Modelle akzeptieren keine zusätzlichen Felder.
-2. IDs und Zuordnungen im Reader unter ctx.data_dir mit core.locked speichern. Umbenennung und wiederholten Import testen. Alte Einträge in fehler.json behalten ihren bisherigen Schlüssel aus Pfad und Frage. Nur eindeutige Treffer verknüpfen.
-3. Zuerst eine Klausur vollständig prüfen, danach das Archiv erweitern. Vor dem Massenimport die drei Fälle, fehlende Belege, Korrekturen, doppelte Imports und den Wechsel der Layoutrevision testen.
-4. Ereignisspur erst mit stabilen IDs ergänzen. MCP-Leseansicht auf dieselbe Auswertung wie die App setzen.
+- Der Reader verknüpft bestehende Originale bei der ersten Nutzung und neue beim Import. Bei Entwürfen werden IDs beim Start aus Kurs-ID, unveränderlicher Entwurfs-ID und Position gebildet. Ungeprüfte Texttreffer bleiben Kandidaten.
+- Ein Versuch enthält die zur Startzeit gültigen IDs und Themen. Die Wiederholung übernimmt diesen Stand. Die separate Ereignisspur, ein Themenkatalog und die Verknüpfung früherer Fehler sind noch offen.
+- Ein PDF-Beleg ist eine vom Importierenden geprüfte Quellenangabe. Der Server prüft Struktur, Kurs, Seiten und Ausschnitt. Die mathematische Richtigkeit prüft er nicht.

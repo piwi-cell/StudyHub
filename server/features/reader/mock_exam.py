@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import ai
 import core
-from features.reader import exam_layout, logic, past_exams
+from features.reader import exam_layout, logic, past_exams, task_pool
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
@@ -22,10 +22,13 @@ def current(data_dir: Path, course: str) -> dict | None:
 def start(data_dir: Path, course: str, minutes: int, files: list[Path]) -> dict:
     pool = {}
     for pattern in (logic.EXAM_PATH, logic.EXERCISE_PATH):
-        for source, tasks in logic.numbered_tasks(course, "", files, pattern).items():
-            for page, task in tasks:
-                pool.setdefault(task, {"frage": task, "pfad": source, "seite": page,
-                                       "quelle": f"{Path(source).name}, S. {page}"})
+        hits = logic.numbered_tasks(course, "", files, pattern)
+        for candidate in task_pool.candidates(hits):
+            source = candidate["quelle"]["pfad"]
+            page = candidate["quelle"]["seiten"][0]
+            text = candidate["frage"]
+            pool.setdefault(text, {"frage": text, "pfad": source, "seite": page,
+                                   "quelle": f"{Path(source).name}, S. {page}"})
     if not pool:
         raise ai.AIError("Keine nummerierten Aufgaben mit lesbarem Text in diesem Kurs gefunden")
     chosen = random.sample(list(pool), min(TASK_COUNT, len(pool)))
@@ -41,6 +44,9 @@ def start_from_layout(data_dir: Path, course: str, config: dict, revision: int, 
     draft = exam_layout.pick(config, draft_id)
     layout = exam_layout.Layout.model_validate(config["layout"])
     tasks = exam_layout.ordered_tasks(layout, [exam_layout.Task.model_validate(item) for item in draft["aufgaben"]])
+    pool = task_pool.draft_tasks(task_pool.course_id(data_dir, course), draft["id"], revision, tasks)
+    for task, entry in zip(tasks, pool, strict=True):
+        task.update(task_pool.reference(entry.model_dump()))
     return _start_attempt(data_dir, course, layout.minuten, tasks, revision=revision, points=layout.punkte,
                           draft=draft, mode=mode)
 

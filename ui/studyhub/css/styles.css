@@ -2215,3 +2215,4 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   }
 }
+.klausur-ausschnitt { display: block; width: 100%; min-height: 180px; border: 0; margin-bottom: 12px; }
