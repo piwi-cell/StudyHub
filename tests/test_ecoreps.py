@@ -1209,3 +1209,16 @@ def test_get_maps_401_and_403(monkeypatch):
         client._get("https://app.ecoreps.de/v2/x")
     with pytest.raises(fetch.Forbidden):
         client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_video_format_limits_height():
+    assert videos.video_format("540").startswith("bv*[height<=540]+ba/b[height<=540]")
+    assert videos.video_format("beste") == videos.video_format("quatsch") == "bv*+ba/b"
+    assert store.load_settings()["videoqualitaet"] == "540"
+
+
+def test_api_video_quality(api_client):
+    answer = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"videoqualitaet": "360"})
+    assert answer.json()["videoqualitaet"] == "360"
+    wrong = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"videoqualitaet": "4k"})
+    assert wrong.status_code == 422

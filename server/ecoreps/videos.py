@@ -106,8 +106,18 @@ def plan(course, chapters: list, skipped_columns: set[str] = frozenset()) -> lis
     return jobs
 
 
+QUALITIES = ("360", "540", "720", "beste")
+
+
+def video_format(quality: str) -> str:
+    """yt-dlp-Formatauswahl: höchstens <quality> Pixel Bildhöhe; gibt es nichts darunter, das kleinste."""
+    if quality not in QUALITIES[:-1]:
+        return "bv*+ba/b"
+    return f"bv*[height<={quality}]+ba/b[height<={quality}]/wv*+ba/w"
+
+
 def download_with_ytdlp(vimeo_id: str, referer: str, target_stem: Path, stop: Callable[[], bool]) -> Path:
-    """Lädt ein Video nach <target_stem>.mp4 und liefert den Pfad."""
+    """Lädt ein Video nach <target_stem>.mp4 und liefert den Pfad (Qualität laut Einstellung „videoqualitaet“)."""
     import imageio_ffmpeg
     import yt_dlp
 
@@ -134,6 +144,7 @@ def download_with_ytdlp(vimeo_id: str, referer: str, target_stem: Path, stop: Ca
         "ffmpeg_location": imageio_ffmpeg.get_ffmpeg_exe(),
         "http_headers": {"Referer": referer},  # Vimeo spielt die Videos nur eingebettet auf ecoreps ab
         "merge_output_format": "mp4",
+        "format": video_format(store.load_settings().get("videoqualitaet", "540")),
         "noplaylist": True,
         "quiet": True,
         "noprogress": True,

@@ -519,6 +519,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Kurse, die ecoreps als nicht gekauft meldet, lassen sich mit Hinweis übernehmen (QM lud trotzdem).
 - [x] Abgelaufene Anmeldung steht im Protokoll.
 
+### H58 · ecoreps-Videos in kleinerer Qualität
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. („brauche nicht Videos in Full HD“)
+
+- [x] Einstellung „Videoqualität“ (360p, 540p, 720p, beste), Standard 540p; yt-dlp wählt höchstens diese Bildhöhe, sonst das kleinste Format.
+- [x] Gilt für neu geladene Videos; Schalter in der ecoreps-Karte, sobald „Videos herunterladen“ an ist.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
