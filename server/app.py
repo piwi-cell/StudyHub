@@ -1103,6 +1103,18 @@ def ecoreps_sync(body: EcorepsCourse) -> dict:
     return {"gestartet": True}
 
 
+@app.post("/api/ecoreps/abgleich/alle", dependencies=[api])
+def ecoreps_sync_all() -> dict:
+    """Alle zugeordneten ecoreps-Kurse nacheinander abgleichen."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.store.course_folders():
+        raise HTTPException(400, "Noch kein ecoreps-Kurs zugeordnet")
+    if not ecoreps.jobs.start_sync_all(on_done=lambda: _after_upload(core.load_config())):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"gestartet": True}
+
+
 @app.post("/api/ecoreps/stopp", dependencies=[api])
 def ecoreps_stop() -> dict:
     """Laufenden Abgleich nach dem aktuellen Kapitel beenden."""

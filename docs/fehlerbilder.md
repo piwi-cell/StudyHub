@@ -291,3 +291,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** Die Zeile unter der Vorlesung fehlt, oder „Aus der Datei ließ sich kein Text lesen“ beim KI-Vorschlag.
 - **Ursache:** Die Zuordnung hängt am Dateiinhalt: Eine neue Fassung der Datei hat sie nicht mehr. Die Zeile erscheint nur bei lernbaren Dateien (PDF, Folien, Text) in Kursen mit abgeglichenem ecoreps-Kurs. Gescannte PDFs haben keinen Text für die KI.
 - **Lösung:** Kapitel von Hand wählen („ecoreps-Kapitel zuordnen“ beim Darüberfahren) oder neu zuordnen. Ohne Anbieter oder Netz schlägt der KI-Vorschlag fehl; die Handauswahl geht immer.
+
+### F41 · ecoreps lädt nach der Anmeldung nichts oder nur einen Kurs
+- **Erkennung:** Angemeldet, aber keine neuen PDFs; in Einstellungen › ecoreps steht nur ein Kurs (z. B. FIMA).
+- **Ursache:** StudyHub liest die Kursliste nicht aus dem ecoreps-Login und lädt nie von selbst (kein Hintergrund-Job, nicht Teil des ILIAS-Abgleichs). Es gleicht nur Kurse ab, die in `ecoreps/kurse.json` einem Kursordner zugeordnet sind, und nur auf Klick.
+- **Lösung:** Kursadresse (`https://ecoreps.de/courses/course/<kürzel>`) und Kursordner unten in der Karte eintragen, „Hinzufügen“, dann „Abgleichen“ in der Kurszeile oder ab zwei Kursen „Alle abgleichen“ (`POST /api/ecoreps/abgleich/alle`: nacheinander, Fehler eines Kurses stoppen die übrigen nicht, abgelaufene Anmeldung beendet den Lauf).

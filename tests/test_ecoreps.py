@@ -1001,3 +1001,64 @@ def test_second_click_shows_open_login_window(api_client, platform_calls, monkey
     assert platform_calls[-1] == ("show_browser", str(fetch.profile_dir()))
     done.set()
     jobs._thread.join(10)
+
+
+def test_job_sync_all_runs_courses_in_order(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.set_course_folder("kaputt", "Analysis")
+    store.set_course_folder("zweit", "VWL")
+    seen = []
+
+    class Context:
+        def __init__(self, slug):
+            self.slug = slug
+
+        def __enter__(self):
+            seen.append(self.slug)
+            if self.slug == "kaputt":
+                raise RuntimeError("Netz weg")
+            return FakeClient()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Context)
+    done = []
+    assert jobs.start_sync_all(on_done=lambda: done.append(1))
+    _wait_for_job()
+    result = jobs.status()["aufgabe"]["ergebnis"]
+    assert seen == ["demo", "kaputt", "zweit"]  # Fehler eines Kurses hält die übrigen nicht auf
+    assert result["kurse"] == 2 and len(result["neu"]) == 4 and done == [1]
+    assert result["fehler"] == ["kaputt: Netz weg"]
+    assert jobs.status()["aufgabe"]["fortschritt"]["kurse"] == 3
+
+
+def test_job_sync_all_stops_on_expired_login(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.set_course_folder("zweit", "VWL")
+    seen = []
+
+    class Expired:
+        def __init__(self, slug):
+            seen.append(slug)
+
+        def __enter__(self):
+            raise fetch.LoginRequired()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Expired)
+    assert jobs.start_sync_all()
+    _wait_for_job()
+    assert seen == ["demo"] and jobs.status()["aufgabe"]["anmelden"] is True
+
+
+def test_job_sync_all_needs_courses():
+    assert jobs.start_sync_all() is False
+
+
+def test_api_ecoreps_sync_all(api_client):
+    assert api_client.post("/api/ecoreps/abgleich/alle").status_code == 403
+    # Demo-Modus (Tests): kein Abruf
+    assert api_client.post("/api/ecoreps/abgleich/alle", headers=AUTH).status_code == 400

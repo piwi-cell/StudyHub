@@ -4,7 +4,7 @@
 // Kurse und Einstellungen der App im StudyHub-Design.
 // Sie sprechen dieselben Endpunkte an wie ui/app.js:
 //   /api/courses (Kurse an/aus, umbenennen), /api/settings, /api/account, /api/ai/providers,
-//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Anmeldung, Abgleich, Lösungen),
+//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Anmeldung, Abgleich einzeln/alle, Lösungen),
 //   /api/features (Bausteine ein/aus, Startpakete)
 // Ohne laufende App (kein Token) zeigen sie nur einen Hinweis.
 // Zugangsdaten und API-Keys gehen nur an den lokalen Server (der legt sie im Schlüsselbund ab)
@@ -331,7 +331,7 @@ function ecorepsKarte() {
   else if (a.fehler) stand = `<span class="chat-fehler">${esc(a.fehler)}</span>`;
   else if (a.aufgabe === "abgleich" && a.ergebnis) {
     const r = a.ergebnis;
-    stand = `Fertig: ${anzahl(r.neu.length, "PDF", "PDFs")} neu oder geändert, ${r.unveraendert} unverändert`
+    stand = `Fertig${r.kurse !== undefined ? ` (${anzahl(r.kurse, "Kurs", "Kurse")})` : ""}: ${anzahl(r.neu.length, "PDF", "PDFs")} neu oder geändert, ${r.unveraendert} unverändert`
       + (r.abgeschrieben ? `, ${anzahl(r.abgeschrieben, "Bild", "Bilder")} abgeschrieben` : "")
       + (r.videos?.length ? `, ${anzahl(r.videos.length, "Video", "Videos")} geladen` : "")
       + (r.fehler.length ? `, ${r.fehler.length} mit Fehler (siehe Protokoll)` : "");
@@ -355,9 +355,10 @@ function ecorepsKarte() {
     const bereiche = e.einstellungen.videos ? (k.bereiche || []).map((b) => zeile(`Videos: ${esc(b.titel)}`, "",
       schalter(`eco-video:${encodeURIComponent(k.slug)}:${encodeURIComponent(b.titel)}`, b.videos, `Videos aus ${esc(b.titel)} laden`))).join("") : "";
     const aktiv = laeuft && a.aufgabe === "abgleich" && a.kurs === k.slug;
-    const fortschritt = !aktiv ? "" : a.fortschritt
+    const kursNr = aktiv && a.fortschritt?.kurse ? `<br><b>Kurs ${a.fortschritt.kurs_nr} von ${a.fortschritt.kurse}</b>` : "";
+    const fortschritt = !aktiv ? "" : kursNr + (a.fortschritt?.gesamt
       ? `<br><b>Kapitel ${a.fortschritt.fertig} von ${a.fortschritt.gesamt}</b>: ${esc(a.fortschritt.kapitel)}`
-      : "<br><b>Verbinde mit ecoreps …</b>";
+      : "<br><b>Verbinde mit ecoreps …</b>");
     const knoepfe = aktiv
       ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
       : `${k.letzter || k.videos?.anzahl ? ecorepsImFach(k.ordner) : ""}
@@ -365,11 +366,20 @@ function ecorepsKarte() {
       <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`;
     return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}${fortschritt}`, knoepfe) + bereiche;
   }).join("");
+  // StudyHub lädt nichts von selbst: nach der Anmeldung sagen, was als Nächstes zu tun ist
+  const hinweis = e.angemeldet && !laeuft && (e.kurse.length === 1 || !e.kurse.some((k) => k.letzter))
+    ? "<b>Angemeldet.</b> StudyHub lädt nichts automatisch: Kursadresse jedes ecoreps-Kurses unten hinzufügen, dann je Kurs „Abgleichen“ klicken, ab zwei Kursen geht auch „Alle abgleichen“."
+    : "";
+  const alleLaeuft = laeuft && a.aufgabe === "abgleich" && Boolean(a.fortschritt?.kurse);
   const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
   return karte("ecoreps", "dokument", `
     ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : anmeldung ? `<b>${esc(a.fortschritt?.text || "Browserfenster öffnet sich …")}</b>` : e.angemeldet ? "angemeldet; läuft die Sitzung ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
       `${e.angemeldet ? bereit(true, "angemeldet") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${anmeldung ? "" : gesperrt || (e.kurse.length ? "" : "disabled")}>${anmeldung ? "Fenster zeigen" : "Anmelden"}</button>`)}
+    ${hinweis ? `<p class="klein">${hinweis}</p>` : ""}
     ${kurse || `<p class="klein">Noch kein Kurs. Kursadresse von ecoreps einfügen und einem Kursordner zuordnen.</p>`}
+    ${e.kurse.length > 1 ? zeile("Alle Kurse", "nacheinander abgleichen; „Anhalten“ beendet den ganzen Lauf",
+      alleLaeuft ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
+        : `<button class="knopf-hell" data-aktion="live-e-eco-abgleich-alle" ${gesperrt}>Alle abgleichen</button>`) : ""}
     <form class="einst-form" data-form="einst-eco-kurs">
       <input class="tutor-feld" name="kurs" placeholder="Kursadresse, z. B. https://ecoreps.de/courses/course/fima" aria-label="ecoreps-Kursadresse">
       <input class="tutor-feld" name="ordner" list="eco-ordner" placeholder="Kursordner" aria-label="Kursordner">
@@ -527,6 +537,9 @@ EINSTELLUNGEN.klick = async function (ds) {
       break;
     case "live-e-eco-abgleich":
       await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");
+      break;
+    case "live-e-eco-abgleich-alle":
+      await ecorepsAktion("/api/ecoreps/abgleich/alle", { method: "POST" }, "Abgleich aller ecoreps-Kurse gestartet");
       break;
     case "live-e-eco-paket-export": {
       const ziel = await window.pywebview.api.pick_folder(); // Zielordner; Abbruch im Dialog = nichts tun
