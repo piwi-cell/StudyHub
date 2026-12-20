@@ -19,9 +19,9 @@ import core
 import markdown_docs
 from ecoreps import links, parse, render, site, store, transcribe, videos
 from ecoreps.fetch import Forbidden, LoginRequired
+from ecoreps.store import image_suffix
 
 MAX_FORBIDDEN_IN_ROW = 15  # so viele gesperrte Kapitel hintereinander: eher Anmeldung bzw. Kurs gesperrt
-from ecoreps.store import image_suffix
 
 
 def qr_svg(url: str) -> str:
