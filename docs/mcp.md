@@ -209,3 +209,21 @@ Dieselbe `id` aktualisiert denselben Archiveintrag. Der Import startet keinen Ve
 Beispielauftrag: „Importiere Klausur 2023 aus meinem Kurs in StudyHub. Übernimm die Originalreihenfolge
 und prüfe Text und Antwortoptionen am PDF. Verknüpfe für jede belegte Lösung die passende Seite
 des Lösungsblatts. Lass den Lösungsschlüssel weg, wenn er sich nicht eindeutig belegen lässt.“
+
+### Aufgabenpool V1
+
+Mit `read_task_pool(course, exam_id)` lassen sich nach dem Import die stabilen IDs, Revisionen,
+Themenvorschläge, Gruppen und PDF-Quellen einer Originalklausur abrufen. Das Werkzeug schreibt
+nichts und liefert keine Lösungsschlüssel. Die ID steht in `list_past_exams`. Bei alten Einträgen
+erst nach einem regulären Start oder einem erneuten Import lesen. Keinen Versuch zum Indexieren starten.
+
+`save_past_exam` akzeptiert weiterhin den bisherigen Import. Optional sind `schema_version: 1`,
+`gruppen` und je Aufgabe `gruppe_id`, `weitere_seiten`, `punkte`, `typ` und `themen`.
+Themen aus KI-Analyse mit `von: ki` und `status: vorschlag` kennzeichnen. Zur Korrektur
+die ganze Klausur mit derselben ID und denselben Nummern, aber korrigierten Themen übergeben.
+Die Leseansicht allein reicht dafür nicht aus, weil sie die Lösungen auslässt.
+
+Bei Formeln kann `ausschnitt` mit `unten` und `oben` in PDF-Punkten ab unterem Seitenrand die
+Aufgabe mit Optionen im Original zeigen. Nur bei ungedrehten Seiten verwenden. Nummer und
+sämtliche Antworten im Ausschnitt prüfen. Gestrichene Aufgaben ausschließen. Die API prüft
+Dateipfad und Seiten, die fachliche Zuordnung des Schlüssels bleibt Aufgabe des Importierenden.

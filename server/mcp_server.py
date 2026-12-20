@@ -650,6 +650,12 @@ def list_past_exams(course: str) -> dict:
     return {"kurs": name, "altklausuren": past_exams.listing(core.APP_DIR / "reader", name)}
 
 
+@mcp.tool(annotations=READ_ONLY)
+def read_task_pool(course: str, exam_id: str) -> dict:
+    """Liest Aufgaben einer importierten Klausur mit IDs, Themen und Quellen ohne Lösungsschlüssel."""
+    return _package_call(past_exams.read_pool, core.APP_DIR / "reader", _course_name(course), exam_id)
+
+
 @mcp.tool(annotations=WRITE)
 def save_past_exam(course: str, exam: past_exams.PastExam) -> dict:
     """Importiert eine konkrete Originalklausur. Aufgaben in Originalreihenfolge erfassen und PDF-Seiten angeben.

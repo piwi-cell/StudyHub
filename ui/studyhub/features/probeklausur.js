@@ -27,6 +27,15 @@ const PROBEKLAUSUR = (() => {
     </details>`;
   }
 
+  function ausschnitt(aufgabe) {
+    if (!aufgabe.ausschnitt) return "";
+    const params = new URLSearchParams({ pfad: aufgabe.pfad, seite: aufgabe.seite, ...aufgabe.ausschnitt, t: LIVE.token });
+    const hoehe = aufgabe.ausschnitt.oben - aufgabe.ausschnitt.unten;
+    return `<iframe class="klausur-ausschnitt" title="Aufgabe ${esc(aufgabe.nummer)} im Original" loading="lazy"
+      style="aspect-ratio: 612 / ${Number(hoehe) + 60}"
+      src="/api/reader/aufgabenausschnitt?${esc(params.toString())}#toolbar=0&view=FitH"></iframe>`;
+  }
+
   async function laden(kurs, stand) {
     try {
       uebernehmen(stand, await api(url(kurs)));
@@ -64,6 +73,7 @@ const PROBEKLAUSUR = (() => {
           ${aufgabe.punkte ? `<span class="badge">${aufgabe.punkte} Punkte</span>` : ""}</header>
         <div class="klausur-aufgabenkoerper">
         <div class="klausur-inhalt"><p class="klausur-frage">${esc(aufgabe.frage)}</p>
+        ${ausschnitt(aufgabe)}
         ${(note || v.abgegeben || abgelaufen) && aufgabe.quelle ? `<p class="klein">Quelle: ${esc(aufgabe.quelle)}</p>` : ""}
         ${aufgabe.optionen?.length ? `<fieldset class="klausur-optionen" ${editierbar ? "" : "disabled"}>
           <legend class="sr-only">Antwortoptionen für Aufgabe ${index + 1}</legend>
@@ -78,12 +88,13 @@ const PROBEKLAUSUR = (() => {
         ${note ? `<div class="reader-urteil urteil-${esc(note.urteil)}" tabindex="-1">
           <p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}
             ${note.max_punkte ? ` · ${note.punkte}/${note.max_punkte} Punkte` : ""}</p>
-          ${note.musterantwort ? `<p><b>Lösungsweg</b> ${esc(note.musterantwort)}</p>` : ""}
+          ${note.musterantwort ? `<p><b>${aufgabe.original ? "Lösung" : "Lösungsweg"}</b> ${esc(note.musterantwort)}</p>` : ""}
           ${pdfSeite(note.loesungsquelle, "Lösungsbeleg")}
           ${note.fehlerpool ? '<p class="klein">Im Fehlerpool gespeichert und für verbundene KI-Clients verfügbar.</p>' : ""}
         </div>` : ""}
         </div>
-        ${aufgabe.original ? pdfSeite(aufgabe, "Original-PDF", "klausur-original") : ""}
+        ${aufgabe.original ? (aufgabe.seiten || [aufgabe.seite]).map(seite =>
+          pdfSeite({ pfad: aufgabe.pfad, seite }, "Original-PDF", "klausur-original")).join("") : ""}
         </div>
       </li>`;
     }).join("");

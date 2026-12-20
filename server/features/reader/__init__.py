@@ -11,14 +11,14 @@ DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über M
 import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 import ai
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import exam_layout, logic, mock_exam, past_exams
+from features.reader import exam_layout, logic, mock_exam, past_exams, task_pool
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -292,6 +292,20 @@ class MistakesStart(BaseModel):
     id: str
 
 
+@router.get("/api/reader/aufgabenausschnitt")
+def task_excerpt(pfad: str, seite: int, unten: float, oben: float) -> Response:
+    from pypdf.errors import PdfReadError
+
+    path = deps.mirror_path(pfad)
+    if path.suffix.lower() != ".pdf":
+        raise HTTPException(400, "Nur PDF-Dateien")
+    try:
+        crop = task_pool.Crop(unten=unten, oben=oben)
+        return Response(past_exams.excerpt(path, seite, crop), media_type="application/pdf")
+    except (ai.AIError, ValueError, PdfReadError, OSError) as error:
+        raise HTTPException(400, "Ungültige Seite oder ungültiger PDF-Ausschnitt") from error
+
+
 @router.put("/api/reader/altklausuren")
 def save_past_exam(ctx: FeatureContext, kurs: str, body: past_exams.PastExam) -> dict:
     course = deps.require_course(kurs)
@@ -324,6 +338,7 @@ def rename_course(ctx: Context, old: str, new: str) -> None:
     mock_exam.rename_course(ctx.data_dir, old, new)
     exam_layout.rename_course(ctx.data_dir, old, new)
     past_exams.rename_course(ctx.data_dir, old, new)
+    task_pool.rename_course(ctx.data_dir, old, new)
 
 
 def overview(ctx: Context, course: CourseView) -> dict:

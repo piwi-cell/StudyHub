@@ -326,3 +326,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Symptom:** Ein MCP-Client sieht die gespeicherte Altklausur, die bereits geöffnete Übersicht zeigt noch den alten Stand.
 - **Ursache:** Der allgemeine Datenabruf umfasst den separaten Klausurstand nicht. Früher blieb dieser nach dem ersten Öffnen im Kurs zwischengespeichert.
 - **Lösung:** Die sichtbare Übersicht aktualisiert sich bei Rückkehr und alle 30 Sekunden. Während eines Versuchs oder bei geöffnetem „Erweitert“ pausiert der automatische Abruf. Bei Bedarf dort „Vorlage neu laden“ wählen. Bleibt der Eintrag aus, Kurs und Ergebnis von list_past_exams prüfen.
+
+### F48 · Aufgabenpool einer vorhandenen Klausur fehlt
+- **Symptom:** Die Altklausur erscheint in der Übersicht, read_task_pool meldet einen älteren Eintrag.
+- **Ursache:** Ältere Archive haben noch keine Aufgaben-IDs. Ein Lesezugriff über MCP verändert keine Daten.
+- **Lösung:** Die vollständige Klausur aus dem ursprünglichen Import erneut speichern oder beim nächsten regulären Üben automatisch ergänzen lassen. Nicht aus der schlüssellosen Leseansicht neu aufbauen.

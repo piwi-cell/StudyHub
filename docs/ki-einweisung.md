@@ -159,3 +159,10 @@ automatisch damit ab. Neue, wiederkehrende Fehler dort ergänzen (per Patch bzw.
 
 ### Externer Klausurimport (H61)
 Nach dem Speichern über MCP liest die sichtbare Probeklausur-Übersicht Layout, Entwürfe und Archiv bei Rückkehr und alle 30 Sekunden neu. Laufende Versuche und „Erweitert“ sind ausgenommen. Manuell geht es über „Erweitert → Vorlage neu laden“ (F47).
+
+### Reader · Aufgabenpool V1
+
+Das Datenmodell steht in `server/features/reader/task_pool.py`. Import und Start einer
+Originalklausur speichern IDs und Themen zusammen mit dem Archiv in `reader/altklausuren.json`.
+Kurs-IDs stehen in `reader/aufgabenkurse.json`. Beide Dateien bei Datensicherungen zusammen
+behalten. `read_task_pool` liefert die Aufgaben ohne Lösung. Details unter `docs/mcp.md`.
