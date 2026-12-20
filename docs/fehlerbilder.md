@@ -321,3 +321,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** `Für diese Aufgabe ist kein belegter Lösungsschlüssel hinterlegt`
 - **Ursache:** Die Originalaufgabe wurde ohne eindeutigen Multiple-Choice-Lösungsschlüssel importiert.
 - **Lösung:** Den offiziellen Schlüssel auf der PDF-Lösungsseite prüfen und die Altklausur mit diesem Beleg aktualisieren.
+
+### F47 · Externer Klausurimport fehlt in der Übersicht
+- **Symptom:** Ein MCP-Client sieht die gespeicherte Altklausur, die bereits geöffnete Übersicht zeigt noch den alten Stand.
+- **Ursache:** Der allgemeine Datenabruf umfasst den separaten Klausurstand nicht. Früher blieb dieser nach dem ersten Öffnen im Kurs zwischengespeichert.
+- **Lösung:** Die sichtbare Übersicht aktualisiert sich bei Rückkehr und alle 30 Sekunden. Während eines Versuchs oder bei geöffnetem „Erweitert“ pausiert der automatische Abruf. Bei Bedarf dort „Vorlage neu laden“ wählen. Bleibt der Eintrag aus, Kurs und Ergebnis von list_past_exams prüfen.

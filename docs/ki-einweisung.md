@@ -156,3 +156,6 @@ und hältst sie rückgängig machbar.
 
 Siehe `docs/fehlerbilder.md` (Symptom, Ursache, Prüfung, Lösung). `studyhub_diagnose` gleicht die Protokolle
 automatisch damit ab. Neue, wiederkehrende Fehler dort ergänzen (per Patch bzw. Pull Request).
+
+### Externer Klausurimport (H61)
+Nach dem Speichern über MCP liest die sichtbare Probeklausur-Übersicht Layout, Entwürfe und Archiv bei Rückkehr und alle 30 Sekunden neu. Laufende Versuche und „Erweitert“ sind ausgenommen. Manuell geht es über „Erweitert → Vorlage neu laden“ (F47).
