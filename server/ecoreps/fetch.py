@@ -24,7 +24,8 @@ API = "https://app.ecoreps.de/v2"
 LOGIN_TIMEOUT = 600  # Sekunden, die das Anmeldefenster wartet
 PAGE_TIMEOUT = 30  # Sekunden je Versuch, die Kursseite zu laden
 PAUSE = 0.15  # Sekunden zwischen zwei Abrufen, um ecoreps nicht zu belasten
-RETRY_WAIT = (5, 15, 30, 60)  # Sekunden Wartezeit bei HTTP 429 (ecoreps bremst nach ~30 schnellen Abrufen)
+RETRY_WAIT = (10, 30, 60, 120)  # Sekunden Wartezeit bei HTTP 429 (ecoreps bremst nach ~30 schnellen Abrufen)
+MAX_PAUSE = 2.0  # nach jedem 429 verdoppelt sich die Pause zwischen Abrufen bis hierhin (bleibt für den Lauf)
 # Kursseite für Anmeldung und Kursliste, solange noch kein Kurs eingetragen ist. Kursseiten laden auch ohne
 # Anmeldung und fragen /v2/profile/me ab; daran erkennt login() die Sitzung (FIMA am Mac geprüft 16./20.12.)
 ENTRY_SLUG = "fima"
@@ -175,6 +176,7 @@ class Client:
         self.slug = store._slug(slug)
         self._playwright = self._context = None
         self._headers: dict[str, str] = {}
+        self._pause = PAUSE
 
     def __enter__(self):
         from playwright.sync_api import sync_playwright
@@ -207,11 +209,12 @@ class Client:
         self._headers = {}
 
     def _get(self, url: str):
-        time.sleep(PAUSE)
+        time.sleep(self._pause)
         response = self._context.request.get(url, headers=self._headers, timeout=60000)
         for wait in RETRY_WAIT:  # gebremst: warten (Retry-After, sonst gestaffelt) und erneut versuchen
             if response.status != 429:
                 break
+            self._pause = min(self._pause * 2, MAX_PAUSE)  # danach dauerhaft langsamer abrufen
             try:
                 wait = min(int(response.headers.get("retry-after", "")), 120)
             except ValueError:

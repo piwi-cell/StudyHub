@@ -524,6 +524,8 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 
 - [x] Einstellung „Videoqualität“ (360p, 540p, 720p, beste), Standard 540p; yt-dlp wählt höchstens diese Bildhöhe, sonst das kleinste Format.
 - [x] Gilt für neu geladene Videos; Schalter in der ecoreps-Karte, sobald „Videos herunterladen“ an ist.
+- [x] Fehlt die Stufe (manche Videos ohne 540p), beste bis zur nächsthöheren Stufe statt einer kleineren.
+- [x] HTTP 429: längere Wartezeiten (10/30/60/120 s) und danach dauerhaft langsamer (Pause bis 2 s), weil am Mac nach ~50 s Abgleich trotz Wiederholung Kapitel fehlten.
 
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
