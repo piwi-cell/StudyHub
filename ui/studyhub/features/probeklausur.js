@@ -12,10 +12,20 @@ const PROBEKLAUSUR = (() => {
     stand.versuch = antwort.versuch;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
     if (antwort.kacheln) stand.kacheln = antwort.kacheln;
+    if (antwort.altklausuren) stand.altklausuren = antwort.altklausuren;
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
   }
   const zeit = (rest) => `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
   const urteile = { richtig: "Richtig", teilweise: "Teilweise richtig", falsch: "Falsch", offen: "Offen" };
+
+  function pdfSeite(quelle, label, klasse = "") {
+    if (!quelle?.pfad || !quelle.seite) return "";
+    const adresse = `/api/file?path=${encodeURIComponent(quelle.pfad)}&t=${encodeURIComponent(LIVE.token)}#page=${quelle.seite}`;
+    return `<details class="klausur-pdf ${klasse}">
+      <summary>${esc(label)} · Seite ${quelle.seite}</summary>
+      <iframe title="${esc(label)}" data-klausur-pdf="${esc(adresse)}"></iframe>
+    </details>`;
+  }
 
   async function laden(kurs, stand) {
     try {
@@ -50,9 +60,10 @@ const PROBEKLAUSUR = (() => {
       const note = v.bewertung?.[index] || v.sofortfeedback?.[index];
       const editierbar = !v.abgegeben && !abgelaufen && !stand.beschaeftigt && !note;
       return `<li class="glas klausur-karte klausur-aufgabe" data-klausur-aufgabe="${index}">
-        <header class="klausur-kopf"><h3>Aufgabe ${index + 1}</h3>
+        <header class="klausur-kopf"><h3>Aufgabe ${esc(aufgabe.nummer || index + 1)}</h3>
           ${aufgabe.punkte ? `<span class="badge">${aufgabe.punkte} Punkte</span>` : ""}</header>
-        <p class="klausur-frage">${esc(aufgabe.frage)}</p>
+        <div class="klausur-aufgabenkoerper">
+        <div class="klausur-inhalt"><p class="klausur-frage">${esc(aufgabe.frage)}</p>
         ${(note || v.abgegeben || abgelaufen) && aufgabe.quelle ? `<p class="klein">Quelle: ${esc(aufgabe.quelle)}</p>` : ""}
         ${aufgabe.optionen?.length ? `<fieldset class="klausur-optionen" ${editierbar ? "" : "disabled"}>
           <legend class="sr-only">Antwortoptionen für Aufgabe ${index + 1}</legend>
@@ -68,12 +79,16 @@ const PROBEKLAUSUR = (() => {
           <p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}
             ${note.max_punkte ? ` · ${note.punkte}/${note.max_punkte} Punkte` : ""}</p>
           ${note.musterantwort ? `<p><b>Lösungsweg</b> ${esc(note.musterantwort)}</p>` : ""}
+          ${pdfSeite(note.loesungsquelle, "Lösungsbeleg")}
           ${note.fehlerpool ? '<p class="klein">Im Fehlerpool gespeichert und für verbundene KI-Clients verfügbar.</p>' : ""}
         </div>` : ""}
+        </div>
+        ${aufgabe.original ? pdfSeite(aufgabe, "Original-PDF", "klausur-original") : ""}
+        </div>
       </li>`;
     }).join("");
     const status = fertig
-      ? `${v.bewertung.filter((item) => item.urteil === "richtig").length} von ${v.aufgaben.length} richtig${v.gesamtpunkte ? ` · ${v.bewertung.reduce((sum, item) => sum + item.punkte, 0)}/${v.gesamtpunkte} Punkte` : ""}`
+      ? esc(ergebnis(v))
       : v.abgegeben ? "Abgegeben" : sofort
         ? `${Object.keys(v.sofortfeedback || {}).length} von ${v.aufgaben.length} geprüft`
         : abgelaufen ? "Zeit abgelaufen" : `Restzeit <b data-klausur-uhr>${zeit(rest)}</b>`;
@@ -85,7 +100,12 @@ const PROBEKLAUSUR = (() => {
       <ol class="klausur-aufgaben">${aufgaben}</ol>
       ${fehler}<p role="status" data-klausur-speicher></p>
       ${fertig
-        ? `<button class="knopf-hell" data-klausur-zurueck>← Zurück zur Übersicht</button>`
+        ? `<div class="klausur-aktionen">
+          <button class="knopf-hell" data-klausur-zurueck>← Zurück zur Übersicht</button>
+          ${v.bewertung.some((note) => ["falsch", "teilweise"].includes(note.urteil))
+            ? `<form data-klausur-sonder="fehler"><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>Meine Fehler üben</button></form>`
+            : ""}
+          </div>`
         : `<form data-klausur-auswerten><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>
           ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : sofort ? "Übung abschließen" : "Abgeben und auswerten"}
         </button></form>`}
@@ -120,6 +140,12 @@ const PROBEKLAUSUR = (() => {
     const layout = vorlage?.layout;
     const kacheln = stand.kacheln ?? [];
     const laufend = v && !v.bewertung;
+    const alt = (stand.altklausuren || []).map((exam) => `<article class="kachel glas">
+      <h3>${esc(exam.titel)}</h3>
+      <p class="kachel-info">${exam.aufgaben} ${exam.aufgaben === 1 ? "Aufgabe" : "Aufgaben"} · ${exam.belegt} mit belegter Lösung</p>
+      <div class="kachel-fuss"><form data-klausur-sonder="alt" data-archiv="${esc(exam.id)}">
+        <button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Altklausur üben</button>
+      </form></div></article>`).join("");
     const fremdLaufend = laufend && !kacheln.some((k) => k.laufend);
     const zeile = fremdLaufend
       ? `<p><b>${v.modus === "sofort" ? "Eine Übung" : "Eine Probeklausur"} läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
@@ -128,7 +154,7 @@ const PROBEKLAUSUR = (() => {
          <button class="knopf-hell" data-klausur-zeigen>Ergebnis ansehen</button>` : "";
     return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>Probeklausur</h2>
       ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>`
-        : '<p>Für diesen Kurs fehlt ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
+        : '<p>Für eine neue Probeklausur fehlt in diesem Kurs ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
       ${layout && !kacheln.length ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern. Jeder Entwurf erscheint hier als eigene Probeklausur.</p>' : ""}
       ${!laufend && kacheln.length ? `<div class="klausur-modus">
         <div class="segment" role="group" aria-label="Übungsmodus">
@@ -139,6 +165,10 @@ const PROBEKLAUSUR = (() => {
       </div>` : ""}
       ${zeile}${fehler}
       ${kacheln.length ? `<div class="kachel-raster">${kacheln.map((k) => kachel(kurs, stand, k, laufend)).join("")}</div>` : ""}
+      <section class="klausur-archiv" aria-label="Altklausuren"><h3>Altklausuren</h3>
+        ${alt ? `<div class="kachel-raster">${alt}</div>`
+          : '<p class="klein">Für diesen Kurs ist noch keine Altklausur mit Aufgaben und PDF-Seiten hinterlegt.</p>'}
+      </section>
       <details class="klausur-erweitert" data-klausur-vorlage="${esc(kurs)}">
         <summary>Erweitert</summary>
         <p class="klein">Seltene Werkzeuge für den Austausch mit einem KI-Client. Für den normalen Ablauf brauchst du sie nicht.</p>
@@ -152,13 +182,20 @@ const PROBEKLAUSUR = (() => {
         ${layout ? `<div class="klausur-werkzeug"><label class="knopf-hell">Entwurf importieren
           <input data-klausur-import="klausurentwurf" type="file" accept=".json,application/json" hidden></label>
           <span class="klein">Lädt eine JSON-Datei mit fertigen Aufgaben samt Lösungen als weitere Probeklausur ein. Sie muss zum Layout passen.</span></div>` : ""}
+        <div class="klausur-werkzeug"><label class="knopf-hell">Altklausur importieren
+          <input data-klausur-import="altklausuren" type="file" accept=".json,application/json" hidden></label>
+          <span class="klein">Lädt eine vorbereitete Originalklausur mit PDF-Seiten und gegebenenfalls Lösungsbelegen.</span></div>
       </details></section>`;
   }
 
   function ergebnis(v) {
     const richtig = v.bewertung.filter((item) => item.urteil === "richtig").length;
     const punkte = v.gesamtpunkte ? ` · ${v.bewertung.reduce((sum, item) => sum + item.punkte, 0)}/${v.gesamtpunkte} Punkte` : "";
-    return `${richtig} von ${v.aufgaben.length} richtig${punkte}`;
+    const ohneBeleg = v.aufgaben.filter((task, index) => task.original && v.bewertung[index].urteil === "offen"
+      && !v.bewertung[index].loesungsquelle).length;
+    const bewertet = v.aufgaben.length - ohneBeleg;
+    const stand = bewertet ? `${richtig} von ${bewertet} richtig${punkte}` : "Keine Aufgabe bewertet";
+    return ohneBeleg ? `${stand} · ${ohneBeleg} ohne Lösungsbeleg` : stand;
   }
 
   function speichern(kurs, stand) {
@@ -236,6 +273,36 @@ const PROBEKLAUSUR = (() => {
       zeichneNeu(kurs);
     }
   });
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-klausur-sonder]");
+    if (!form) return;
+    event.preventDefault();
+    const kurs = form.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (stand.beschaeftigt) return;
+    const alt = form.dataset.klausurSonder === "alt";
+    const path = alt ? "/api/reader/altklausuren/start" : "/api/reader/probeklausur/fehler-ueben";
+    const body = { id: alt ? form.dataset.archiv : stand.versuch.id };
+    Object.assign(stand, { beschaeftigt: true, fehler: "" });
+    zeichneNeu(kurs);
+    try {
+      uebernehmen(stand, await api(`${path}?kurs=${encodeURIComponent(kurs)}`, { method: "POST", body }));
+      stand.ansicht = "versuch";
+      window.scrollTo({ top: 0 });
+    } catch (error) {
+      stand.fehler = error.message;
+    } finally {
+      stand.beschaeftigt = false;
+      zeichneNeu(kurs);
+    }
+  });
+
+  document.addEventListener("toggle", (event) => {
+    if (!event.target.matches?.(".klausur-pdf[open]")) return;
+    const frame = event.target.querySelector("[data-klausur-pdf]");
+    if (frame && !frame.hasAttribute("src")) frame.src = frame.dataset.klausurPdf;
+  }, true);
 
   document.addEventListener("click", (event) => {
     const knopf = event.target.closest("[data-klausur-zurueck], [data-klausur-zeigen]");

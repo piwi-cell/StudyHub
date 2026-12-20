@@ -541,6 +541,13 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Im Übungsmodus zeigt „Antwort prüfen“ den Lösungsweg nur zur gerade beantworteten Aufgabe.
 - [x] Bei Klausuren erscheinen Rückmeldung und Fehlerlisteneinträge erst nach Abgabe. Beide Modi sind über den MCP-Fehlerpool abfragbar.
 
+### H61 · Originalklausuren und eigene Fehler üben
+
+- [x] Originalklausuren per MCP oder JSON mit PDF-Seiten und belegten Lösungsschlüsseln hinterlegen.
+- [x] Eine gewählte Altklausur in Originalreihenfolge öffnen und ihre PDF-Seiten neben den Aufgaben ansehen.
+- [x] Sofortfeedback anhand belegter Schlüssel. Fehlende Schlüssel bleiben unbewertet.
+- [x] „Meine Fehler üben“ übernimmt falsche und teilweise richtige Antworten des letzten Ergebnisses in eine neue Übungsrunde.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

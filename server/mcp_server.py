@@ -47,7 +47,7 @@ import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 from features.artefakte import logic as artefakte  # noqa: E402
 from features.lernseiten import logic as lernseiten  # noqa: E402
-from features.reader import exam_layout  # noqa: E402
+from features.reader import exam_layout, past_exams  # noqa: E402
 from features.reader import logic as reader  # noqa: E402
 
 PROVIDER = "claude-desktop"
@@ -641,6 +641,22 @@ def save_exam_draft(course: str, draft: exam_layout.Draft) -> dict:
     Der Versuch und sein Timer starten erst, wenn die Person in StudyHub auf „Starten“ klickt."""
     name = _course_name(course)
     return _package_call(exam_layout.save_draft, core.APP_DIR / "reader", name, draft)
+
+
+@mcp.tool(annotations=READ_ONLY)
+def list_past_exams(course: str) -> dict:
+    """Hinterlegte Originalklausuren des Kurses mit der Anzahl belegter Lösungsschlüssel."""
+    name = _course_name(course)
+    return {"kurs": name, "altklausuren": past_exams.listing(core.APP_DIR / "reader", name)}
+
+
+@mcp.tool(annotations=WRITE)
+def save_past_exam(course: str, exam: past_exams.PastExam) -> dict:
+    """Importiert eine konkrete Originalklausur. Aufgaben in Originalreihenfolge erfassen und PDF-Seiten angeben.
+    Formeln, Abbildungen und Optionen am PDF prüfen. Lösung nur bei geprüftem Beleg aus einem Lösungsblatt eintragen;
+    richtige Optionen als Indizes ab 0. Ohne Beleg loesung leer lassen. Eine identische id aktualisiert den Eintrag."""
+    name = _course_name(course)
+    return _package_call(past_exams.save, core.APP_DIR / "reader", name, exam, app.mirror_files())
 
 
 @mcp.tool(annotations=READ_ONLY)

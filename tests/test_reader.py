@@ -725,3 +725,53 @@ def test_exam_feedback_mode_controls_when_solutions_and_mistakes_appear(doc, fak
     assert [g["urteil"] for g in result["bewertung"]] == ["falsch", "richtig"]
     assert mcp_server.read_study_mistakes("Statistik")["fehler"][0]["falsch"] == 1
     assert not fake_ai
+
+
+def test_past_exam_uses_verified_keys_and_can_repeat_own_mistakes(doc, fake_ai):
+    from pypdf import PdfWriter
+
+    question_pdf = "Statistik/Altklausuren/2024.pdf"
+    answer_pdf = "Statistik/Altklausuren/2024 Lösung.pdf"
+    for relative in (question_pdf, answer_pdf):
+        pdf = core.MIRROR_DIR / relative
+        pdf.parent.mkdir(parents=True, exist_ok=True)
+        writer = PdfWriter()
+        writer.add_blank_page(width=200, height=200)
+        writer.write(pdf)
+    client = TestClient(app)
+    course = "?kurs=Statistik"
+    exam = {"id": "2024", "titel": "Klausur 2024", "pfad": question_pdf, "aufgaben": [
+        {"nummer": "3.1", "seite": 1, "frage": "Was ergibt 2+2?", "optionen": ["3", "4"],
+         "loesung": {"pfad": answer_pdf, "seite": 1, "richtig": [1], "loesungsweg": "2+2=4."}},
+        {"nummer": "3.2", "seite": 1, "frage": "Was ergibt 3+3?", "optionen": ["6", "7"]},
+    ]}
+    exam["aufgaben"][0]["seite"] = 2
+    assert client.put("/api/reader/altklausuren" + course, headers=AUTH, json=exam).status_code == 400
+    exam["aufgaben"][0]["seite"] = 1
+    assert client.put("/api/reader/altklausuren" + course, headers=AUTH, json=exam).status_code == 200
+    view = client.get("/api/reader/probeklausur" + course, headers=AUTH).json()
+    assert view["altklausuren"] == [{"id": "2024", "titel": "Klausur 2024", "aufgaben": 2, "belegt": 1}]
+    started = _post(client, "/api/reader/altklausuren/start" + course, id="2024").json()["versuch"]
+    assert started["modus"] == "sofort" and started["ende"] is None
+    assert [task["nummer"] for task in started["aufgaben"]] == ["3.1", "3.2"]
+    assert started["aufgaben"][0]["pfad"] == question_pdf
+    assert "richtig" not in started["aufgaben"][0] and "loesungsquelle" not in started["aufgaben"][0]
+
+    prefix = "/api/reader/probeklausur"
+    unrated = _post(client, f"{prefix}/feedback" + course, id=started["id"], aufgabe=1, antwort="0").json()
+    assert unrated["versuch"]["sofortfeedback"]["1"]["urteil"] == "offen"
+    wrong = _post(client, f"{prefix}/feedback" + course, id=started["id"], aufgabe=0, antwort="0").json()
+    grade = wrong["versuch"]["sofortfeedback"]["0"]
+    assert grade["urteil"] == "falsch" and grade["loesungsquelle"] == {"pfad": answer_pdf, "seite": 1}
+    assert logic.mistakes(DATA, question_pdf)[0]["falsch"] == 1
+    assert _post(client, f"{prefix}/auswerten" + course, id=started["id"], antworten=["0", "0"]).is_success
+
+    repeat = _post(client, f"{prefix}/fehler-ueben" + course, id=started["id"]).json()["versuch"]
+    assert repeat["fehleruebung"] and repeat["antworten"] == [""]
+    assert [task["nummer"] for task in repeat["aufgaben"]] == ["3.1"]
+    checked = _post(client, f"{prefix}/feedback" + course, id=repeat["id"], aufgabe=0, antwort="1").json()
+    assert checked["versuch"]["sofortfeedback"]["0"]["urteil"] == "richtig"
+    assert logic.mistakes(DATA, question_pdf)[0]["serie"] == 1
+    assert _post(client, f"{prefix}/auswerten" + course, id=repeat["id"], antworten=["1"]).is_success
+    assert logic.mistakes(DATA, question_pdf)[0]["serie"] == 1
+    assert not fake_ai
