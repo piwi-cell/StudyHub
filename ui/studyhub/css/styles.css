@@ -1715,6 +1715,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .einst-rechts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .einst-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .einst-form .tutor-feld { flex: 1; min-width: 160px; max-width: 100%; }
+.einst-form .eco-konto-titel { flex-basis: 100%; }
 .einst-form-zugang .pille { min-height: 40px; }
 .einst-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .einst-unter {

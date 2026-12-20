@@ -501,6 +501,14 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Nach der Anmeldung erklärt ein Hinweis, dass StudyHub nichts automatisch lädt und Kurse von Hand hinzugefügt werden.
 - [x] Fehlerbild F41, KI-Einweisung ergänzt.
 
+### H56 · ecoreps: Kurse aus dem Konto übernehmen, Anmelden ohne Kurs
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. („kannst du das nicht ändern?“), Schnittstelle per Mac-Probe 20.12. geprüft
+
+- [x] Anmelden geht ohne eingetragenen Kurs.
+- [x] Nach der Anmeldung und per „Kurse suchen“ liest StudyHub die Kurse des Kontos (`/v2/profile/courses`, nur `active`).
+- [x] Noch nicht zugeordnete Kurse stehen mit vorgeschlagenem Kursordner (passender ILIAS-Kurs, sonst Titel) und „Übernehmen“ in der Karte; abgelaufene mit Hinweis „bei ecoreps reaktivieren“.
+- [x] Scheitert die Kursliste, bleibt die Anmeldung gültig.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

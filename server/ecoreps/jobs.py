@@ -47,10 +47,37 @@ def _start(task: str, slug: str, work) -> bool:
         return True
 
 
-def start_login(slug: str) -> bool:
-    store._slug(slug)
-    return _start("anmeldung", slug, lambda: {"nutzer": fetch.login(
-        slug, progress=lambda text: _state.update(fortschritt={"text": text}))})
+def _entry_slug() -> str:
+    """Kursseite für Anmeldung und Kursliste: erster eingetragener Kurs, sonst ein bekannter Einstieg."""
+    return next(iter(sorted(store.course_folders())), fetch.ENTRY_SLUG)
+
+
+def _load_my_courses() -> list[dict]:
+    with fetch.Client(_entry_slug()) as client:
+        courses = client.my_courses()
+    store.save_my_courses(courses)
+    return courses
+
+
+def start_login(slug: str | None = None) -> bool:
+    """Anmelden und danach gleich die Kursliste des Kontos holen (scheitert sie, bleibt die Anmeldung gültig)."""
+    slug = store._slug(slug) if slug else _entry_slug()
+
+    def work():
+        user = fetch.login(slug, progress=lambda text: _state.update(fortschritt={"text": text}))
+        _state["fortschritt"] = {"text": "Lese deine Kurse bei ecoreps …"}
+        try:
+            _load_my_courses()
+        except Exception as error:
+            core.log(f"ecoreps: Kursliste nicht geladen: {error}")
+        return {"nutzer": user}
+
+    return _start("anmeldung", slug, work)
+
+
+def start_course_list() -> bool:
+    """Kursliste des ecoreps-Kontos neu holen (Knopf „Kurse bei ecoreps suchen“)."""
+    return _start("kursliste", "", lambda: {"kurse": len(_load_my_courses())})
 
 
 def _sync_one(slug: str) -> dict:
@@ -154,8 +181,13 @@ def _course_info(slug: str, folder: str, settings: dict) -> dict:
 
 def status() -> dict:
     settings = store.load_settings()
+    mine = store.my_courses() or {}
+    assigned = store.course_folders()
     return {
         "laeuft": running(),
+        # Kurse des ecoreps-Kontos, die noch keinem Kursordner zugeordnet sind (offen = freigeschaltet)
+        "verfuegbar": [c for c in mine.get("kurse", []) if c.get("slug") not in assigned],
+        "kursliste_zeit": mine.get("zeit"),
         "aufgabe": dict(_state),
         "angemeldet": fetch.has_profile() and store.logged_in() is True,  # zuletzt erkannt bzw. nicht abgelehnt
         "kurse": [_course_info(slug, folder, settings) for slug, folder in sorted(store.course_folders().items())],

@@ -4,7 +4,7 @@
 // Kurse und Einstellungen der App im StudyHub-Design.
 // Sie sprechen dieselben Endpunkte an wie ui/app.js:
 //   /api/courses (Kurse an/aus, umbenennen), /api/settings, /api/account, /api/ai/providers,
-//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Anmeldung, Abgleich einzeln/alle, Lösungen),
+//   /api/telegram/connect|test|disconnect, /api/ecoreps (Kurse, Kursliste aus dem Konto, Anmeldung, Abgleich einzeln/alle, Lösungen),
 //   /api/features (Bausteine ein/aus, Startpakete)
 // Ohne laufende App (kein Token) zeigen sie nur einen Hinweis.
 // Zugangsdaten und API-Keys gehen nur an den lokalen Server (der legt sie im Schlüsselbund ab)
@@ -342,7 +342,8 @@ function ecorepsKarte() {
     stand = `Eingelesen: ${anzahl(r.neu, "Datei", "Dateien")} neu, ${r.vorhanden} schon vorhanden`
       + (r.ohne_videos ? "; Videos übersprungen, erst einen Zielordner wählen und erneut einlesen" : "")
       + (r.fehler.length ? `. Fehler: ${r.fehler.slice(0, 3).map(esc).join("; ")}${r.fehler.length > 3 ? ` und ${r.fehler.length - 3} weitere` : ""}` : "");
-  } else if (a.aufgabe === "anmeldung" && a.ergebnis) stand = "Angemeldet";
+  } else if (a.aufgabe === "kursliste" && a.ergebnis) stand = `${anzahl(a.ergebnis.kurse, "Kurs", "Kurse")} in deinem ecoreps-Konto gefunden`;
+  else if (a.aufgabe === "anmeldung" && a.ergebnis) stand = "Angemeldet";
   const gesperrt = e.demo || laeuft ? "disabled" : "";
   const paketLaeuft = laeuft && /^paket-/.test(a.aufgabe || "");
   const paketStand = paketLaeuft
@@ -367,16 +368,36 @@ function ecorepsKarte() {
     return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}${fortschritt}`, knoepfe) + bereiche;
   }).join("");
   // StudyHub lädt nichts von selbst: nach der Anmeldung sagen, was als Nächstes zu tun ist
-  const hinweis = e.angemeldet && !laeuft && (e.kurse.length === 1 || !e.kurse.some((k) => k.letzter))
-    ? "<b>Angemeldet.</b> StudyHub lädt nichts automatisch: Kursadresse jedes ecoreps-Kurses unten hinzufügen, dann je Kurs „Abgleichen“ klicken, ab zwei Kursen geht auch „Alle abgleichen“."
+  const verfuegbar = e.verfuegbar || [];
+  const hinweis = e.angemeldet && !laeuft && (verfuegbar.some((k) => k.offen) || !e.kurse.some((k) => k.letzter))
+    ? "<b>Angemeldet.</b> StudyHub lädt nichts automatisch: Kurse unter „In deinem ecoreps-Konto“ übernehmen, dann je Kurs „Abgleichen“ klicken, ab zwei Kursen geht auch „Alle abgleichen“."
     : "";
+  // Kurse aus dem ecoreps-Konto (/v2/profile/courses), die noch keinem Kursordner zugeordnet sind
+  const kursNamen = (EINSTELLUNGEN.kurse?.courses || []).map((k) => k.name);
+  const vorschlag = (titel) => {
+    const t = titel.toLowerCase();
+    return kursNamen.find((n) => n.toLowerCase() === t)
+      || kursNamen.find((n) => n.toLowerCase().includes(t) || t.includes(n.toLowerCase())) || titel;
+  };
+  const konto = verfuegbar.map((k) => k.offen
+    ? `<form class="einst-form" data-form="einst-eco-kurs">
+      <input type="hidden" name="kurs" value="${esc(k.slug)}">
+      <span class="eco-konto-titel"><b>${esc(k.titel)}</b></span>
+      <input class="tutor-feld" name="ordner" list="eco-ordner" value="${esc(vorschlag(k.titel))}" aria-label="Kursordner für ${esc(k.titel)}">
+      <button class="knopf-hell" ${gesperrt}>Übernehmen</button>
+    </form>`
+    : zeile(esc(k.titel), "Zugang bei ecoreps abgelaufen: erst dort „Kurs reaktivieren“, dann hier „Kurse suchen“", "")).join("");
+  const kontoBlock = e.demo ? "" : zeile("In deinem ecoreps-Konto",
+    e.kursliste_zeit ? (verfuegbar.length ? "noch nicht zugeordnet; Kursordner prüfen und übernehmen" : "alle Kurse sind zugeordnet") : "nach der Anmeldung liest StudyHub hier deine Kurse",
+    `<button class="knopf-hell" data-aktion="live-e-eco-kursliste" ${gesperrt || (e.angemeldet ? "" : "disabled")}>${a.aufgabe === "kursliste" && laeuft ? "Suche …" : "Kurse suchen"}</button>`) + konto;
   const alleLaeuft = laeuft && a.aufgabe === "abgleich" && Boolean(a.fortschritt?.kurse);
   const ordner = (EINSTELLUNGEN.kurse?.courses || []).map((k) => `<option value="${esc(k.name)}">`).join("");
   return karte("ecoreps", "dokument", `
     ${zeile("Anmeldung", e.demo ? "im Demo-Modus nicht verfügbar" : anmeldung ? `<b>${esc(a.fortschritt?.text || "Browserfenster öffnet sich …")}</b>` : e.angemeldet ? "angemeldet; läuft die Sitzung ab, hier neu anmelden" : "einmal im Browserfenster bei ecoreps anmelden",
-      `${e.angemeldet ? bereit(true, "angemeldet") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${anmeldung ? "" : gesperrt || (e.kurse.length ? "" : "disabled")}>${anmeldung ? "Fenster zeigen" : "Anmelden"}</button>`)}
+      `${e.angemeldet ? bereit(true, "angemeldet") : ""} <button class="knopf-hell" data-aktion="live-e-eco-anmelden" ${anmeldung ? "" : gesperrt}>${anmeldung ? "Fenster zeigen" : "Anmelden"}</button>`)}
     ${hinweis ? `<p class="klein">${hinweis}</p>` : ""}
-    ${kurse || `<p class="klein">Noch kein Kurs. Kursadresse von ecoreps einfügen und einem Kursordner zuordnen.</p>`}
+    ${kontoBlock}
+    ${kurse || `<p class="klein">Noch kein Kurs zugeordnet. Kurse aus deinem ecoreps-Konto übernehmen oder unten eine Kursadresse eintragen.</p>`}
     ${e.kurse.length > 1 ? zeile("Alle Kurse", "nacheinander abgleichen; „Anhalten“ beendet den ganzen Lauf",
       alleLaeuft ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
         : `<button class="knopf-hell" data-aktion="live-e-eco-abgleich-alle" ${gesperrt}>Alle abgleichen</button>`) : ""}
@@ -533,10 +554,13 @@ EINSTELLUNGEN.klick = async function (ds) {
       api("/api/telegram/test", { method: "POST" }).then(() => zeigeToast("Testnachricht gesendet")).catch((f) => zeigeToast(f.message));
       break;
     case "live-e-eco-anmelden":
-      await ecorepsAktion("/api/ecoreps/anmelden", { method: "POST", body: { kurs: EINSTELLUNGEN.ecoreps.kurse[0].slug } }, EINSTELLUNGEN.ecoreps.laeuft ? "" : "Browserfenster öffnet sich");
+      await ecorepsAktion("/api/ecoreps/anmelden", { method: "POST", body: {} }, EINSTELLUNGEN.ecoreps.laeuft ? "" : "Browserfenster öffnet sich");
       break;
     case "live-e-eco-abgleich":
       await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");
+      break;
+    case "live-e-eco-kursliste":
+      await ecorepsAktion("/api/ecoreps/kursliste", { method: "POST" }, "Suche deine Kurse bei ecoreps");
       break;
     case "live-e-eco-abgleich-alle":
       await ecorepsAktion("/api/ecoreps/abgleich/alle", { method: "POST" }, "Abgleich aller ecoreps-Kurse gestartet");
