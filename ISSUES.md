@@ -455,7 +455,87 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Einen passenden extern erstellten Entwurf in StudyHub nativ bearbeiten, einschließlich Multiple Choice.
 - [x] Neue Versuche verwenden die aktuelle Vorlage. Laufende Versuche behalten Zeit und Punkte.
 
-### H49 · Klausurmodus und Sofortfeedback
+### H49 · Modulseite: Kopfband statt Übersicht, kompakte Dokumente-Zeile
+**Branch:** `claude/project-thread-0gh2hc` · Wunsch Michael 19.12.
+
+- [x] Der Tab „Übersicht“ entfällt. Ein Kurs öffnet im Tab „Dokumente“; alte Links auf `/uebersicht` landen dort.
+- [x] Das Kopfband zeigt Fortschritt, „Weiterlernen“ (nächste offene Datei) und Hinweise der Bausteine (fällige Karten, Artefakte).
+- [x] Baustein-Andockstelle `widgets` wird zu `kopfChips`.
+- [x] Im Tab „Dokumente“ stehen Zählung, Filter und Symbolknöpfe (Eigene Dateien, Projektpaket, Finder) in einer Zeile.
+
+### H53 · Probeklausur: Zurück zur Übersicht, Werkzeuge unter „Erweitert“
+**Branch:** `claude/project-thread-frbh1h` · Wunsch Michael 19.12.
+
+- [x] Eine geladene Probeklausur lässt sich oben über „← Übersicht“ verlassen, auch nach der Abgabe. Die Zeit läuft weiter, Antworten bleiben gespeichert.
+- [x] Die Übersicht führt zur laufenden Probeklausur zurück („Fortsetzen“) oder zeigt das letzte Ergebnis.
+- [x] „Vorlage neu laden“, Layout/Entwurf ex- und importieren stehen unter „Erweitert“, jeweils mit Erklärsatz.
+
+### H50 · Dokumente nach Art gliedern, Weiterlernen sinnvoller
+**Branch:** `claude/project-thread-0gh2hc` · Wunsch Michael 19.12.
+
+- [x] `server/ordnung.py` ordnet jede Kursdatei einer Art zu (Vorlesung, Übung, Altklausur, Organisatorisches, …), allein aus Pfad und Dateiname, für alle Kurse gleich. Nichts wird verschoben.
+- [x] Der Tab „Dokumente“ zeigt Kacheln je Art mit Anzahl, Stand und Neuem; die Liste folgt nach dem Klick. „Offiziell/Eigene“ entfällt als oberste Ebene, eigene Dateien tragen die Marke „eigen“.
+- [x] Vorlesungen und Übungen sind nach Nummer, Altklausuren nach Jahr und Termin sortiert; Lösungen stehen hinter ihrem Blatt bzw. ihrer Klausur und tragen die Marke „Lösung“.
+- [x] „Weiterlernen“ schlägt zuerst Vorlesungen und Übungen aus ILIAS vor und lässt sich mit × überspringen.
+
+### H51 · Dokumente: Mehrfachauswahl und gemeinsames Zuordnen
+**Branch:** `claude/project-thread-0gh2hc` · Wunsch Michael 19.12.
+
+- [x] Im Tab „Dokumente“ lassen sich Dateien markieren („Auswählen“): einzeln, als Bereich mit Shift-Klick, je Gruppe oder alle in der Ansicht. Das Auswahlfeld (rund, blau) ist vom Erledigt-Haken (eckig, grün) getrennt.
+- [x] Die Auswahl wird gemeinsam einer Art zugeordnet (`PATCH /api/studyhub/rubrik`, bis 1000 Pfade). Das gilt nur in der Anzeige und für ILIAS-Dateien ebenso; „Automatisch“ nimmt die Wahl zurück. Die Wahl zieht bei Umbenennen und Einsortieren mit.
+- [x] Der Erledigt-Haken ist mittig (Browser-Standard-Innenabstand des Buttons entfernt).
+
+### H54 · Probeklausur-Übersicht mit Kacheln
+**Branch:** `claude/probeklausur-kacheln-h52` · Wunsch Michael 19.12.
+
+- [x] Jeder gespeicherte Entwurf eines Kurses ist eine eigene Probeklausur (`save_exam_draft` überschreibt nicht mehr, bis 30, Duplikate nur einmal).
+- [x] Kachel je Probeklausur: Aufgabenzahl, Fortschritt der laufenden Klausur, bestes und letztes Ergebnis in Prozent, Anzahl Versuche.
+- [x] Knopf je Kachel: „Starten“, „Fortsetzen“ oder „Nochmal“; gesperrt, solange eine andere läuft oder der Entwurf nicht zum Layout passt.
+- [x] Ergebnisse je Versuch bleiben im Verlauf (`reader/probeklausur-verlauf.json`).
+
+### H55 · ecoreps: „Alle abgleichen“ und Hinweis nach der Anmeldung
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. („ich sehe nur FIMA“)
+
+- [x] Knopf „Alle abgleichen“ in Einstellungen › ecoreps (ab zwei Kursen): alle zugeordneten Kurse nacheinander, Anzeige „Kurs n von m“, „Anhalten“ beendet den ganzen Lauf.
+- [x] Fehler eines Kurses stoppen die übrigen nicht und stehen im Ergebnis; abgelaufene Anmeldung beendet den Lauf mit Hinweis zum Neu-Anmelden.
+- [x] Nach der Anmeldung erklärt ein Hinweis, dass StudyHub nichts automatisch lädt und Kurse von Hand hinzugefügt werden.
+- [x] Fehlerbild F41, KI-Einweisung ergänzt.
+
+### H56 · ecoreps: Kurse aus dem Konto übernehmen, Anmelden ohne Kurs
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. („kannst du das nicht ändern?“), Schnittstelle per Mac-Probe 20.12. geprüft
+
+- [x] Anmelden geht ohne eingetragenen Kurs.
+- [x] Nach der Anmeldung und per „Kurse suchen“ liest StudyHub die Kurse des Kontos (`/v2/profile/courses`, nur `active`).
+- [x] Noch nicht zugeordnete Kurse stehen mit vorgeschlagenem Kursordner (passender ILIAS-Kurs, sonst Titel) und „Übernehmen“ in der Karte; abgelaufene mit Hinweis „bei ecoreps reaktivieren“.
+- [x] Scheitert die Kursliste, bleibt die Anmeldung gültig.
+
+### H57 · ecoreps: Eingaben während eines Abgleichs, gesperrte Kapitel, Bremse
+**Branch:** `claude/project-thread-2o1u2u` · Befund Michael 20.12.
+
+- [x] Während eines laufenden Abgleichs lassen sich Kursadresse und Kursordner eintippen und aus der Vorschlagsliste wählen (kein Neuzeichnen bei Fokus im Textfeld).
+- [x] Getippte Werte bleiben nach dem Neuzeichnen stehen; der Fortschritt läuft weiter, sobald das Feld verlassen wird.
+- [x] Gesperrtes Kapitel (HTTP 403) wird übersprungen statt den Kurs als „Anmeldung abgelaufen“ abzubrechen; erst 15 hintereinander gelten als Anmeldeproblem. 401 bleibt Anmeldung.
+- [x] HTTP 429: warten (Retry-After, sonst 5/15/30/60 s) und erneut versuchen.
+- [x] Kurse, die ecoreps als nicht gekauft meldet, lassen sich mit Hinweis übernehmen (QM lud trotzdem).
+- [x] Abgelaufene Anmeldung steht im Protokoll.
+
+### H58 · ecoreps-Videos in kleinerer Qualität
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. („brauche nicht Videos in Full HD“)
+
+- [x] Einstellung „Videoqualität“ (360p, 540p, 720p, beste), Standard 540p; yt-dlp wählt höchstens diese Bildhöhe, sonst das kleinste Format.
+- [x] Gilt für neu geladene Videos; Schalter in der ecoreps-Karte, sobald „Videos herunterladen“ an ist.
+- [x] Fehlt die Stufe (manche Videos ohne 540p), beste bis zur nächsthöheren Stufe statt einer kleineren.
+- [x] HTTP 429: längere Wartezeiten (10/30/60/120 s) und danach dauerhaft langsamer (Pause bis 2 s), weil am Mac nach ~50 s Abgleich trotz Wiederholung Kapitel fehlten.
+
+### H59 · ecoreps: langsamer abrufen, bei Sperre selbst pausieren
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. nach über einstündiger Sperre (Protokoll-Auswertung am Mac)
+
+- [x] Grundtempo 3,5 s je Abruf (~17/min) statt 0,15 s.
+- [x] HTTP 429: 1 min, 15 min, dann je 1 h Pause (höchstens 6) am selben Kapitel, Hinweis „Pause bis HH:MM“ in der Karte; „Anhalten“ beendet auch die Pause.
+- [x] Hält die Sperre an, endet der Lauf mit gespeichertem Stand („ecoreps sperrt weiter“), auch bei „Alle abgleichen“ (keine weiteren Kurse).
+- [x] Verbindungsfehler (ETIMEDOUT) einmal nach 15 s wiederholt.
+
+### H60 · Klausurmodus und Sofortfeedback
 
 - [x] Vor dem Start zwischen zeitgesteuerter Klausur und Übung mit Sofortfeedback wählen.
 - [x] Im Übungsmodus zeigt „Antwort prüfen“ den Lösungsweg nur zur gerade beantworteten Aufgabe.
@@ -497,6 +577,10 @@ Kapitel-PDFs entstehen aus diesen Bildern mit eigener Vorlage, Videokarten an ih
 - [x] Kursseite: Weiter und Zurück je Kapitel, Tasten N, P und E
 - [x] Anmeldefenster kommt nach vorn (lag hinter StudyHub); „Fenster zeigen“, solange die Anmeldung läuft
 - [x] Chrome läuft auf Apple-Chips nativ statt unter Rosetta; die Anmeldeseite blieb sonst minutenlang weiß
+- [x] ecoreps-Paket: „Paket sichern“ (ZIP ohne Kompression mit Rohdaten, PDFs, Original-Videos, Manifest mit SHA-256; Positivliste, nie Browserprofil, Cookies oder Schlüssel) und „Paket einlesen“ auf einem zweiten Mac (prüft Hashes, überschreibt nichts, führt Index und Lernstand zusammen, Kursseite neu); `server/ecoreps/takeout.py`
+- [x] Zuordnung Vorlesung ↔ ecoreps-Kapitel („Dazu passt ecoreps 04 …“ unter der Datei im Tab Dokumente): von Hand oder per KI-Vorschlag (nur nach Klick gespeichert), Schlüssel Inhaltshash, reist im Paket mit; neue Andockstelle `dateiHinweise`; `server/ecoreps/zuordnung.py`
+- [ ] Am Mac: Zuordnung im echten Kurs ausprobieren (Auswahl, KI-Vorschlag, „Im Kurs öffnen“)
+- [ ] Am Mac: Paket sichern und auf einem zweiten Rechner einlesen (echte Videos, Zip64 über 4 GB)
 - [ ] Am Mac: einmal mit echtem Konto über das neue Fenster anmelden
 - [ ] E (Teil 2): Abgleich, Anmeldung und Einstellungen aus `app.py` in den Baustein umziehen
 

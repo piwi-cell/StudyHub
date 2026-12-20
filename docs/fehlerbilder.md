@@ -282,7 +282,37 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Ursache:** Für den Kurs fehlt die Vorlage oder ihr aktuelles Aufgabenformat passt nicht zum gespeicherten Entwurf.
 - **Lösung:** Die Altklausur oder das Mock-Examen durch einen verbundenen KI-Client auswerten lassen und Layout samt Entwurf speichern. Danach im Kurs die Vorlage neu laden.
 
-### F39 · Probeklausur zeigt Feedback erst nach Abgabe
+### F39 · ecoreps-Paket lässt sich nicht einlesen
+- **Erkennung:** `kein StudyHub-ecoreps-Paket`, `neueren StudyHub-Fassung`, `ZIP-Datei ist beschädigt` oder `Beschädigt (Hash stimmt nicht)` in Einstellungen › ecoreps.
+- **Ursache:** Falsche Datei, Paket aus einer neueren Version, beim Kopieren abgeschnittene ZIP (über 4 GB, Cloud-Ordner noch nicht fertig synchronisiert) oder einzelne Datei beschädigt.
+- **Lösung:** Paket erneut vollständig kopieren (Größe vergleichen), StudyHub auf dem Zielrechner aktualisieren. Bei Hash-Fehlern lädt der Import den Rest trotzdem; erneut einlesen setzt fort, Vorhandenes bleibt unberührt. Ohne Zielordner werden Videos übersprungen: Zielordner wählen und erneut einlesen.
+
+### F40 · „Dazu passt ecoreps-Kapitel“ fehlt oder der KI-Vorschlag scheitert
+- **Erkennung:** Die Zeile unter der Vorlesung fehlt, oder „Aus der Datei ließ sich kein Text lesen“ beim KI-Vorschlag.
+- **Ursache:** Die Zuordnung hängt am Dateiinhalt: Eine neue Fassung der Datei hat sie nicht mehr. Die Zeile erscheint nur bei lernbaren Dateien (PDF, Folien, Text) in Kursen mit abgeglichenem ecoreps-Kurs. Gescannte PDFs haben keinen Text für die KI.
+- **Lösung:** Kapitel von Hand wählen („ecoreps-Kapitel zuordnen“ beim Darüberfahren) oder neu zuordnen. Ohne Anbieter oder Netz schlägt der KI-Vorschlag fehl; die Handauswahl geht immer.
+
+### F41 · ecoreps lädt nach der Anmeldung nichts oder nur einen Kurs
+- **Erkennung:** Angemeldet, aber keine neuen PDFs; in Einstellungen › ecoreps steht nur ein Kurs (z. B. FIMA).
+- **Ursache:** StudyHub lädt nie von selbst (kein Hintergrund-Job, nicht Teil des ILIAS-Abgleichs). Es gleicht nur Kurse ab, die in `ecoreps/kurse.json` einem Kursordner zugeordnet sind, und nur auf Klick. Die Kursliste des Kontos (`ecoreps/meine-kurse.json`, aus `/v2/profile/courses`) holt StudyHub nach jeder Anmeldung und mit „Kurse suchen“; sie ordnet aber nichts selbst zu. Kurse mit abgelaufenem Zugang (`isPurchased` false) zeigt sie ohne „Übernehmen“: Kapitel ab dem zweiten antworten dort mit 403.
+- **Lösung:** Unter „In deinem ecoreps-Konto“ den Kursordner prüfen und „Übernehmen“ (abgelaufene Kurse erst bei ecoreps reaktivieren, dann „Kurse suchen“), oder Kursadresse (`https://ecoreps.de/courses/course/<kürzel>`) und Kursordner unten eintragen und „Hinzufügen“, dann „Abgleichen“ in der Kurszeile oder ab zwei Kursen „Alle abgleichen“ (`POST /api/ecoreps/abgleich/alle`: nacheinander, Fehler eines Kurses stoppen die übrigen nicht, abgelaufene Anmeldung beendet den Lauf).
+
+### F42 · Eingabefeld in Einstellungen › ecoreps verliert beim Tippen den Fokus
+- **Erkennung:** Während ein ecoreps-Abgleich läuft, springt der Cursor aus „Kursadresse“ oder „Kursordner“, die Vorschlagsliste schließt sich.
+- **Ursache:** Die Karte holt während einer Aufgabe alle 2 Sekunden den Stand und zeichnete die Seite neu.
+- **Lösung:** Seit H57 wartet das Neuzeichnen, solange ein Textfeld den Fokus hat, und übernimmt getippte Werte (`neuZeichnenMitEingaben()` in `ui/studyhub/js/einstellungen.js`). Ältere Fassung: Abgleich fertig laufen lassen oder anhalten, dann eintragen.
+
+### F43 · ecoreps: einzelne Kapitel gesperrt (HTTP 403) oder gebremst (HTTP 429)
+- **Erkennung:** Im Ergebnis „n mit Fehler“, im Protokoll `bei ecoreps gesperrt (HTTP 403), übersprungen` bzw. `gebremst (HTTP 429), warte … s`.
+- **Ursache:** ecoreps sperrt manche Kapitel je Konto (z. B. „Altklausuren nach Thema“, „Lernpläne“, Kurse mit abgelaufenem Zugang); nach rund 30 schnellen Abrufen bremst ecoreps.
+- **Lösung:** Nichts tun: Gesperrte Kapitel werden übersprungen, der Rest lädt. Erst 15 gesperrte Kapitel hintereinander gelten als abgelaufene Anmeldung bzw. gesperrter Kurs (dann neu anmelden oder Kurs bei ecoreps reaktivieren). Bei 429 (ecoreps schickt kein Retry-After) wartet StudyHub 1 Minute, dann 15 Minuten, dann je 1 Stunde (höchstens 6, Hinweis „Pause bis …“ in der Karte) und macht am selben Kapitel weiter; erst danach endet der Lauf mit „ecoreps sperrt weiter“ (Stand gespeichert). Grundtempo seit H59: 3,5 s je Abruf (~17/min), nach jedem 429 doppelt so langsam bis 8 s. Verbindungsfehler (ETIMEDOUT) werden nach 15 s einmal wiederholt. Beobachtet 20.12.: kurze Bremsen ab ~75 Abrufen am Stück, nach ~2.000 Abrufen am Tag über eine Stunde Sperre; große Kurse können sich daher über mehrere Tage verteilen. Vor H57 brach ein einzelnes gesperrtes Kapitel den ganzen Kurs mit „Anmeldung abgelaufen“ ab; neu anmelden half dann nicht. „Kursliste“: `isPurchased` false heißt nicht sicher gesperrt (QM lud am 20.12. trotzdem), solche Kurse lassen sich mit Hinweis übernehmen.
+
+### F44 · ecoreps-Videos brauchen zu viel Platz
+- **Erkennung:** „Videos: weniger als 5 GB frei, Laden angehalten“ oder die Platte läuft voll (QM in voller Auflösung rund 7 GB).
+- **Ursache:** yt-dlp lud bis H58 immer die beste Qualität (meist 1080p).
+- **Lösung:** Einstellungen › ecoreps › „Videoqualität“ (360p, 540p Standard, 720p, beste; fehlt die Stufe, nimmt StudyHub die beste bis zur nächsthöheren, z. B. 720p statt 540p; `einstellungen.json` → `videoqualitaet`). Gilt nur für neu geladene Videos; schon geladene in hoher Qualität löschen und neu abgleichen, falls Platz gebraucht wird. Bereiche einzeln abwählen spart zusätzlich.
+
+### F45 · Probeklausur zeigt Feedback erst nach Abgabe
 - **Erkennung:** `Im Klausurmodus erscheint Feedback erst nach der Abgabe`
 - **Ursache:** Der Versuch wurde als zeitgesteuerte Klausur gestartet. Der Modus gilt für den gesamten Versuch.
 - **Lösung:** Die Klausur abschließen und vor dem nächsten Start „Sofortfeedback“ wählen.

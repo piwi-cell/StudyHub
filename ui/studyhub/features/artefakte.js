@@ -4,7 +4,7 @@
 // Daten: /api/studyhub → details[<Modul>].features.artefakte = { links: [{ id, titel, url, host, notiz, art }] }
 // (server/features/artefakte/, Texte HTML-maskiert). Ein Klick öffnet die Seite im Standardbrowser
 // (POST /api/artefakte/<id>/oeffnen); StudyHub speichert nur den Verweis.
-// Kachel in der Übersicht des Kurses, Abschnitt im Tab „+“ (hinzufügen, entfernen), Seite #/artefakte mit allen
+// Knöpfe im Kopfband des Kurses, Abschnitt im Tab „+“ (hinzufügen, entfernen), Seite #/artefakte mit allen
 // Kursen. Einträge legt auch Claude Desktop über MCP an (add_course_link).
 // =====================================================
 
@@ -24,16 +24,14 @@ function artKnopf(m, l) {
     </li>`;
 }
 
-// Kachel im Tab „Übersicht“ des Kurses
-function widgetArtefakte(m, d) {
+// Kopfband des Kurses: bis zu drei Artefakte als Knöpfe (ein Klick öffnet den Browser), der Rest steht unter „+“
+function chipsArtefakte(m, d) {
   const links = artLinks(d);
-  return `
-    <article class="widget glas">
-      ${widgetKopf("Artefakte & Links", "link", m.id, "bausteine")}
-      ${links.length
-        ? `<ul class="liste-zeilen">${links.map((l) => artKnopf(m, l)).join("")}</ul><p class="klein">Klick öffnet den Browser</p>`
-        : `<p class="klein">Noch nichts hinterlegt. Unter „+“ einen Link eintragen oder Claude Desktop sagen: „Ordne meine Artefakte den Kursen in StudyHub zu.“</p>`}
-    </article>`;
+  const knopf = (l) => `<button class="badge badge-knopf" data-aktion="art-oeffnen" data-modul="${m.id}" data-id="${l.id}"
+    title="${l.url} im Browser öffnen">${icon(l.art === "artefakt" ? "funken" : "link", 14)} ${l.titel}</button>`;
+  const mehr = links.length > 3
+    ? `<a class="badge badge-knopf" href="#/modul/${m.id}/bausteine" title="Alle Artefakte und Links">+${links.length - 3}</a>` : "";
+  return links.slice(0, 3).map(knopf).join("") + mehr;
 }
 
 // Abschnitt im Tab „+“: hinzufügen und entfernen
@@ -53,7 +51,7 @@ function abschnittArtefakte(m, d) {
   return `
     <section class="glas art-neu">
       <h2>${icon("link", 22)} Artefakte & Links</h2>
-      <p>Eigene Claude-Artefakte oder andere Lernseiten für ${m.name} hier ablegen. Sie erscheinen als Knöpfe in der Übersicht; ein Klick öffnet sie im Browser. StudyHub speichert nur den Link, dein Lernstand bleibt im Artefakt.</p>
+      <p>Eigene Claude-Artefakte oder andere Lernseiten für ${m.name} hier ablegen. Sie erscheinen als Knöpfe oben im Kurs; ein Klick öffnet sie im Browser. StudyHub speichert nur den Link, dein Lernstand bleibt im Artefakt.</p>
       ${d.live ? `
         <form data-form="art-neu" data-modul="${m.id}" class="art-form">
           <input class="tutor-feld" name="titel" maxlength="120" placeholder="Titel, z. B. Altklausuren nach Kapiteln" required>
@@ -94,7 +92,7 @@ async function artNeuLaden() {
 FEATURES.register({
   id: "artefakte",
   name: "Artefakte & Links",
-  widgets: [{ id: "artefakte", rang: 18, zeichnen: widgetArtefakte }],
+  kopfChips: [{ id: "artefakte", rang: 20, zeichnen: chipsArtefakte }],
   plusAbschnitte: [{ rang: 20, zeichnen: abschnittArtefakte }],
   seiten: [{ id: "artefakte", name: "Artefakte", icon: "link", zeichnen: seiteArtefakte }],
   aktionen: {

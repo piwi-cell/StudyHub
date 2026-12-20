@@ -19,6 +19,7 @@ import json
 import re
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import core
@@ -137,6 +138,15 @@ def set_logged_in(on: bool) -> None:
     save_raw(login_file(), {"angemeldet": on})
 
 
+def save_my_courses(courses: list[dict]) -> None:
+    """Kursliste des ecoreps-Kontos merken (nur Kürzel, Titel, freigeschaltet); ein Schreiber (Hintergrund-Aufgabe)."""
+    save_raw(tech_dir() / "meine-kurse.json", {"zeit": time.time(), "kurse": courses})
+
+
+def my_courses() -> dict | None:
+    return load_raw(tech_dir() / "meine-kurse.json")
+
+
 def logged_in() -> bool | None:
     """None: unbekannt (Profil aus einer älteren Fassung)."""
     return (load_raw(login_file()) or {}).get("angemeldet")
@@ -190,7 +200,10 @@ def save_index(slug: str, index: dict) -> None:
     save_raw(tech_dir() / _slug(slug) / "index.json", index)
 
 
-SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}, "videolink": "kursseite"}
+SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}, "videolink": "kursseite",
+            "videoqualitaet": "540"}
+# videoqualitaet: höchste Bildhöhe der geladenen Videos ("360", "540", "720", "beste"); 540p spart Platz, Folien
+# bleiben lesbar
 # videos_aus: {kurs: [Bereichstitel]} – Bereiche, deren Videos nicht geladen werden (Speicher begrenzen)
 
 

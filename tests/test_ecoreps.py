@@ -1001,3 +1001,292 @@ def test_second_click_shows_open_login_window(api_client, platform_calls, monkey
     assert platform_calls[-1] == ("show_browser", str(fetch.profile_dir()))
     done.set()
     jobs._thread.join(10)
+
+
+def test_job_sync_all_runs_courses_in_order(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.set_course_folder("kaputt", "Analysis")
+    store.set_course_folder("zweit", "VWL")
+    seen = []
+
+    class Context:
+        def __init__(self, slug):
+            self.slug = slug
+
+        def __enter__(self):
+            seen.append(self.slug)
+            if self.slug == "kaputt":
+                raise RuntimeError("Netz weg")
+            return FakeClient()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Context)
+    done = []
+    assert jobs.start_sync_all(on_done=lambda: done.append(1))
+    _wait_for_job()
+    result = jobs.status()["aufgabe"]["ergebnis"]
+    assert seen == ["demo", "kaputt", "zweit"]  # Fehler eines Kurses hält die übrigen nicht auf
+    assert result["kurse"] == 2 and len(result["neu"]) == 4 and done == [1]
+    assert result["fehler"] == ["kaputt: Netz weg"]
+    assert jobs.status()["aufgabe"]["fortschritt"]["kurse"] == 3
+
+
+def test_job_sync_all_stops_on_expired_login(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.set_course_folder("zweit", "VWL")
+    seen = []
+
+    class Expired:
+        def __init__(self, slug):
+            seen.append(slug)
+
+        def __enter__(self):
+            raise fetch.LoginRequired()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Expired)
+    assert jobs.start_sync_all()
+    _wait_for_job()
+    assert seen == ["demo"] and jobs.status()["aufgabe"]["anmelden"] is True
+
+
+def test_job_sync_all_needs_courses():
+    assert jobs.start_sync_all() is False
+
+
+def test_api_ecoreps_sync_all(api_client):
+    assert api_client.post("/api/ecoreps/abgleich/alle").status_code == 403
+    # Demo-Modus (Tests): kein Abruf
+    assert api_client.post("/api/ecoreps/abgleich/alle", headers=AUTH).status_code == 400
+
+
+PROFILE_COURSES = [
+    {"_id": "1", "url_slug": "fima", "title": "FIMA", "active": True, "isPurchased": True},
+    {"_id": "2", "url_slug": "grundlagen-der-vwl", "title": "Grundlagen der VWL", "active": True, "isPurchased": False},
+    {"_id": "3", "url_slug": "angebot", "title": "Nur Angebot", "active": False, "isPurchased": False},
+    {"_id": "4", "url_slug": "../x", "title": "Kaputt", "active": True},
+    {"_id": "5", "url_slug": "analysis", "title": "Analysis", "active": True, "isPurchased": True},
+]
+
+
+def test_parse_my_courses_keeps_account_courses_only():
+    assert fetch.parse_my_courses(PROFILE_COURSES) == [
+        {"slug": "analysis", "titel": "Analysis", "offen": True},
+        {"slug": "fima", "titel": "FIMA", "offen": True},
+        {"slug": "grundlagen-der-vwl", "titel": "Grundlagen der VWL", "offen": False},
+    ]
+    assert fetch.parse_my_courses({"fehler": 1}) == []
+
+
+def _fake_account_client(monkeypatch, seen):
+    class Context:
+        def __init__(self, slug):
+            seen.append(slug)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def my_courses(self):
+            return fetch.parse_my_courses(PROFILE_COURSES)
+
+    monkeypatch.setattr(fetch, "Client", Context)
+
+
+def test_job_course_list_shows_unassigned_courses(monkeypatch):
+    seen = []
+    _fake_account_client(monkeypatch, seen)
+    assert jobs.start_course_list()
+    _wait_for_job()
+    assert seen == [fetch.ENTRY_SLUG]  # noch kein Kurs eingetragen: bekannter Einstieg
+    assert jobs.status()["aufgabe"]["ergebnis"] == {"kurse": 3}
+
+    store.set_course_folder("fima", "FIMA")
+    status = jobs.status()
+    assert [c["slug"] for c in status["verfuegbar"]] == ["analysis", "grundlagen-der-vwl"]
+    assert status["kursliste_zeit"]
+
+
+def test_job_login_without_course_reads_course_list(monkeypatch):
+    seen, logins = [], []
+    _fake_account_client(monkeypatch, seen)
+    monkeypatch.setattr(fetch, "login", lambda slug, progress: logins.append(slug) or "abc123…")
+    assert jobs.start_login()
+    _wait_for_job()
+    assert logins == [fetch.ENTRY_SLUG] and jobs.status()["aufgabe"]["ergebnis"] == {"nutzer": "abc123…"}
+    assert len(jobs.status()["verfuegbar"]) == 3
+
+
+def test_job_login_survives_failing_course_list(monkeypatch):
+    class Broken:
+        def __init__(self, slug):
+            pass
+
+        def __enter__(self):
+            raise fetch.EcorepsError("ecoreps antwortet mit HTTP 500")
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Broken)
+    monkeypatch.setattr(fetch, "login", lambda slug, progress: "abc123…")
+    store.set_course_folder("demo", "FIMA")
+    assert jobs.start_login()
+    _wait_for_job()
+    assert jobs.status()["aufgabe"]["fehler"] is None and jobs.status()["verfuegbar"] == []
+
+
+def test_api_ecoreps_course_list(api_client):
+    assert api_client.post("/api/ecoreps/kursliste").status_code == 403
+    assert api_client.post("/api/ecoreps/kursliste", headers=AUTH).status_code == 400  # Demo-Modus
+    assert api_client.post("/api/ecoreps/anmelden", headers=AUTH, json={}).status_code == 400  # Demo-Modus
+
+
+class LockedClient(FakeClient):
+    """Kapitel in locked antworten mit HTTP 403 (bei ecoreps gesperrt)."""
+
+    def __init__(self, locked, **kwargs):
+        super().__init__(**kwargs)
+        self.locked = set(locked)
+
+    def chapter(self, chapter_id):
+        if chapter_id in self.locked:
+            raise fetch.Forbidden()
+        return super().chapter(chapter_id)
+
+
+def test_sync_skips_locked_chapter():
+    store.set_course_folder("demo", "FIMA")
+    result = pipeline.sync_course("demo", LockedClient({"c2"}))
+    assert len(result["neu"]) == 1 and len(result["fehler"]) == 1 and "HTTP 403" in result["fehler"][0]
+
+
+def test_sync_many_locked_chapters_means_login(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    monkeypatch.setattr(pipeline, "MAX_FORBIDDEN_IN_ROW", 2)
+    with pytest.raises(fetch.LoginRequired):
+        pipeline.sync_course("demo", LockedClient({"c11", "c111", "c2"}))
+
+
+class _Response:
+    def __init__(self, status, headers=None):
+        self.status, self.headers, self.ok = status, headers or {}, 200 <= status < 300
+
+
+def _client_with(monkeypatch, statuses):
+    monkeypatch.setattr(fetch, "PAUSE", 0)
+    waits = []
+    monkeypatch.setattr(fetch.time, "sleep", waits.append)
+    answers = iter(statuses)
+
+    class Request:
+        def get(self, url, headers, timeout):
+            return next(answers)
+
+    class Context:
+        request = Request()
+
+    client = fetch.Client("demo")
+    client._context = Context()
+    return client, waits
+
+
+def test_get_retries_on_429(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(429, {"retry-after": "7"}), _Response(429), _Response(200)])
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert waits[1:] == [7, fetch.RETRY_WAIT[1]]
+    assert client._pause == min(4 * fetch.PAUSE, fetch.MAX_PAUSE)  # nach zwei 429 dauerhaft langsamer
+
+
+def test_get_maps_401_and_403(monkeypatch):
+    client, _ = _client_with(monkeypatch, [_Response(401), _Response(403)])
+    with pytest.raises(fetch.LoginRequired):
+        client._get("https://app.ecoreps.de/v2/x")
+    with pytest.raises(fetch.Forbidden):
+        client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_video_format_limits_height():
+    assert videos.video_format("540").startswith("bv*[height=540]+ba/bv*[height<=720]+ba/")
+    assert videos.video_format("beste") == videos.video_format("quatsch") == "bv*+ba/b"
+    assert store.load_settings()["videoqualitaet"] == "540"
+
+
+def test_api_video_quality(api_client):
+    answer = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"videoqualitaet": "360"})
+    assert answer.json()["videoqualitaet"] == "360"
+    wrong = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"videoqualitaet": "4k"})
+    assert wrong.status_code == 422
+
+
+def test_get_pauses_on_lasting_block_and_continues(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(429)] * (1 + len(fetch.RETRY_WAIT)) + [_Response(200)])
+    clock = [0.0]
+    monkeypatch.setattr(fetch.time, "time", lambda: clock[0])
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: (waits.append(s), clock.__setitem__(0, clock[0] + s)))
+    notes = []
+    client.notice = notes.append
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert notes and "Pause bis" in notes[0]
+    assert sum(waits) >= fetch.COOLDOWN
+
+
+def test_get_gives_up_after_cooldowns(monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_COOLDOWNS", 1)
+    monkeypatch.setattr(fetch, "COOLDOWN", 10)
+    client, _ = _client_with(monkeypatch, [_Response(429)] * 50)
+    clock = [0.0]
+    monkeypatch.setattr(fetch.time, "time", lambda: clock[0])
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    with pytest.raises(fetch.RateLimited):
+        client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_get_cooldown_ends_on_stop(monkeypatch):
+    client, _ = _client_with(monkeypatch, [_Response(429)] * 50)
+    client.stop = lambda: True
+    with pytest.raises(fetch.RateLimited):
+        client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_get_retries_once_after_network_error(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(200)])
+    calls = []
+    real = client._context.request.get
+
+    def flaky(url, headers, timeout):
+        calls.append(url)
+        if len(calls) == 1:
+            raise RuntimeError("read ETIMEDOUT")
+        return real(url, headers, timeout)
+
+    client._context.request.get = flaky
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert fetch.NETWORK_RETRY_WAIT in waits
+
+
+def test_sync_all_stops_on_lasting_block(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.set_course_folder("zweit", "VWL")
+    seen = []
+
+    class Blocked:
+        def __init__(self, slug):
+            seen.append(slug)
+
+        def __enter__(self):
+            raise fetch.RateLimited()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Blocked)
+    assert jobs.start_sync_all()
+    _wait_for_job()
+    assert seen == ["demo"] and "HTTP 429" in jobs.status()["aufgabe"]["fehler"]

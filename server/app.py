@@ -43,6 +43,7 @@ import goodnotes  # noqa: E402
 import integrations  # noqa: E402
 import library  # noqa: E402
 import markdown_docs  # noqa: E402
+import ordnung  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 import search_index  # noqa: E402
@@ -789,7 +790,8 @@ def studyhub_data() -> dict:
     files = file_infos(mirror_files(), cached)
     status = core.load_state()
     data = studyhub.overview(config, files, cached, studyhub.load_state(), exams=studyhub.load_exams(),
-                             hidden=[file_info(p, cached) for p in mirror_files(True)], contribute=features.overview)
+                             hidden=[file_info(p, cached) for p in mirror_files(True)], contribute=features.overview,
+                             rubriken=studyhub.rubriken())
     # feste Anker (VL03, Ü04 …) wie im Projektpaket und in den MCP-Werkzeugen get_slide/get_task
     files_by_module = [f for detail in data["details"].values() for g in detail["dokumente"] for f in g["dateien"]]
     anchors = projektpaket.anchors_for([f["pfad"] for f in files_by_module])
@@ -803,6 +805,7 @@ def studyhub_data() -> dict:
     data["theme"] = config.get("theme", "system")  # Hell/Dunkel (Einstellungen › Darstellung)
     data["tour_gesehen"] = bool(config.get("tour_gesehen"))  # geführte Tour einmal nach der Einrichtung
     data["zugeklappt"] = config.get("zugeklappt", [])  # eingeklappte Gruppen im Tab „Dokumente“ (app.js)
+    data["rubriken"] = list(ordnung.ARTEN)  # Ziele für „Verschieben nach“ (Mehrfachauswahl im Tab „Dokumente“)
     data["kategorien"] = list(uploads.CATEGORIES)  # Ziele für „Neu einsortieren“ im Tab „Dokumente“
     off = features.off_by_course()
     for detail in data["details"].values():
@@ -883,6 +886,24 @@ def studyhub_kategorie(body: Einsortieren) -> dict:
         studyhub.move_file(body.pfad, neu)
         _after_upload(config)
     return {"ok": True, "pfad": neu}
+
+
+class RubrikWahl(BaseModel):
+    pfade: list[str] = Field(min_length=1, max_length=1000)
+    rubrik: str | None = None  # leer = automatische Zuordnung wiederherstellen
+
+
+@app.patch("/api/studyhub/rubrik", dependencies=[api])
+def studyhub_rubrik(body: RubrikWahl) -> dict:
+    """Art (Vorlesung, Übung, …) für mehrere Dateien auf einmal wählen. Gilt nur in der Anzeige: Dateien bleiben
+    liegen (ILIAS-Dateien lassen sich ohnehin nicht verschieben), die Wahl bleibt auch nach dem Abgleich."""
+    for pfad in body.pfade:
+        mirror_path(pfad)
+    try:
+        count = studyhub.set_rubrik(body.pfade, body.rubrik)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"ok": True, "anzahl": count}
 
 
 class KlausurUpdate(BaseModel):
@@ -1056,12 +1077,17 @@ def ecoreps_course_remove(kurs: str) -> dict:
     return {"ok": True}
 
 
+class EcorepsLogin(BaseModel):
+    kurs: str | None = None  # ohne Kurs: erster eingetragener Kurs bzw. ein bekannter Einstieg
+
+
 @app.post("/api/ecoreps/anmelden", dependencies=[api])
-def ecoreps_login(body: EcorepsCourse) -> dict:
-    """Öffnet ein Browserfenster für die Anmeldung bei ecoreps (StudyHub sieht kein Passwort)."""
+def ecoreps_login(body: EcorepsLogin) -> dict:
+    """Öffnet ein Browserfenster für die Anmeldung bei ecoreps (StudyHub sieht kein Passwort).
+    Danach holt StudyHub die Kursliste des Kontos (Status-Feld „verfuegbar“)."""
     if DEMO:
         raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
-    slug = _ecoreps_slug(body.kurs)
+    slug = _ecoreps_slug(body.kurs) if body.kurs else None
     if ecoreps.jobs.login_running():  # zweiter Klick: das offene Fenster zeigen
         return {"ok": True, "fenster": ecoreps.fetch.show_login_window()}
     if not ecoreps.jobs.start_login(slug):
@@ -1082,10 +1108,61 @@ def ecoreps_sync(body: EcorepsCourse) -> dict:
     return {"gestartet": True}
 
 
+@app.post("/api/ecoreps/abgleich/alle", dependencies=[api])
+def ecoreps_sync_all() -> dict:
+    """Alle zugeordneten ecoreps-Kurse nacheinander abgleichen."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.store.course_folders():
+        raise HTTPException(400, "Noch kein ecoreps-Kurs zugeordnet")
+    if not ecoreps.jobs.start_sync_all(on_done=lambda: _after_upload(core.load_config())):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"gestartet": True}
+
+
+@app.post("/api/ecoreps/kursliste", dependencies=[api])
+def ecoreps_course_list() -> dict:
+    """Kursliste des ecoreps-Kontos neu holen (braucht eine gültige Anmeldung)."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_course_list():
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"gestartet": True}
+
+
 @app.post("/api/ecoreps/stopp", dependencies=[api])
 def ecoreps_stop() -> dict:
     """Laufenden Abgleich nach dem aktuellen Kapitel beenden."""
     ecoreps.jobs.stop()
+    return {"ok": True}
+
+
+class EcorepsPackageExport(BaseModel):
+    ziel: str | None = None  # Ordner oder .zip-Datei; ohne Angabe: Downloads
+    videos: bool = True
+
+
+@app.post("/api/ecoreps/paket/export", dependencies=[api])
+def ecoreps_package_export(body: EcorepsPackageExport) -> dict:
+    """ecoreps-Bestand (Rohdaten, PDFs, Videos) als ZIP sichern; nur eigene Sicherung, ohne Login-Daten."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_export(body.ziel, body.videos):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"ok": True}
+
+
+class EcorepsPackageImport(BaseModel):
+    pfad: str
+
+
+@app.post("/api/ecoreps/paket/import", dependencies=[api])
+def ecoreps_package_import(body: EcorepsPackageImport) -> dict:
+    """ecoreps-Paket (ZIP) von einem anderen Rechner einlesen: danach ohne Download lesbar."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_import(body.pfad, on_done=lambda: _after_upload(core.load_config())):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
     return {"ok": True}
 
 
@@ -1094,6 +1171,7 @@ class EcorepsSettings(BaseModel):
     abschrift: bool | None = None
     videos: bool | None = None
     videolink: Literal["kursseite", "studyhub", "video"] | None = None
+    videoqualitaet: Literal["360", "540", "720", "beste"] | None = None
 
 
 @app.patch("/api/ecoreps/einstellungen", dependencies=[api])

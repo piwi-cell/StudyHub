@@ -30,6 +30,8 @@
   /* --- Akzent Dunkelgrün --- */
   --gruen-dunkel: #1F3D2E;
   --gruen: #2F5A44;
+  --auswahl: #2F6FB5;      /* Mehrfachauswahl (Tab „Dokumente“), bewusst nicht grün wie „erledigt“ */
+  --auswahl-rgb: 47, 111, 181;
   --gruen-hell: #E3ECE5;
 
   /* --- Statusfarben --- */
@@ -110,6 +112,8 @@
     /* Grün: --gruen-dunkel ist meist Text auf --gruen-hell → hier hell auf dunkel */
     --gruen-dunkel: #A8D2B8;
     --gruen: #5E9C7B;
+    --auswahl: #5B9BDB;
+    --auswahl-rgb: 91, 155, 219;
     --gruen-hell: #23382D;
     --akzent-flaeche: #2F5A44;
     --akzent-flaeche-2: #3C6E54;
@@ -154,6 +158,8 @@
     /* Grün: --gruen-dunkel ist meist Text auf --gruen-hell → hier hell auf dunkel */
     --gruen-dunkel: #A8D2B8;
     --gruen: #5E9C7B;
+    --auswahl: #5B9BDB;
+    --auswahl-rgb: 91, 155, 219;
     --gruen-hell: #23382D;
     --akzent-flaeche: #2F5A44;
     --akzent-flaeche-2: #3C6E54;
@@ -776,6 +782,13 @@ main:focus, main:focus-visible { outline: none; }
 .modul-kopf h1 { font-size: var(--gr-hero); }
 .modul-kopf-infos { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .modul-fortschritt { display: flex; align-items: center; gap: 10px; flex-shrink: 0; line-height: 1.25; }
+.modul-kopf-rechts { display: flex; align-items: center; justify-content: flex-end; flex-wrap: wrap; gap: 12px 20px; }
+/* Kopfband: „Weiterlernen“ zeigt den Titel des nächsten Eintrags, gekürzt */
+.weiter-gruppe { display: flex; align-items: center; gap: 6px; }
+.weiter-knopf { max-width: 340px; text-align: left; }
+.weiter-text { display: flex; flex-direction: column; min-width: 0; line-height: 1.2; }
+.weiter-titel { font-weight: 600; }
+.weiter-ziel { font-size: var(--gr-mini); opacity: .8; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* --- Tabbar mit zwei Gruppen --- */
 .tabbar {
@@ -1218,6 +1231,7 @@ body.ablegen::after {
 .dok-eintrag .dok-zeile { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; padding: 0; }
 .abhaken {
   display: grid;
+  padding: 0; /* Browser-Standard für button (ca. 6px) schob das Häkchen nach rechts */
   place-items: center;
   flex: none;
   width: 26px;
@@ -1243,13 +1257,24 @@ body.ablegen::after {
 .dok-quelle-kopf.klapp-kopf { display: flex; width: 100%; padding: 4px 0; }
 .dok-quelle-kopf h2 { display: flex; align-items: center; gap: 6px; }
 .dok-gruppe-aktionen { display: flex; gap: 8px; margin: 4px 0 8px; }
-.dok-stand { margin: -8px 4px 0; }
+.dok-stand { margin: 0 4px 0 0; }
+/* Eine Werkzeugzeile über den Dateien: Zählung, Filter, Symbolknöpfe */
+.dok-leiste { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.dok-leiste .dok-aktionen { margin-left: auto; }
+.dok-aktionen .icon-knopf { color: var(--ink); }
+.dok-aktionen .icon-knopf:disabled { opacity: .6; cursor: progress; }
+.dok-aktionen .icon-knopf:disabled .icon { animation: drehen .9s linear infinite; }
 .kategorie-wahl { font: inherit; font-size: .85em; min-height: 30px; max-width: 150px; padding: 0 8px; border-radius: var(--r-pille);
   border: 1px solid var(--trenner); background: transparent; color: var(--body); cursor: pointer; }
 .dok-quelle-kopf h2 { font-size: 1.35em; }
 .dok-quelle .dok-gruppe-kopf h2 { font-size: 1em; color: var(--body); }
 .dok-ausblenden { opacity: .45; transition: opacity var(--dauer) var(--ease); }
 .dok-eintrag:hover .dok-ausblenden, .dok-ausblenden:focus-visible { opacity: 1; }
+.ecoreps-zuordnung { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0 12px 8px 88px; }
+.ecoreps-mini { min-height: 28px; padding: 0 10px; font-size: .85em; }
+.ecoreps-zu-feld { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; flex-basis: 100%; }
+.ecoreps-zu-leer { opacity: 0; transition: opacity var(--dauer) var(--ease); }
+.dok-eintrag:hover .ecoreps-zu-leer, .ecoreps-zu-leer:focus-within { opacity: 1; }
 .dok-ausgeblendet { margin-top: 8px; }
 .dok-ausgeblendet .bereich-kopf { display: flex; align-items: center; gap: 10px; width: 100%; color: var(--muted); }
 .dok-ausgeblendet .bereich-titel { color: var(--body); }
@@ -1647,6 +1672,7 @@ textarea.eingabe { resize: vertical; min-height: 240px; line-height: 1.55; }
 
 /* Klausurtermin im Modulkopf */
 .badge-knopf { cursor: pointer; border: 0; font-family: inherit; font-size: var(--gr-mini); font-weight: 600; color: inherit; }
+a.badge-knopf { text-decoration: none; }
 .badge-knopf:hover { background: rgba(var(--heben), .9); }
 .badge-edit input { font-family: inherit; font-size: var(--gr-mini); border: 0; background: transparent; color: var(--ink); }
 
@@ -1689,6 +1715,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .einst-rechts { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; max-width: 100%; }
 .einst-form { display: flex; gap: 8px; flex-wrap: wrap; }
 .einst-form .tutor-feld { flex: 1; min-width: 160px; max-width: 100%; }
+.einst-form .eco-konto-titel { flex-basis: 100%; }
 .einst-form-zugang .pille { min-height: 40px; }
 .einst-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .einst-unter {
@@ -2120,20 +2147,49 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-fehler-eintrag.ist-erledigt { opacity: .6; }
 .reader-fehler-eintrag p { margin: 0 0 2px; }
 
+/* Probeklausur: Kopfleiste und eingeklappte Werkzeuge */
+.klausur-leiste { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; padding: 8px 0; }
+.klausur-erweitert { margin-top: 16px; }
+.klausur-erweitert > summary { cursor: pointer; color: var(--muted); }
+.klausur-werkzeug { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
+.klausur-werkzeug .knopf-hell { cursor: pointer; }
+.kachel progress { width: 100%; }
+
+
+/* Tab „Dokumente“: Kacheln nach Art, Pfad und Abschnitte bei Filter */
+.art-raster { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); gap: 12px; }
+.art-kachel { padding: 16px; min-height: 120px; text-decoration: none; color: inherit; }
+.art-icon { display: inline-grid; place-items: center; color: var(--gruen); }
+.dok-krumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 4px; }
+.dok-krumen h2 { font-size: 1.35em; }
+.dok-art + .dok-art { margin-top: 20px; }
+.dok-art-titel { font-size: 1.2em; margin-bottom: 4px; }
+
+/* Mehrfachauswahl im Tab „Dokumente“: rund und blau, damit es nicht mit dem Erledigt-Haken (eckig, grün) verwechselt wird */
+.auswahl-box {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%;
+  border: 2px solid rgba(var(--tint), .35); background: var(--glas-stark); color: #fff; cursor: pointer;
+}
+.auswahl-box[aria-checked="true"] { background: var(--auswahl); border-color: var(--auswahl); }
+.auswahl-box:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.dok-eintrag.ist-gewaehlt { background: rgba(var(--auswahl-rgb), .10); border-radius: var(--r-20); }
+.auswahl-leiste {
+  position: sticky; bottom: 16px; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  padding: 10px 16px; border-radius: var(--r-26); box-shadow: var(--schatten-3);
+}
+.auswahl-zahl { margin-right: auto; }
+.auswahl-ziel { display: inline-flex; align-items: center; gap: 8px; font-size: var(--gr-klein); color: var(--muted); }
+.auswahl-ziel select { font: inherit; color: var(--ink); min-height: 36px; padding: 0 10px; border-radius: var(--r-pille);
+  border: 1px solid var(--trenner); background: var(--glas-stark); }
+.auswahl-leiste .pille:disabled { opacity: .5; cursor: default; }
+
 /* Probeklausur */
 .klausur { display: grid; gap: 14px; }
 .klausur-karte { padding: clamp(14px, 2vw, 22px); border-radius: var(--r-20); }
-.klausur-kopf, .klausur-werkzeuge {
+.klausur-kopf {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px;
 }
 .klausur-kopf h2, .klausur-kopf h3 { margin: 0; display: flex; align-items: center; gap: 8px; }
-.klausur-start { display: grid; justify-items: start; gap: 10px; }
-.klausur-start p, .klausur-aufgabe p { margin: 0; }
-.klausur-vorlage > summary { cursor: pointer; font-weight: 600; }
-.klausur-werkzeuge { justify-content: start; margin-top: 12px; }
-.klausur-datei { position: relative; }
-.klausur-datei input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; }
-.klausur-datei:focus-within { outline: 2px solid currentColor; outline-offset: 3px; }
 .klausur-aufgaben { display: grid; gap: 14px; list-style: none; margin: 0; padding: 0; }
 .klausur-aufgabe { display: grid; gap: 10px; }
 .klausur-aufgabe > button, .klausur > button { justify-self: start; }
@@ -2145,3 +2201,4 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .klausur-optionen:disabled .klausur-option { cursor: default; }
 .klausur-aufgabe textarea { width: 100%; resize: vertical; }
 .klausur [data-klausur-speicher]:empty { display: none; }
+.klausur-modus { display: grid; justify-items: start; gap: 6px; margin-block: 12px; }

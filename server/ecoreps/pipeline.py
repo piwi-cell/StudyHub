@@ -18,8 +18,10 @@ import ai
 import core
 import markdown_docs
 from ecoreps import links, parse, render, site, store, transcribe, videos
-from ecoreps.fetch import LoginRequired
+from ecoreps.fetch import Forbidden, LoginRequired, RateLimited
 from ecoreps.store import image_suffix
+
+MAX_FORBIDDEN_IN_ROW = 15  # so viele gesperrte Kapitel hintereinander: eher Anmeldung bzw. Kurs gesperrt
 
 
 def qr_svg(url: str) -> str:
@@ -66,11 +68,14 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
     video_state = {"an": bool(settings["videos"]), "aus": set(settings["videos_aus"].get(slug, [])),
                    "downloader": downloader, "gesehen": set()}
     base = store.tech_dir() / slug
+    forbidden_in_row = 0
     for number, (column, chapter, parents) in enumerate(entries, 1):
         if stop():
             break
         if progress:
             progress(number, len(entries), _folder_name(chapter))
+            client.notice = (lambda text, n=number: progress(n, len(entries), text))
+        client.stop = stop
         known = index.get(chapter.id, {})
         listed = chapter.changed_at  # Änderungsstand laut Kursstruktur (parse_chapter überschreibt ihn)
         try:
@@ -80,6 +85,7 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 raw = client.chapter(chapter.id)
                 store.save_raw(raw_file, raw)
             parse.parse_chapter(raw, chapter)
+            forbidden_in_row = 0
             if video_state["an"] and not stop():  # Videos vor dem Satz: die Karte verlinkt dann gleich lokal
                 name = _folder_name(chapter)
                 shown = (lambda done, total, _title, n=number, name=name:
@@ -122,9 +128,16 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             index[chapter.id] = {"stand": listed, "satz": key, "pdf": relative}
             _save_markdown(course, column, chapter, texts, pdf_file, f"{folder}/{relative}")
             _note(result, chapter, note)
-        except (LoginRequired, transcribe.AbortError):
+        except (LoginRequired, RateLimited, transcribe.AbortError):
             store.save_index(slug, index)
             raise
+        except Forbidden as error:  # einzelnes Kapitel gesperrt (z. B. Altklausuren, Lernpläne): überspringen
+            forbidden_in_row += 1
+            result["fehler"].append(f"{_folder_name(chapter)}: {error}")
+            if forbidden_in_row >= MAX_FORBIDDEN_IN_ROW:
+                store.save_index(slug, index)
+                raise LoginRequired(f"{forbidden_in_row} Kapitel hintereinander gesperrt: Anmeldung abgelaufen "
+                                    "oder Kurs bei ecoreps nicht (mehr) freigeschaltet") from None
         except Exception as error:  # ein kaputtes Kapitel hält den Kurs nicht auf
             message = re.sub(r"\s+", " ", str(error))[:200]
             core.log(f"ecoreps: {_folder_name(chapter)}: {message}")

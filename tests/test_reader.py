@@ -537,6 +537,147 @@ def test_layout_rejects_missing_sources_and_inconsistent_totals(doc):
     assert client.get(url, headers=AUTH).json()["layout"] is None
 
 
+def _layout_config(sections, minutes=30):
+    points = sum(s["anzahl"] * s["punkte_pro_aufgabe"] for s in sections)
+    return exam_layout_model().model_validate({
+        "minuten": minutes, "punkte": points, "abschnitte": sections,
+        "belege": [{"art": "altklausur", "pfad": EXAM, "nachweis": "Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    })
+
+
+def exam_layout_model():
+    from features.reader import exam_layout
+    return exam_layout.Layout
+
+
+def test_mock_exam_grades_multiple_choice_by_key_and_gives_free_text_the_expectation(tmp_path, monkeypatch):
+    from features.reader import mock_exam
+
+    prompts = []
+
+    def complete(provider, system, prompt, schema=None, model=None):
+        prompts.append(prompt)
+        return {"bewertung": [{"urteil": "teilweise", "rueckmeldung": "fast", "musterantwort": "x"}]}
+
+    monkeypatch.setattr(ai, "complete", complete)
+    attempt = {
+        "id": "a", "ende": 0, "abgegeben": True, "bewertung": None,
+        "aufgaben": [
+            {"abschnitt": "A", "frage": "MC", "optionen": ["1", "2", "3"], "richtig": [0, 2], "loesung": "Weil.",
+             "punkte": 4},
+            {"abschnitt": "A", "frage": "MC2", "optionen": ["1", "2"], "richtig": [1], "loesung": "Darum.",
+             "punkte": 4},
+            {"abschnitt": "A", "frage": "MC3", "optionen": ["1", "2"], "richtig": [1], "loesung": "Darum.",
+             "punkte": 4},
+            {"abschnitt": "B", "frage": "Frei", "optionen": [], "richtig": [], "loesung": "Erwartung H0 ablehnen.",
+             "punkte": 10},
+        ],
+        "antworten": ["2,0", "0", "", "Antwort"],
+    }
+    grades = mock_exam._grade(attempt, "claude-abo", None)
+    assert [g["urteil"] for g in grades] == ["richtig", "falsch", "offen", "teilweise"]
+    assert [g["punkte"] for g in grades] == [4, 0, 0, 5]
+    assert grades[0]["musterantwort"].startswith("1, 3.")
+    assert len(prompts) == 1 and "Erwartung H0 ablehnen." in prompts[0]
+    assert "Weil." not in prompts[0] and "MC2" not in prompts[0]
+
+
+def test_exam_layout_draft_survives_only_structurally_matching_changes(tmp_path):
+    from features.reader import exam_layout
+
+    sections = [{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}]
+    assert exam_layout.get(tmp_path, "Statistik") == {"revision": 0, "layout": None}
+    with pytest.raises(ai.AIError, match="Klausurlayout"):
+        exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+            revision=1, aufgaben=[{"abschnitt": "A", "frage": "?", "loesung": "!"}]))
+    source = core.MIRROR_DIR / EXAM
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"%PDF-1.4 test")
+    update = exam_layout.LayoutUpdate(revision=0, layout=_layout_config(sections))
+    exam_layout.save(tmp_path, "Statistik", update, [source])
+    exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+        revision=1, aufgaben=[{"abschnitt": "A", "frage": "?", "loesung": "!"}]))
+    more_time = exam_layout.LayoutUpdate(revision=1, layout=_layout_config(sections, minutes=60))
+    assert exam_layout.save(tmp_path, "Statistik", more_time, [source])["entwurf"] is True
+    two = [{**sections[0], "anzahl": 2}]
+    restructured = exam_layout.LayoutUpdate(revision=2, layout=_layout_config(two, minutes=60))
+    result = exam_layout.save(tmp_path, "Statistik", restructured, [source])
+    assert result["revision"] == 3 and result["entwurf"] is False
+    with pytest.raises(ai.AIError, match="Revision"):
+        exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+            revision=1, aufgaben=[{"abschnitt": "A", "frage": "?", "loesung": "!"}]))
+
+
+def test_exam_layout_rename_moves_evidence_paths(tmp_path):
+    from features.reader import exam_layout
+
+    source = core.MIRROR_DIR / EXAM
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_bytes(b"%PDF-1.4 test")
+    sections = [{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}]
+    exam_layout.save(tmp_path, "Statistik", exam_layout.LayoutUpdate(
+        revision=0, layout=_layout_config(sections)), [source])
+    exam_layout.rename_course(tmp_path, "Statistik", "Statistik neu")
+    assert exam_layout.get(tmp_path, "Statistik") == {"revision": 0, "layout": None}
+    moved = exam_layout.get(tmp_path, "Statistik neu")["layout"]["belege"][0]["pfad"]
+    assert moved == EXAM.replace("Statistik/", "Statistik neu/", 1)
+
+
+def test_several_drafts_become_tiles_with_history(doc, fake_ai):
+    client = TestClient(app)
+    url = "/api/reader/probeklausur?kurs=Statistik"
+    layout_url = "/api/reader/klausurlayout?kurs=Statistik"
+    draft_url = "/api/reader/klausurentwurf?kurs=Statistik"
+    layout = {
+        "minuten": 45, "punkte": 10,
+        "abschnitte": [{"titel": "Teil A", "format": "multiple-choice", "anzahl": 1, "punkte_pro_aufgabe": 10}],
+        "belege": [{"art": "altklausur", "pfad": EXAM, "seite": 1, "nachweis": "Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }
+    client.put(layout_url, headers=AUTH, json={"revision": 0, "layout": layout})
+
+    def task(frage):
+        return {"abschnitt": "Teil A", "frage": frage, "optionen": ["3", "4"], "richtig": [1], "loesung": "4."}
+
+    first = client.put(draft_url, headers=AUTH, json={"revision": 1, "titel": "Klausur 2024", "aufgaben": [task("A?")]})
+    again = client.put(draft_url, headers=AUTH, json={"revision": 1, "aufgaben": [task("A?")]})
+    assert len(first.json()["entwuerfe"]) == 1 and len(again.json()["entwuerfe"]) == 1
+    client.put(draft_url, headers=AUTH, json={"revision": 1, "aufgaben": [task("B?")]})
+    tiles = client.get(url, headers=AUTH).json()["kacheln"]
+    assert [t["titel"] for t in tiles] == ["Klausur 2024", "Probeklausur 2"]
+    assert all(t["passt"] and t["versuche"] == 0 and t["bester"] is None for t in tiles)
+
+    wrong = _post(client, url, layout_revision=1, entwurf_id="gibtsnicht")
+    assert wrong.status_code == 400
+    started = _post(client, url, layout_revision=1, entwurf_id=tiles[0]["id"]).json()["versuch"]
+    running = client.get(url, headers=AUTH).json()["kacheln"][0]
+    assert running["laufend"] and running["beantwortet"] == 0
+    finish = "/api/reader/probeklausur/auswerten?kurs=Statistik"
+    assert _post(client, finish, id=started["id"], antworten=["0"]).status_code == 200
+    retry = _post(client, url, layout_revision=1, entwurf_id=tiles[0]["id"]).json()["versuch"]
+    assert _post(client, finish, id=retry["id"], antworten=["1"]).status_code == 200
+    done = client.get(url, headers=AUTH).json()["kacheln"]
+    assert (done[0]["versuche"], done[0]["bester"], done[0]["letzter"], done[0]["laufend"]) == (2, 100, 100, False)
+    assert done[1]["versuche"] == 0
+    # Ohne Angabe gewinnt der neueste Entwurf.
+    newest = _post(client, url, layout_revision=1).json()["versuch"]
+    assert newest["entwurf_id"] == done[1]["id"]
+
+
+def test_legacy_single_draft_still_counts_as_a_tile(tmp_path):
+    from features.reader import exam_layout
+
+    task = {"abschnitt": "A", "frage": "?", "optionen": [], "richtig": [], "loesung": "!"}
+    layout = _layout_config([{"titel": "A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}])
+    core.save_json(tmp_path / exam_layout.FILE_NAME, {"Statistik": {
+        "revision": 1, "layout": layout.model_dump(mode="json"), "entwurf": [task]}})
+    public = exam_layout.public(tmp_path, "Statistik")
+    assert public["entwurf"] and [d["id"] for d in public["entwuerfe"]] == ["alt"]
+    exam_layout.save_draft(tmp_path, "Statistik", exam_layout.Draft(
+        revision=1, titel="Neu", aufgaben=[{**task, "frage": "??"}]))
+    assert [d["titel"] for d in exam_layout.public(tmp_path, "Statistik")["entwuerfe"]] == ["Entwurf", "Neu"]
+
 @pytest.mark.parametrize("modus", ["klausur", "sofort"])
 def test_exam_feedback_mode_controls_when_solutions_and_mistakes_appear(doc, fake_ai, modus):
     import mcp_server

@@ -11,6 +11,8 @@ from features.reader import exam_layout, logic
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
+HISTORY_FILE = "probeklausur-verlauf.json"
+MAX_HISTORY = 200
 
 
 def current(data_dir: Path, course: str) -> dict | None:
@@ -30,18 +32,22 @@ def start(data_dir: Path, course: str, minutes: int, files: list[Path]) -> dict:
     return _start_attempt(data_dir, course, minutes, [pool[task] for task in chosen])
 
 
-def start_from_layout(data_dir: Path, course: str, config: dict, revision: int, mode: str = "klausur") -> dict:
+def start_from_layout(data_dir: Path, course: str, config: dict, revision: int, draft_id: str | None = None,
+                      *, mode: str = "klausur") -> dict:
     if revision != config["revision"]:
         raise ai.AIError("Das Klausurlayout wurde geändert. Lade es neu, bevor du startest.")
-    if not config.get("layout") or not config.get("entwurf"):
+    if not config.get("layout") or not exam_layout.drafts(config):
         raise ai.AIError("Es fehlt ein belegtes Klausurlayout oder ein passender Entwurf aus dem KI-Client")
+    draft = exam_layout.pick(config, draft_id)
     layout = exam_layout.Layout.model_validate(config["layout"])
-    tasks = exam_layout.ordered_tasks(layout, [exam_layout.Task.model_validate(item) for item in config["entwurf"]])
-    return _start_attempt(data_dir, course, layout.minuten, tasks, revision=revision, points=layout.punkte, mode=mode)
+    tasks = exam_layout.ordered_tasks(layout, [exam_layout.Task.model_validate(item) for item in draft["aufgaben"]])
+    return _start_attempt(data_dir, course, layout.minuten, tasks, revision=revision, points=layout.punkte,
+                          draft=draft, mode=mode)
 
 
 def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict], *,
-                   revision: int | None = None, points: int | None = None, mode: str = "klausur") -> dict:
+                   revision: int | None = None, points: int | None = None, draft: dict | None = None,
+                   mode: str = "klausur") -> dict:
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
@@ -59,6 +65,8 @@ def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict],
         }
         if revision is not None:
             attempt.update(layout_revision=revision, gesamtpunkte=points)
+        if draft is not None:
+            attempt.update(entwurf_id=draft["id"], titel=draft["titel"])
         courses[course] = attempt
         core.save_json(file, courses)
         return attempt
@@ -116,6 +124,7 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
                     rated[i]["fehlerpool"] = True
             attempt["bewertung"] = rated
             core.save_json(file, courses)
+            _record_history(data_dir, current_course, attempt)
             return attempt
 
 
@@ -171,6 +180,39 @@ def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, gr
     verdict = {"rueckmeldung": "", "musterantwort": "", **grade}
     logic.record_mistakes(data_dir, path, [item], [verdict], [answer], attempt_id=attempt["id"])
     return True
+
+def percent(attempt: dict) -> int:
+    rated = attempt["bewertung"]
+    if attempt.get("gesamtpunkte"):
+        return round(100 * sum(item.get("punkte", 0) for item in rated) / attempt["gesamtpunkte"])
+    return round(100 * sum(item["urteil"] == "richtig" for item in rated) / max(1, len(rated)))
+
+
+def _record_history(data_dir: Path, course: str, attempt: dict) -> None:
+    """Je ausgewertetem Versuch eine Zeile; der laufende Versuch selbst wird beim nächsten Start überschrieben."""
+    file = data_dir / HISTORY_FILE
+    with core.locked(file):
+        history = core.load_json(file, {})
+        rows = [row for row in history.get(course, []) if row["id"] != attempt["id"]]
+        rows.append({"id": attempt["id"], "entwurf_id": attempt.get("entwurf_id"), "zeit": time.time(),
+                     "prozent": percent(attempt), "modus": attempt.get("modus", "klausur")})
+        history[course] = rows[-MAX_HISTORY:]
+        core.save_json(file, history)
+
+
+def overview(data_dir: Path, course: str, drafts: list[dict], attempt: dict | None) -> list[dict]:
+    """Eine Kachel je Entwurf: Versuche, bestes und letztes Ergebnis, laufender Versuch."""
+    rows = core.load_json(data_dir / HISTORY_FILE, {}).get(course, [])
+    tiles = []
+    for draft in drafts:
+        own = [row for row in rows if row["entwurf_id"] == draft["id"] and row.get("modus") != "sofort"]
+        running = bool(attempt and attempt.get("entwurf_id") == draft["id"] and attempt["bewertung"] is None)
+        answered = sum(bool(answer.strip()) for answer in attempt["antworten"]) if running else 0
+        tiles.append({**draft, "versuche": len(own), "letzter": own[-1]["prozent"] if own else None,
+                      "bester": max((row["prozent"] for row in own), default=None),
+                      "laufend": running, "beantwortet": answered,
+                      "gesamt": len(attempt["aufgaben"]) if running else draft["aufgaben"]})
+    return tiles
 
 
 def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dict]:
@@ -234,3 +276,10 @@ def rename_course(data_dir: Path, old: str, new: str) -> None:
                         task["pfad"] = core.moved_path(task["pfad"], old, new) or task["pfad"]
                 courses[new] = attempt
                 core.save_json(file, courses)
+    history_file = data_dir / HISTORY_FILE
+    if history_file.exists():
+        with core.locked(history_file):
+            history = core.load_json(history_file, {})
+            if old in history:
+                history[new] = history.pop(old)
+                core.save_json(history_file, history)

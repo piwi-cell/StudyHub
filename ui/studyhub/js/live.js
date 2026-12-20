@@ -144,6 +144,7 @@ LIVE.laden = async function () {
   DATEN.nutzer = { ...daten.nutzer, vorname: null }; // der Server kennt nur die Uni-ID, keinen Vornamen
   DATEN.naechsteKlausur = daten.naechsteKlausur; // null: ILIAS kennt keine Klausurtermine
   DATEN.heuteDran = daten.heuteDran;
+  DATEN.rubriken = studyhub.rubriken || null; // Ziele für „Zuordnen zu“ (Mehrfachauswahl im Tab Dokumente)
   DATEN.kategorien = studyhub.kategorien || []; // Ziele für „Neu einsortieren“ (Tab Dokumente)
   DATEN.semester = daten.semester.length ? daten.semester : [{ id: "meine-kurse", name: "Meine Kurse", status: "aktuell", module: [] }];
   for (const m of DATEN.semester.flatMap((s) => s.module)) m.live = true;
@@ -378,7 +379,7 @@ LIVE.klick = async function (ds) {
       neuZeichnen();
       try {
         const r = await api("/api/projektpaket", { method: "POST", body: { kurs: d.kurs } });
-        zeigeToast(`Projektpaket fertig: ${r.dateien} Dateien, ${r.markdown} als Markdown${r.gescannt ? `, ${r.gescannt} gescannt` : ""} · „Im Finder“`);
+        zeigeToast(`Projektpaket fertig: ${r.dateien} Dateien, ${r.markdown} als Markdown${r.gescannt ? `, ${r.gescannt} gescannt` : ""} · Ordner-Symbol zeigt es im Finder`);
       } catch (fehler) {
         zeigeToast(fehler.message);
       } finally {

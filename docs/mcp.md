@@ -158,6 +158,10 @@ Server dabei auch einmal über stdio wie Claude Desktop).
 
 ## Kursbezogenes Klausurlayout
 
+Das Layout ist das einzige Austauschformat für extern erstellte Probeklausuren. Die Auswertung nutzt
+die mitgelieferte Lösung: Multiple Choice wird über `richtig` bewertet, Freitext mit `loesung` als Erwartung.
+Die API liefert `richtig` und `loesung` nie aus, nur die Musterantwort der Auswertung.
+
 Ein externer MCP-Client kann Klausurlayout und Entwurf an StudyHub übergeben. Er startet dazu mit
 `get_exam_layout(course)` und liest mit `list_files` und `read_file` die verfügbaren Quellen.
 Altklausuren, Mock-Examen und Lernstrategien dürfen im Kurs liegen oder im KI-Client zur Analyse
@@ -170,7 +174,7 @@ nennen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt er nach.
    `anzahl` und `punkte_pro_aufgabe`. Je Beleg stehen `art`, `pfad` für eine Kursdatei oder
    `externe_datei` für ein im Client gelesenes Dokument, optional `seite`, `belegt` (Dauer, Punkte und/oder Abschnitte als `dauer`, `punkte`, `abschnitte`) und `nachweis`.
    Zulässige Belegarten sind `altklausur`, `mock-examen`, `lernstrategie` und `vorgabe`.
-2. `save_exam_draft(course, draft)` übernimmt `{revision, aufgaben}` zur gespeicherten Revision.
+2. `save_exam_draft(course, draft)` übernimmt `{revision, aufgaben, titel?}` zur gespeicherten Revision. Jeder Aufruf legt einen weiteren Entwurf an (bis 30, gleiche Aufgaben nur einmal); jeder erscheint als Kachel in der Probeklausur-Übersicht.
    Pro Aufgabe werden `abschnitt`, `frage` und `loesung` benötigt. Multiple Choice enthält
    zusätzlich `optionen` und `richtig` mit Indizes ab 0. Für die richtige Bewertung müssen die
    generierten Aufgaben und Lösungsschlüssel im KI-Client überprüft werden.
