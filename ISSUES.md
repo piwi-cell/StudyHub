@@ -493,6 +493,14 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Knopf je Kachel: „Starten“, „Fortsetzen“ oder „Nochmal“; gesperrt, solange eine andere läuft oder der Entwurf nicht zum Layout passt.
 - [x] Ergebnisse je Versuch bleiben im Verlauf (`reader/probeklausur-verlauf.json`).
 
+### H55 · ecoreps: „Alle abgleichen“ und Hinweis nach der Anmeldung
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. („ich sehe nur FIMA“)
+
+- [x] Knopf „Alle abgleichen“ in Einstellungen › ecoreps (ab zwei Kursen): alle zugeordneten Kurse nacheinander, Anzeige „Kurs n von m“, „Anhalten“ beendet den ganzen Lauf.
+- [x] Fehler eines Kurses stoppen die übrigen nicht und stehen im Ergebnis; abgelaufene Anmeldung beendet den Lauf mit Hinweis zum Neu-Anmelden.
+- [x] Nach der Anmeldung erklärt ein Hinweis, dass StudyHub nichts automatisch lädt und Kurse von Hand hinzugefügt werden.
+- [x] Fehlerbild F41, KI-Einweisung ergänzt.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

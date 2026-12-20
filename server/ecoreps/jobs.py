@@ -53,23 +53,65 @@ def start_login(slug: str) -> bool:
         slug, progress=lambda text: _state.update(fortschritt={"text": text}))})
 
 
+def _sync_one(slug: str) -> dict:
+    """Einen Kurs abgleichen und den Stand für die Oberfläche festhalten."""
+    def progress(done: int, total: int, title: str):
+        _state["fortschritt"] = {**(_state["fortschritt"] or {}), "fertig": done, "gesamt": total, "kapitel": title}
+
+    with fetch.Client(slug) as client:
+        result = pipeline.sync_course(slug, client, stop=_stop.is_set, progress=progress)
+    counts = {k: len(v) if isinstance(v, list) else v for k, v in result.items()}
+    store.save_raw(store.tech_dir() / slug / "letzter-abgleich.json", {"zeit": time.time(), **counts})
+    return result
+
+
 def start_sync(slug: str, on_done=None) -> bool:
     """on_done(): nach erfolgreichem Abgleich, z. B. neue PDFs in den Zielordner kopieren."""
     store._slug(slug)
 
-    def progress(done: int, total: int, title: str):
-        _state["fortschritt"] = {"fertig": done, "gesamt": total, "kapitel": title}
-
     def work():
-        with fetch.Client(slug) as client:
-            result = pipeline.sync_course(slug, client, stop=_stop.is_set, progress=progress)
-        counts = {k: len(v) if isinstance(v, list) else v for k, v in result.items()}
-        store.save_raw(store.tech_dir() / slug / "letzter-abgleich.json", {"zeit": time.time(), **counts})
+        result = _sync_one(slug)
         if on_done and result["neu"]:
             on_done()
         return result
 
     return _start("abgleich", slug, work)
+
+
+def start_sync_all(on_done=None) -> bool:
+    """Alle zugeordneten Kurse nacheinander abgleichen (eine Aufgabe, „Anhalten“ beendet alle).
+    Fehler eines Kurses stehen im Ergebnis, die übrigen Kurse laufen weiter; eine abgelaufene
+    Anmeldung beendet den ganzen Lauf. on_done() einmal am Ende, wenn etwas neu ist."""
+    slugs = sorted(store.course_folders())
+    if not slugs:
+        return False
+
+    def work():
+        total = {"kapitel": 0, "neu": [], "unveraendert": 0, "fehler": [], "abgeschrieben": 0,
+                 "videos": [], "videos_vorhanden": 0, "kurse": 0}
+        try:
+            for number, slug in enumerate(slugs, 1):
+                if _stop.is_set():
+                    break
+                _state.update(kurs=slug, fortschritt={"kurs_nr": number, "kurse": len(slugs)})
+                try:
+                    result = _sync_one(slug)
+                except fetch.LoginRequired:
+                    raise
+                except Exception as error:
+                    core.log(f"ecoreps: Abgleich {slug} fehlgeschlagen: {error}")
+                    total["fehler"].append(f"{slug}: {error}")
+                    continue
+                total["kurse"] += 1
+                for key, value in result.items():
+                    if key in total:
+                        total[key] = total[key] + value
+        finally:
+            if on_done and total["neu"]:
+                on_done()
+        return total
+
+    return _start("abgleich", "", work)
 
 
 def _package_progress(done: int, total: int, name: str) -> None:
