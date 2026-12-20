@@ -306,3 +306,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** Im Ergebnis „n mit Fehler“, im Protokoll `bei ecoreps gesperrt (HTTP 403), übersprungen` bzw. `gebremst (HTTP 429), warte … s`.
 - **Ursache:** ecoreps sperrt manche Kapitel je Konto (z. B. „Altklausuren nach Thema“, „Lernpläne“, Kurse mit abgelaufenem Zugang); nach rund 30 schnellen Abrufen bremst ecoreps.
 - **Lösung:** Nichts tun: Gesperrte Kapitel werden übersprungen, der Rest lädt. Erst 15 gesperrte Kapitel hintereinander gelten als abgelaufene Anmeldung bzw. gesperrter Kurs (dann neu anmelden oder Kurs bei ecoreps reaktivieren). Bei 429 wartet StudyHub (Retry-After, sonst 5/15/30/60 s) und versucht es erneut. Vor H57 brach ein einzelnes gesperrtes Kapitel den ganzen Kurs mit „Anmeldung abgelaufen“ ab; neu anmelden half dann nicht. „Kursliste“: `isPurchased` false heißt nicht sicher gesperrt (QM lud am 20.12. trotzdem), solche Kurse lassen sich mit Hinweis übernehmen.
+
+### F44 · ecoreps-Videos brauchen zu viel Platz
+- **Erkennung:** „Videos: weniger als 5 GB frei, Laden angehalten“ oder die Platte läuft voll (QM in voller Auflösung rund 7 GB).
+- **Ursache:** yt-dlp lud bis H58 immer die beste Qualität (meist 1080p).
+- **Lösung:** Einstellungen › ecoreps › „Videoqualität“ (360p, 540p Standard, 720p, beste; `einstellungen.json` → `videoqualitaet`). Gilt nur für neu geladene Videos; schon geladene in hoher Qualität löschen und neu abgleichen, falls Platz gebraucht wird. Bereiche einzeln abwählen spart zusätzlich.

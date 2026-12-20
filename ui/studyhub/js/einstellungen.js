@@ -412,6 +412,9 @@ function ecorepsKarte() {
       schalter("eco-abschrift", e.einstellungen.abschrift, "Abschrift durch Claude"))}
     ${zeile("Videos herunterladen", "direkt im Zielordner unter Kursordner/ecoreps/Videos, gegliedert wie die PDFs; Videokarten im PDF und die Kursseite spielen dann das lokale Video. Gehen nie an GoodNotes oder reMarkable. Braucht viel Platz; Bereiche einzeln abwählbar",
       schalter("eco-videos", e.einstellungen.videos, "Videos herunterladen"))}
+    ${e.einstellungen.videos ? zeile("Videoqualität", "gilt für neu geladene Videos; kleiner spart viel Platz, Folien bleiben ab 540p lesbar",
+      `<div class="segment" role="group">${Object.entries({ 360: "360p", 540: "540p", 720: "720p", beste: "beste" }).map(([wert, text]) => `
+      <button class="segment-knopf" data-aktion="live-e-eco-qualitaet" data-wert="${wert}" aria-pressed="${(e.einstellungen.videoqualitaet || "540") === wert}">${text}</button>`).join("")}</div>`) : ""}
     ${zeile("Videokarte im PDF öffnet", "Klick in Vorschau oder Browser, solange StudyHub läuft. Kursseite: Kursordner/ecoreps/Kursseite.html mit allen Kapiteln, Video aufgeklappt",
       `<div class="segment" role="group">${Object.entries({ kursseite: "Kursseite", studyhub: "StudyHub", video: "nur Video" }).map(([wert, text]) => `
       <button class="segment-knopf" data-aktion="live-e-eco-videolink" data-wert="${wert}" aria-pressed="${(e.einstellungen.videolink || "kursseite") === wert}">${text}</button>`).join("")}</div>`)}
@@ -596,6 +599,9 @@ EINSTELLUNGEN.klick = async function (ds) {
       break;
     case "live-e-eco-videolink":
       await ecorepsAktion("/api/ecoreps/einstellungen", { method: "PATCH", body: { videolink: ds.wert } }, "Gilt sofort, auch für vorhandene PDFs");
+      break;
+    case "live-e-eco-qualitaet":
+      await ecorepsAktion("/api/ecoreps/einstellungen", { method: "PATCH", body: { videoqualitaet: ds.wert } }, "Gilt für neu geladene Videos");
       break;
     case "live-e-eco-loesungen":
       await ecorepsAktion("/api/ecoreps/einstellungen", { method: "PATCH", body: { loesungen: ds.wert } }, "Gilt ab dem nächsten Abgleich");

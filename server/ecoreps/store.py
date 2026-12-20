@@ -200,7 +200,10 @@ def save_index(slug: str, index: dict) -> None:
     save_raw(tech_dir() / _slug(slug) / "index.json", index)
 
 
-SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}, "videolink": "kursseite"}
+SETTINGS = {"loesungen": "inline", "abschrift": False, "videos": False, "videos_aus": {}, "videolink": "kursseite",
+            "videoqualitaet": "540"}
+# videoqualitaet: höchste Bildhöhe der geladenen Videos ("360", "540", "720", "beste"); 540p spart Platz, Folien
+# bleiben lesbar
 # videos_aus: {kurs: [Bereichstitel]} – Bereiche, deren Videos nicht geladen werden (Speicher begrenzen)
 
 

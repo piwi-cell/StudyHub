@@ -1171,6 +1171,7 @@ class EcorepsSettings(BaseModel):
     abschrift: bool | None = None
     videos: bool | None = None
     videolink: Literal["kursseite", "studyhub", "video"] | None = None
+    videoqualitaet: Literal["360", "540", "720", "beste"] | None = None
 
 
 @app.patch("/api/ecoreps/einstellungen", dependencies=[api])
