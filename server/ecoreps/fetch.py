@@ -24,6 +24,7 @@ API = "https://app.ecoreps.de/v2"
 LOGIN_TIMEOUT = 600  # Sekunden, die das Anmeldefenster wartet
 PAGE_TIMEOUT = 30  # Sekunden je Versuch, die Kursseite zu laden
 PAUSE = 0.15  # Sekunden zwischen zwei Abrufen, um ecoreps nicht zu belasten
+RETRY_WAIT = (5, 15, 30, 60)  # Sekunden Wartezeit bei HTTP 429 (ecoreps bremst nach ~30 schnellen Abrufen)
 # Kursseite für Anmeldung und Kursliste, solange noch kein Kurs eingetragen ist. Kursseiten laden auch ohne
 # Anmeldung und fragen /v2/profile/me ab; daran erkennt login() die Sitzung (FIMA am Mac geprüft 16./20.12.)
 ENTRY_SLUG = "fima"
@@ -31,6 +32,13 @@ ENTRY_SLUG = "fima"
 
 class EcorepsError(Exception):
     pass
+
+
+class Forbidden(EcorepsError):
+    """HTTP 403: dieser Inhalt ist für das Konto gesperrt (z. B. einzelne Kapitel), die Anmeldung gilt weiter."""
+
+    def __init__(self, message: str = "bei ecoreps gesperrt (HTTP 403), übersprungen"):
+        super().__init__(message)
 
 
 class LoginRequired(EcorepsError):
@@ -201,8 +209,20 @@ class Client:
     def _get(self, url: str):
         time.sleep(PAUSE)
         response = self._context.request.get(url, headers=self._headers, timeout=60000)
-        if response.status in (401, 403):
-            raise LoginRequired("ecoreps verweigert den Zugriff: Anmeldung abgelaufen oder Kurs nicht freigeschaltet")
+        for wait in RETRY_WAIT:  # gebremst: warten (Retry-After, sonst gestaffelt) und erneut versuchen
+            if response.status != 429:
+                break
+            try:
+                wait = min(int(response.headers.get("retry-after", "")), 120)
+            except ValueError:
+                pass
+            core.log(f"ecoreps: gebremst (HTTP 429), warte {wait} s")
+            time.sleep(wait)
+            response = self._context.request.get(url, headers=self._headers, timeout=60000)
+        if response.status == 401:
+            raise LoginRequired("ecoreps verweigert den Zugriff: Anmeldung abgelaufen, bitte neu anmelden")
+        if response.status == 403:
+            raise Forbidden()
         if not response.ok:
             raise EcorepsError(f"ecoreps antwortet mit HTTP {response.status}")
         return response

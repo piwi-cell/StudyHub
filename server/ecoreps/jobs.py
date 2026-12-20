@@ -36,6 +36,7 @@ def _start(task: str, slug: str, work) -> bool:
             except takeout.TakeoutError as error:
                 _state["fehler"] = str(error)
             except fetch.LoginRequired as error:
+                core.log(f"ecoreps: {task}: {error}")
                 store.set_logged_in(False)
                 _state["fehler"], _state["anmelden"] = str(error), True
             except Exception as error:

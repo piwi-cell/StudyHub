@@ -369,7 +369,7 @@ function ecorepsKarte() {
   }).join("");
   // StudyHub lädt nichts von selbst: nach der Anmeldung sagen, was als Nächstes zu tun ist
   const verfuegbar = e.verfuegbar || [];
-  const hinweis = e.angemeldet && !laeuft && (verfuegbar.some((k) => k.offen) || !e.kurse.some((k) => k.letzter))
+  const hinweis = e.angemeldet && !laeuft && (verfuegbar.length || !e.kurse.some((k) => k.letzter))
     ? "<b>Angemeldet.</b> StudyHub lädt nichts automatisch: Kurse unter „In deinem ecoreps-Konto“ übernehmen, dann je Kurs „Abgleichen“ klicken, ab zwei Kursen geht auch „Alle abgleichen“."
     : "";
   // Kurse aus dem ecoreps-Konto (/v2/profile/courses), die noch keinem Kursordner zugeordnet sind
@@ -379,14 +379,13 @@ function ecorepsKarte() {
     return kursNamen.find((n) => n.toLowerCase() === t)
       || kursNamen.find((n) => n.toLowerCase().includes(t) || t.includes(n.toLowerCase())) || titel;
   };
-  const konto = verfuegbar.map((k) => k.offen
-    ? `<form class="einst-form" data-form="einst-eco-kurs">
+  // ecoreps meldet manche Kurse als nicht gekauft, die trotzdem laden (Mac-Test 20.12.): übernehmen lassen, nur hinweisen
+  const konto = verfuegbar.map((k) => `<form class="einst-form" data-form="einst-eco-kurs">
       <input type="hidden" name="kurs" value="${esc(k.slug)}">
-      <span class="eco-konto-titel"><b>${esc(k.titel)}</b></span>
+      <span class="eco-konto-titel"><b>${esc(k.titel)}</b>${k.offen ? "" : ` <span class="klein">· laut ecoreps evtl. abgelaufen; gesperrte Kapitel werden übersprungen</span>`}</span>
       <input class="tutor-feld" name="ordner" list="eco-ordner" value="${esc(vorschlag(k.titel))}" aria-label="Kursordner für ${esc(k.titel)}">
       <button class="knopf-hell" ${gesperrt}>Übernehmen</button>
-    </form>`
-    : zeile(esc(k.titel), "Zugang bei ecoreps abgelaufen: erst dort „Kurs reaktivieren“, dann hier „Kurse suchen“", "")).join("");
+    </form>`).join("");
   const kontoBlock = e.demo ? "" : zeile("In deinem ecoreps-Konto",
     e.kursliste_zeit ? (verfuegbar.length ? "noch nicht zugeordnet; Kursordner prüfen und übernehmen" : "alle Kurse sind zugeordnet") : "nach der Anmeldung liest StudyHub hier deine Kurse",
     `<button class="knopf-hell" data-aktion="live-e-eco-kursliste" ${gesperrt || (e.angemeldet ? "" : "disabled")}>${a.aufgabe === "kursliste" && laeuft ? "Suche …" : "Kurse suchen"}</button>`) + konto;
@@ -441,8 +440,21 @@ function ecorepsBeobachten() {
       ecorepsTimer = null;
     }
     // Nur die Einstellungen neu zeichnen: anderswo (Tab „ecoreps“) liefe sonst ein Video alle 2 s neu an
-    if (aktuelleRoute().seite === "einstellungen") neuZeichnen();
+    if (aktuelleRoute().seite === "einstellungen") neuZeichnenMitEingaben();
   }, 2000);
+}
+
+// Neu zeichnen, ohne Eingaben zu verlieren: Solange ein Textfeld den Fokus hat, wartet der Fortschritt
+// (sonst schlösse die Vorschlagsliste und der Cursor spränge raus); sonst bleiben getippte Werte stehen.
+function neuZeichnenMitEingaben() {
+  const aktiv = document.activeElement;
+  if (aktiv?.matches?.("input:not([type=hidden]):not([type=checkbox]), textarea, select")) return;
+  const werte = new Map([...document.querySelectorAll("input.tutor-feld[aria-label]")].map((f) => [f.getAttribute("aria-label"), f.value]));
+  neuZeichnen();
+  for (const f of document.querySelectorAll("input.tutor-feld[aria-label]")) {
+    const wert = werte.get(f.getAttribute("aria-label"));
+    if (wert !== undefined) f.value = wert;
+  }
 }
 
 async function ecorepsAktion(pfad, optionen, meldung) {
