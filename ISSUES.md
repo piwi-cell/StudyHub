@@ -535,6 +535,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Hält die Sperre an, endet der Lauf mit gespeichertem Stand („ecoreps sperrt weiter“), auch bei „Alle abgleichen“ (keine weiteren Kurse).
 - [x] Verbindungsfehler (ETIMEDOUT) einmal nach 15 s wiederholt.
 
+### H60 · Klausurmodus und Sofortfeedback
+
+- [x] Vor dem Start zwischen zeitgesteuerter Klausur und Übung mit Sofortfeedback wählen.
+- [x] Im Übungsmodus zeigt „Antwort prüfen“ den Lösungsweg nur zur gerade beantworteten Aufgabe.
+- [x] Bei Klausuren erscheinen Rückmeldung und Fehlerlisteneinträge erst nach Abgabe. Beide Modi sind über den MCP-Fehlerpool abfragbar.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

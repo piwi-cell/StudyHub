@@ -6,7 +6,8 @@ const PROBEKLAUSUR = (() => {
     return route.tab === "probeklausur" && MODUL_DETAILS[route.modul]?.kurs === kurs;
   };
   const zeichneNeu = (kurs) => { if (aktiv(kurs)) neuZeichnen(); };
-  const sekunden = (stand) => Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
+  const sekunden = (stand) => stand.versuch?.modus === "sofort"
+    ? Infinity : Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
   function uebernehmen(stand, antwort) {
     stand.versuch = antwort.versuch;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
@@ -30,7 +31,8 @@ const PROBEKLAUSUR = (() => {
   function zeichnen(_modul, details) {
     const kurs = details.kurs;
     if (!kurse.has(kurs)) {
-      const stand = { laden: true, versuch: null, fehler: "", beschaeftigt: false, entwurf: Promise.resolve() };
+      const stand = { laden: true, versuch: null, fehler: "", beschaeftigt: false, modus: "klausur",
+        entwurf: Promise.resolve() };
       kurse.set(kurs, stand);
       laden(kurs, stand);
     }
@@ -42,43 +44,50 @@ const PROBEKLAUSUR = (() => {
     if (!v || ansicht === "uebersicht") return uebersicht(kurs, stand, fehler);
     const rest = sekunden(stand);
     const abgelaufen = rest === 0;
-    const editierbar = !v.abgegeben && !abgelaufen && !stand.beschaeftigt;
+    const sofort = v.modus === "sofort";
+    const fertig = v.bewertung !== null;
     const aufgaben = v.aufgaben.map((aufgabe, index) => {
-      const note = v.bewertung?.[index];
-      return `<li class="glas reader-runde">
-        <p class="reader-frage-text">${esc(aufgabe.frage)}</p>
-        ${v.abgegeben || abgelaufen ? `<p class="klein">Quelle: ${esc(aufgabe.quelle)}</p>` : ""}
-        ${aufgabe.optionen?.length ? `<fieldset ${editierbar ? "" : "disabled"}>
-          <legend>Antwortoptionen für Aufgabe ${index + 1}</legend>
-          ${aufgabe.optionen.map((option, number) => `<label class="zeile">
+      const note = v.bewertung?.[index] || v.sofortfeedback?.[index];
+      const editierbar = !v.abgegeben && !abgelaufen && !stand.beschaeftigt && !note;
+      return `<li class="glas klausur-karte klausur-aufgabe" data-klausur-aufgabe="${index}">
+        <header class="klausur-kopf"><h3>Aufgabe ${index + 1}</h3>
+          ${aufgabe.punkte ? `<span class="badge">${aufgabe.punkte} Punkte</span>` : ""}</header>
+        <p class="klausur-frage">${esc(aufgabe.frage)}</p>
+        ${(note || v.abgegeben || abgelaufen) && aufgabe.quelle ? `<p class="klein">Quelle: ${esc(aufgabe.quelle)}</p>` : ""}
+        ${aufgabe.optionen?.length ? `<fieldset class="klausur-optionen" ${editierbar ? "" : "disabled"}>
+          <legend class="sr-only">Antwortoptionen für Aufgabe ${index + 1}</legend>
+          ${aufgabe.optionen.map((option, number) => `<label class="klausur-option">
             <input type="checkbox" data-klausur-antwort="${index}" value="${number}"
               ${v.antworten[index].split(",").includes(String(number)) ? "checked" : ""}>
             ${esc(option)}</label>`).join("")}</fieldset>`
           : `<label>Antwort zu Aufgabe ${index + 1}
             <textarea class="eingabe" rows="4" maxlength="4000" data-klausur-antwort="${index}" ${editierbar ? "" : "readonly"}>${esc(v.antworten[index])}</textarea>
           </label>`}
-        ${note ? `<p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}
-          ${note.max_punkte ? ` · ${note.punkte}/${note.max_punkte} Punkte` : ""}</p>
-          ${note.musterantwort ? `<p>Musterantwort: ${esc(note.musterantwort)}</p>` : ""}` : ""}
+        ${sofort && !note && !v.abgegeben ? `<button class="knopf-hell" data-klausur-pruefen="${index}" ${stand.beschaeftigt ? "disabled" : ""}>Antwort prüfen</button>` : ""}
+        ${note ? `<div class="reader-urteil urteil-${esc(note.urteil)}" tabindex="-1">
+          <p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}
+            ${note.max_punkte ? ` · ${note.punkte}/${note.max_punkte} Punkte` : ""}</p>
+          ${note.musterantwort ? `<p><b>Lösungsweg</b> ${esc(note.musterantwort)}</p>` : ""}
+          ${note.fehlerpool ? '<p class="klein">Im Fehlerpool gespeichert und für verbundene KI-Clients verfügbar.</p>' : ""}
+        </div>` : ""}
       </li>`;
     }).join("");
-    const status = v.bewertung
+    const status = fertig
       ? `${v.bewertung.filter((item) => item.urteil === "richtig").length} von ${v.aufgaben.length} richtig${v.gesamtpunkte ? ` · ${v.bewertung.reduce((sum, item) => sum + item.punkte, 0)}/${v.gesamtpunkte} Punkte` : ""}`
-      : v.abgegeben ? "Abgegeben" : abgelaufen ? "Zeit abgelaufen" : `Restzeit <b data-klausur-uhr>${zeit(rest)}</b>`;
-    const laeuft = !v.abgegeben && !abgelaufen;
-    return `<section class="tab-inhalt" data-klausur-kurs="${esc(kurs)}">
-      <div class="klausur-leiste">
-        <button class="knopf-hell" data-klausur-zurueck
-          title="${laeuft ? "Die Zeit läuft weiter, deine Antworten bleiben gespeichert." : "Zurück zur Übersicht"}">← Übersicht</button>
-        <h2>Probeklausur</h2>
-      </div>
-      <p>${status}</p>${laeuft ? '<p class="klein">Mit „Übersicht“ verlässt du die Klausur nur vorübergehend: Die Zeit läuft weiter, Antworten bleiben gespeichert.</p>' : ""}
-      <ol class="reader-fragen">${aufgaben}</ol>
+      : v.abgegeben ? "Abgegeben" : sofort
+        ? `${Object.keys(v.sofortfeedback || {}).length} von ${v.aufgaben.length} geprüft`
+        : abgelaufen ? "Zeit abgelaufen" : `Restzeit <b data-klausur-uhr>${zeit(rest)}</b>`;
+    return `<section class="tab-inhalt klausur" data-klausur-kurs="${esc(kurs)}">
+      <header class="klausur-karte klausur-kopf glas">
+        <button class="knopf-hell" data-klausur-zurueck title="${sofort ? "Antworten bleiben gespeichert" : "Die Zeit läuft weiter"}">← Übersicht</button>
+        <h2>${icon("probeklausur", 22)} ${esc(v.titel || (sofort ? "Sofortfeedback" : "Probeklausur"))}</h2><span class="badge">${status}</span>
+      </header>
+      <ol class="klausur-aufgaben">${aufgaben}</ol>
       ${fehler}<p role="status" data-klausur-speicher></p>
-      ${v.bewertung
+      ${fertig
         ? `<button class="knopf-hell" data-klausur-zurueck>← Zurück zur Übersicht</button>`
-        : `<form data-klausur-auswerten><button class="knopf-hell" ${stand.beschaeftigt ? "disabled" : ""}>
-          ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : "Abgeben und auswerten"}
+        : `<form data-klausur-auswerten><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>
+          ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : sofort ? "Übung abschließen" : "Abgeben und auswerten"}
         </button></form>`}
     </section>`;
   }
@@ -113,14 +122,21 @@ const PROBEKLAUSUR = (() => {
     const laufend = v && !v.bewertung;
     const fremdLaufend = laufend && !kacheln.some((k) => k.laufend);
     const zeile = fremdLaufend
-      ? `<p><b>Eine Probeklausur läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
+      ? `<p><b>${v.modus === "sofort" ? "Eine Übung" : "Eine Probeklausur"} läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
          <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button>`
-      : v?.bewertung ? `<p>Letzte Probeklausur: ${esc(ergebnis(v))}</p>
+      : v?.bewertung ? `<p>${v.modus === "sofort" ? "Letzte Übung" : "Letzte Probeklausur"}: ${esc(ergebnis(v))}</p>
          <button class="knopf-hell" data-klausur-zeigen>Ergebnis ansehen</button>` : "";
     return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>Probeklausur</h2>
       ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>`
         : '<p>Für diesen Kurs fehlt ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
       ${layout && !kacheln.length ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern. Jeder Entwurf erscheint hier als eigene Probeklausur.</p>' : ""}
+      ${!laufend && kacheln.length ? `<div class="klausur-modus">
+        <div class="segment" role="group" aria-label="Übungsmodus">
+          <button type="button" class="segment-knopf" data-klausur-modus="klausur" aria-pressed="${stand.modus === "klausur"}">Klausurmodus</button>
+          <button type="button" class="segment-knopf" data-klausur-modus="sofort" aria-pressed="${stand.modus === "sofort"}">Sofortfeedback</button>
+        </div>
+        <p class="klein">${stand.modus === "sofort" ? "Ohne Zeitlimit. Lösungswege nach jeder geprüften Antwort." : "Mit Timer. Lösungswege und Punkte nach Abgabe."}</p>
+      </div>` : ""}
       ${zeile}${fehler}
       ${kacheln.length ? `<div class="kachel-raster">${kacheln.map((k) => kachel(kurs, stand, k, laufend)).join("")}</div>` : ""}
       <details class="klausur-erweitert" data-klausur-vorlage="${esc(kurs)}">
@@ -194,7 +210,7 @@ const PROBEKLAUSUR = (() => {
     const kurs = start ? form.dataset.kurs : form.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
     if (stand.beschaeftigt) return;
-    const body = start ? {} : { id: stand.versuch.id, antworten: [...stand.versuch.antworten] };
+    const body = start ? { modus: stand.modus } : { id: stand.versuch.id, antworten: [...stand.versuch.antworten] };
     speichern(kurs, stand);
     Object.assign(stand, { beschaeftigt: true, fehler: "" });
     zeichneNeu(kurs);
@@ -232,6 +248,44 @@ const PROBEKLAUSUR = (() => {
     zeichneNeu(kurs);
     window.scrollTo({ top: 0 });
     if (zurueck) aktualisieren(kurs, stand);
+  });
+
+  document.addEventListener("click", async (event) => {
+    const mode = event.target.closest("[data-klausur-modus]");
+    if (mode) {
+      const kurs = mode.closest("[data-klausur-kurs]").dataset.klausurKurs;
+      kurse.get(kurs).modus = mode.dataset.klausurModus;
+      zeichneNeu(kurs);
+      document.querySelector(`[data-klausur-modus="${mode.dataset.klausurModus}"]`)?.focus();
+      return;
+    }
+    const check = event.target.closest("[data-klausur-pruefen]");
+    if (!check) return;
+    const kurs = check.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (stand.beschaeftigt) return;
+    const aufgabe = Number(check.dataset.klausurPruefen);
+    const antwort = stand.versuch.antworten[aufgabe];
+    if (!antwort.trim()) {
+      check.closest("[data-klausur-aufgabe]").querySelector("[data-klausur-antwort]")?.focus();
+      const status = document.querySelector("[data-klausur-speicher]");
+      if (status) status.textContent = "Gib zuerst eine Antwort ein oder wähle eine Option.";
+      return;
+    }
+    speichern(kurs, stand);
+    Object.assign(stand, { beschaeftigt: true, fehler: "" });
+    zeichneNeu(kurs);
+    try {
+      await stand.entwurf;
+      const body = { id: stand.versuch.id, aufgabe, antwort };
+      uebernehmen(stand, await api(url(kurs, "/feedback"), { method: "POST", body }));
+    } catch (error) {
+      stand.fehler = error.message;
+    } finally {
+      stand.beschaeftigt = false;
+      zeichneNeu(kurs);
+      if (aktiv(kurs)) document.querySelector(`[data-klausur-aufgabe="${aufgabe}"] .reader-urteil`)?.focus();
+    }
   });
 
   async function aktualisieren(kurs, stand) {

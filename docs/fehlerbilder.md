@@ -311,3 +311,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** „Videos: weniger als 5 GB frei, Laden angehalten“ oder die Platte läuft voll (QM in voller Auflösung rund 7 GB).
 - **Ursache:** yt-dlp lud bis H58 immer die beste Qualität (meist 1080p).
 - **Lösung:** Einstellungen › ecoreps › „Videoqualität“ (360p, 540p Standard, 720p, beste; fehlt die Stufe, nimmt StudyHub die beste bis zur nächsthöheren, z. B. 720p statt 540p; `einstellungen.json` → `videoqualitaet`). Gilt nur für neu geladene Videos; schon geladene in hoher Qualität löschen und neu abgleichen, falls Platz gebraucht wird. Bereiche einzeln abwählen spart zusätzlich.
+
+### F45 · Probeklausur zeigt Feedback erst nach Abgabe
+- **Erkennung:** `Im Klausurmodus erscheint Feedback erst nach der Abgabe`
+- **Ursache:** Der Versuch wurde als zeitgesteuerte Klausur gestartet. Der Modus gilt für den gesamten Versuch.
+- **Lösung:** Die Klausur abschließen und vor dem nächsten Start „Sofortfeedback“ wählen.
