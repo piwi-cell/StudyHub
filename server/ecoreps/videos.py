@@ -107,13 +107,16 @@ def plan(course, chapters: list, skipped_columns: set[str] = frozenset()) -> lis
 
 
 QUALITIES = ("360", "540", "720", "beste")
+_NEXT_UP = {"360": "540", "540": "720", "720": "1080"}
 
 
 def video_format(quality: str) -> str:
-    """yt-dlp-Formatauswahl: höchstens <quality> Pixel Bildhöhe; gibt es nichts darunter, das kleinste."""
-    if quality not in QUALITIES[:-1]:
+    """yt-dlp-Formatauswahl: genau <quality> Pixel Bildhöhe, sonst die beste bis zur nächsten Stufe (manche
+    ecoreps-Videos haben 360/720/1080, aber kein 540; Mac-Befund 20.12.), sonst das kleinste Format."""
+    if quality not in _NEXT_UP:
         return "bv*+ba/b"
-    return f"bv*[height<={quality}]+ba/b[height<={quality}]/wv*+ba/w"
+    up = _NEXT_UP[quality]
+    return f"bv*[height={quality}]+ba/bv*[height<={up}]+ba/b[height<={up}]/wv*+ba/w"
 
 
 def download_with_ytdlp(vimeo_id: str, referer: str, target_stem: Path, stop: Callable[[], bool]) -> Path:

@@ -1201,6 +1201,7 @@ def test_get_retries_on_429(monkeypatch):
     client, waits = _client_with(monkeypatch, [_Response(429, {"retry-after": "7"}), _Response(429), _Response(200)])
     assert client._get("https://app.ecoreps.de/v2/x").status == 200
     assert waits[1:] == [7, fetch.RETRY_WAIT[1]]
+    assert client._pause == min(4 * fetch.PAUSE, fetch.MAX_PAUSE)  # nach zwei 429 dauerhaft langsamer
 
 
 def test_get_maps_401_and_403(monkeypatch):
@@ -1212,7 +1213,7 @@ def test_get_maps_401_and_403(monkeypatch):
 
 
 def test_video_format_limits_height():
-    assert videos.video_format("540").startswith("bv*[height<=540]+ba/b[height<=540]")
+    assert videos.video_format("540").startswith("bv*[height=540]+ba/bv*[height<=720]+ba/")
     assert videos.video_format("beste") == videos.video_format("quatsch") == "bv*+ba/b"
     assert store.load_settings()["videoqualitaet"] == "540"
 
