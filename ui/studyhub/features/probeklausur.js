@@ -184,7 +184,7 @@ const PROBEKLAUSUR = (() => {
         <summary>Erweitert</summary>
         <p class="klein">Seltene Werkzeuge für den Austausch mit einem KI-Client. Für den normalen Ablauf brauchst du sie nicht.</p>
         <div class="klausur-werkzeug"><button class="knopf-hell" data-klausur-aktualisieren>Vorlage neu laden</button>
-          <span class="klein">Liest Layout und Entwürfe neu ein, wenn du sie gerade im KI-Client geändert hast.</span></div>
+          <span class="klein">Liest Layout, Entwürfe und Altklausuren neu ein, wenn du sie gerade im KI-Client geändert hast.</span></div>
         ${layout ? `<div class="klausur-werkzeug"><button class="knopf-hell" data-klausur-export>Layout exportieren</button>
           <span class="klein">Speichert Zeit, Punkte und Abschnitte der Klausur als JSON-Datei, z. B. für einen KI-Client.</span></div>` : ""}
         <div class="klausur-werkzeug"><label class="knopf-hell">Layout importieren
@@ -245,9 +245,8 @@ const PROBEKLAUSUR = (() => {
   });
 
   document.addEventListener("visibilitychange", () => {
-    if (document.hidden) {
-      for (const [kurs, stand] of kurse) speichern(kurs, stand);
-    }
+    if (!document.hidden) return archivAbgleichen();
+    for (const [kurs, stand] of kurse) speichern(kurs, stand);
   });
 
   document.addEventListener("submit", async (event) => {
@@ -365,6 +364,33 @@ const PROBEKLAUSUR = (() => {
       if (aktiv(kurs)) document.querySelector(`[data-klausur-aufgabe="${aufgabe}"] .reader-urteil`)?.focus();
     }
   });
+
+  // Externe Importe (z. B. MCP) ändern den allgemeinen StudyHub-Datenstand nicht.
+  async function archivAbgleichen() {
+    const feld = document.querySelector("[data-klausur-vorlage]");
+    const kurs = feld?.dataset.klausurVorlage;
+    const stand = kurse.get(kurs);
+    const bereit = () => !document.hidden && !feld.open && aktiv(kurs)
+      && !stand.laden && !stand.beschaeftigt && (!stand.versuch || stand.versuch.bewertung);
+    if (!stand || stand.abgleich || !bereit()) return;
+    stand.abgleich = true;
+    try {
+      const daten = await api(url(kurs));
+      if (!bereit() || document.querySelector("[data-klausur-vorlage]") !== feld) return;
+      // Weder Antworten noch Frist aus einem Hintergrundabruf übernehmen.
+      const { vorlage, kacheln, altklausuren } = daten;
+      const neu = { vorlage, kacheln, altklausuren };
+      if (Object.keys(neu).some(key => JSON.stringify(stand[key]) !== JSON.stringify(neu[key]))) {
+        Object.assign(stand, neu);
+        zeichneNeu(kurs);
+      }
+    } catch { /* Bei einem Verbindungsfehler bleibt die Übersicht benutzbar. */ }
+    finally { stand.abgleich = false; }
+  }
+
+  window.addEventListener("focus", archivAbgleichen);
+  window.addEventListener("hashchange", () => setTimeout(archivAbgleichen, 0));
+  setInterval(archivAbgleichen, 30000);
 
   async function aktualisieren(kurs, stand) {
     try {
