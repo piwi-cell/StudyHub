@@ -509,11 +509,15 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Noch nicht zugeordnete Kurse stehen mit vorgeschlagenem Kursordner (passender ILIAS-Kurs, sonst Titel) und „Übernehmen“ in der Karte; abgelaufene mit Hinweis „bei ecoreps reaktivieren“.
 - [x] Scheitert die Kursliste, bleibt die Anmeldung gültig.
 
-### H57 · ecoreps-Karte: Eingaben während eines Abgleichs
+### H57 · ecoreps: Eingaben während eines Abgleichs, gesperrte Kapitel, Bremse
 **Branch:** `claude/project-thread-2o1u2u` · Befund Michael 20.12.
 
 - [x] Während eines laufenden Abgleichs lassen sich Kursadresse und Kursordner eintippen und aus der Vorschlagsliste wählen (kein Neuzeichnen bei Fokus im Textfeld).
 - [x] Getippte Werte bleiben nach dem Neuzeichnen stehen; der Fortschritt läuft weiter, sobald das Feld verlassen wird.
+- [x] Gesperrtes Kapitel (HTTP 403) wird übersprungen statt den Kurs als „Anmeldung abgelaufen“ abzubrechen; erst 15 hintereinander gelten als Anmeldeproblem. 401 bleibt Anmeldung.
+- [x] HTTP 429: warten (Retry-After, sonst 5/15/30/60 s) und erneut versuchen.
+- [x] Kurse, die ecoreps als nicht gekauft meldet, lassen sich mit Hinweis übernehmen (QM lud trotzdem).
+- [x] Abgelaufene Anmeldung steht im Protokoll.
 
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B

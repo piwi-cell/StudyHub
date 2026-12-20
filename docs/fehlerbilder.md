@@ -301,3 +301,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** Während ein ecoreps-Abgleich läuft, springt der Cursor aus „Kursadresse“ oder „Kursordner“, die Vorschlagsliste schließt sich.
 - **Ursache:** Die Karte holt während einer Aufgabe alle 2 Sekunden den Stand und zeichnete die Seite neu.
 - **Lösung:** Seit H57 wartet das Neuzeichnen, solange ein Textfeld den Fokus hat, und übernimmt getippte Werte (`neuZeichnenMitEingaben()` in `ui/studyhub/js/einstellungen.js`). Ältere Fassung: Abgleich fertig laufen lassen oder anhalten, dann eintragen.
+
+### F43 · ecoreps: einzelne Kapitel gesperrt (HTTP 403) oder gebremst (HTTP 429)
+- **Erkennung:** Im Ergebnis „n mit Fehler“, im Protokoll `bei ecoreps gesperrt (HTTP 403), übersprungen` bzw. `gebremst (HTTP 429), warte … s`.
+- **Ursache:** ecoreps sperrt manche Kapitel je Konto (z. B. „Altklausuren nach Thema“, „Lernpläne“, Kurse mit abgelaufenem Zugang); nach rund 30 schnellen Abrufen bremst ecoreps.
+- **Lösung:** Nichts tun: Gesperrte Kapitel werden übersprungen, der Rest lädt. Erst 15 gesperrte Kapitel hintereinander gelten als abgelaufene Anmeldung bzw. gesperrter Kurs (dann neu anmelden oder Kurs bei ecoreps reaktivieren). Bei 429 wartet StudyHub (Retry-After, sonst 5/15/30/60 s) und versucht es erneut. Vor H57 brach ein einzelnes gesperrtes Kapitel den ganzen Kurs mit „Anmeldung abgelaufen“ ab; neu anmelden half dann nicht. „Kursliste“: `isPurchased` false heißt nicht sicher gesperrt (QM lud am 20.12. trotzdem), solche Kurse lassen sich mit Hinweis übernehmen.

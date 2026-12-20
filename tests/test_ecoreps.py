@@ -1146,3 +1146,66 @@ def test_api_ecoreps_course_list(api_client):
     assert api_client.post("/api/ecoreps/kursliste").status_code == 403
     assert api_client.post("/api/ecoreps/kursliste", headers=AUTH).status_code == 400  # Demo-Modus
     assert api_client.post("/api/ecoreps/anmelden", headers=AUTH, json={}).status_code == 400  # Demo-Modus
+
+
+class LockedClient(FakeClient):
+    """Kapitel in locked antworten mit HTTP 403 (bei ecoreps gesperrt)."""
+
+    def __init__(self, locked, **kwargs):
+        super().__init__(**kwargs)
+        self.locked = set(locked)
+
+    def chapter(self, chapter_id):
+        if chapter_id in self.locked:
+            raise fetch.Forbidden()
+        return super().chapter(chapter_id)
+
+
+def test_sync_skips_locked_chapter():
+    store.set_course_folder("demo", "FIMA")
+    result = pipeline.sync_course("demo", LockedClient({"c2"}))
+    assert len(result["neu"]) == 1 and len(result["fehler"]) == 1 and "HTTP 403" in result["fehler"][0]
+
+
+def test_sync_many_locked_chapters_means_login(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    monkeypatch.setattr(pipeline, "MAX_FORBIDDEN_IN_ROW", 2)
+    with pytest.raises(fetch.LoginRequired):
+        pipeline.sync_course("demo", LockedClient({"c11", "c111", "c2"}))
+
+
+class _Response:
+    def __init__(self, status, headers=None):
+        self.status, self.headers, self.ok = status, headers or {}, 200 <= status < 300
+
+
+def _client_with(monkeypatch, statuses):
+    monkeypatch.setattr(fetch, "PAUSE", 0)
+    waits = []
+    monkeypatch.setattr(fetch.time, "sleep", waits.append)
+    answers = iter(statuses)
+
+    class Request:
+        def get(self, url, headers, timeout):
+            return next(answers)
+
+    class Context:
+        request = Request()
+
+    client = fetch.Client("demo")
+    client._context = Context()
+    return client, waits
+
+
+def test_get_retries_on_429(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(429, {"retry-after": "7"}), _Response(429), _Response(200)])
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert waits[1:] == [7, fetch.RETRY_WAIT[1]]
+
+
+def test_get_maps_401_and_403(monkeypatch):
+    client, _ = _client_with(monkeypatch, [_Response(401), _Response(403)])
+    with pytest.raises(fetch.LoginRequired):
+        client._get("https://app.ecoreps.de/v2/x")
+    with pytest.raises(fetch.Forbidden):
+        client._get("https://app.ecoreps.de/v2/x")
