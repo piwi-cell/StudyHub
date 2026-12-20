@@ -512,6 +512,8 @@ def record_mistakes(data_dir: Path, relative: str, items: list[dict], rated: lis
                 old["serie"] = old.get("serie", 0) + 1
                 old["zuletzt"] = now
                 old["erledigt"] = old["serie"] >= REPEAT_DONE
+                if attempt_id:
+                    old.setdefault("probeklausuren", []).append(attempt_id)
 
     _change_mistakes(data_dir, change)
 

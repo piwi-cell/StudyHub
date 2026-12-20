@@ -316,3 +316,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Erkennung:** `Im Klausurmodus erscheint Feedback erst nach der Abgabe`
 - **Ursache:** Der Versuch wurde als zeitgesteuerte Klausur gestartet. Der Modus gilt für den gesamten Versuch.
 - **Lösung:** Die Klausur abschließen und vor dem nächsten Start „Sofortfeedback“ wählen.
+
+### F46 · Altklausurfrage bleibt unbewertet
+- **Erkennung:** `Für diese Aufgabe ist kein belegter Lösungsschlüssel hinterlegt`
+- **Ursache:** Die Originalaufgabe wurde ohne eindeutigen Multiple-Choice-Lösungsschlüssel importiert.
+- **Lösung:** Den offiziellen Schlüssel auf der PDF-Lösungsseite prüfen und die Altklausur mit diesem Beleg aktualisieren.

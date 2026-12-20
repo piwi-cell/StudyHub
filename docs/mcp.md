@@ -194,3 +194,18 @@ passenden Probeklausurentwurf in StudyHub. Starte die Klausur nicht.“
 Probeklausuren. Im Modus „Sofortfeedback“ erscheint ein Fehler direkt nach „Antwort prüfen“;
 im Klausurmodus erst nach Abgabe. Ohne Quelldokument werden generierte Aufgaben unter
 `<Kurs>/Probeklausur` geführt. Ein separater KI-Chat liest den aktuellen Stand über MCP.
+
+### Originalklausuren importieren
+
+`list_past_exams(course)` zeigt die hinterlegten Originalklausuren. Zum Import liest der
+Client die Original-PDF und, soweit vorhanden, das Lösungsblatt im Kurs und gleicht die Seiten ab.
+`save_past_exam(course, exam)` übernimmt eine stabile `id`, den `titel`, den Kurspfad `pfad` zur
+Original-PDF und `aufgaben` in Originalreihenfolge. Pro Aufgabe sind `nummer`, die physische
+PDF-Seite `seite` ab 1 und `frage` erforderlich. Multiple Choice enthält außerdem `optionen`.
+Eine belegte Lösung enthält in `loesung` den PDF-Pfad, die Seite, `richtig` als Indizes ab 0 und
+`loesungsweg`. Bei fehlendem oder uneindeutigem Lösungsbeleg wird `loesung` weggelassen.
+Dieselbe `id` aktualisiert denselben Archiveintrag. Der Import startet keinen Versuch.
+
+Beispielauftrag: „Importiere Klausur 2023 aus meinem Kurs in StudyHub. Übernimm die Originalreihenfolge
+und prüfe Text und Antwortoptionen am PDF. Verknüpfe für jede belegte Lösung die passende Seite
+des Lösungsblatts. Lass den Lösungsschlüssel weg, wenn er sich nicht eindeutig belegen lässt.“

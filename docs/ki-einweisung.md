@@ -25,6 +25,10 @@ beim Quelldokument in der Fehlerliste des Readers. Die native Probeklausur verwe
 `save_exam_layout` und `save_exam_draft` (mehrere Entwürfe je Kurs in `reader/klausurlayouts.json` unter `entwuerfe`; Ergebnisse je Versuch in `reader/probeklausur-verlauf.json`). Laufende Versuche behalten Layout-Revision und Feedbackmodus.
 Im Übungsmodus erscheinen Fehler nach der Einzelprüfung, im Klausurmodus nach der Abgabe.
 
+Originalklausuren liegen in `reader/altklausuren.json`. Über `list_past_exams` und `save_past_exam`
+können KI-Clients sie mit PDF-Seiten belegen. „Meine Fehler üben“ startet eine neue Runde aus den
+falschen oder teilweise richtigen Antworten des gerade ausgewerteten Versuchs.
+
 ## 2. Wo was liegt
 
 Im Reader sucht „Passende Übung“ in nummerierten Aufgaben der textlesbaren Übungsunterlagen desselben Kurses. Die Auswahl nutzt den Stoff der letzten Seiten und den optionalen Schwerpunkt.

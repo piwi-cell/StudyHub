@@ -18,7 +18,7 @@ import ai
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import exam_layout, logic, mock_exam
+from features.reader import exam_layout, logic, mock_exam, past_exams
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -189,6 +189,7 @@ def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
     return {
         **_exam_response(attempt),
         "vorlage": template,
+        "altklausuren": past_exams.listing(ctx.data_dir, course),
         "kacheln": mock_exam.overview(ctx.data_dir, course, template["entwuerfe"], attempt),
     }
 
@@ -254,7 +255,7 @@ def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) ->
 def _exam_response(attempt: dict | None) -> dict:
     if attempt:
         attempt = {**attempt, "aufgaben": [
-            {key: value for key, value in task.items() if key not in {"richtig", "loesung"}}
+            {key: value for key, value in task.items() if key not in {"richtig", "loesung", "loesungsquelle"}}
             for task in attempt["aufgaben"]
         ]}
     return {"versuch": attempt, "serverzeit": time.time()}
@@ -283,10 +284,46 @@ def save_exam_draft(ctx: FeatureContext, kurs: str, body: exam_layout.Draft) -> 
         raise HTTPException(400, str(error)) from None
 
 
+class PastExamStart(BaseModel):
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,39}$")
+
+
+class MistakesStart(BaseModel):
+    id: str
+
+
+@router.put("/api/reader/altklausuren")
+def save_past_exam(ctx: FeatureContext, kurs: str, body: past_exams.PastExam) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return past_exams.save(ctx.data_dir, course, body, deps.mirror_files())
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.post("/api/reader/altklausuren/start")
+def start_past_exam(ctx: FeatureContext, kurs: str, body: PastExamStart) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return _exam_response(mock_exam.start_past_exam(ctx.data_dir, course, body.id))
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.post("/api/reader/probeklausur/fehler-ueben")
+def practice_exam_mistakes(ctx: FeatureContext, kurs: str, body: MistakesStart) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return _exam_response(mock_exam.retry_mistakes(ctx.data_dir, course, body.id))
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
 def rename_course(ctx: Context, old: str, new: str) -> None:
     logic.rename_folder(ctx.data_dir, old, new)
     mock_exam.rename_course(ctx.data_dir, old, new)
     exam_layout.rename_course(ctx.data_dir, old, new)
+    past_exams.rename_course(ctx.data_dir, old, new)
 
 
 def overview(ctx: Context, course: CourseView) -> dict:

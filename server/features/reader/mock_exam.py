@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import ai
 import core
-from features.reader import exam_layout, logic
+from features.reader import exam_layout, logic, past_exams
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
@@ -45,13 +45,34 @@ def start_from_layout(data_dir: Path, course: str, config: dict, revision: int, 
                           draft=draft, mode=mode)
 
 
+def start_past_exam(data_dir: Path, course: str, exam_id: str) -> dict:
+    exam = past_exams.get(data_dir, course, exam_id)
+    draft = {"id": f"alt:{exam_id}", "titel": exam["titel"]}
+    return _start_attempt(data_dir, course, 0, past_exams.questions(exam), draft=draft, mode="sofort")
+
+
+def retry_mistakes(data_dir: Path, course: str, attempt_id: str) -> dict:
+    attempt = _attempt(core.load_json(data_dir / FILE_NAME, {}), course, attempt_id)
+    if attempt["bewertung"] is None:
+        raise ai.AIError("Werte zuerst diesen Versuch aus")
+    missed = [task for task, result in zip(attempt["aufgaben"], attempt["bewertung"], strict=True)
+              if result["urteil"] in ("falsch", "teilweise")]
+    if not missed:
+        raise ai.AIError("In diesem Versuch gibt es keine Fehler zum Üben")
+    draft = {"id": attempt.get("entwurf_id"), "titel": "Meine Fehler üben"}
+    return _start_attempt(data_dir, course, 0, missed, draft=draft, mode="sofort", previous_id=attempt_id,
+                          repeat=True)
+
+
 def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict], *,
                    revision: int | None = None, points: int | None = None, draft: dict | None = None,
-                   mode: str = "klausur") -> dict:
+                   mode: str = "klausur", previous_id: str | None = None, repeat: bool = False) -> dict:
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
         previous = courses.get(course)
+        if previous_id is not None:
+            _attempt(courses, course, previous_id)
         if previous and previous["bewertung"] is None:
             raise ai.AIError("Diese Probeklausur muss zuerst ausgewertet werden")
         attempt = {
@@ -63,6 +84,8 @@ def _start_attempt(data_dir: Path, course: str, minutes: int, tasks: list[dict],
             "abgegeben": False,
             "bewertung": None,
         }
+        if repeat:
+            attempt["fehleruebung"] = True
         if revision is not None:
             attempt.update(layout_revision=revision, gesamtpunkte=points)
         if draft is not None:
@@ -167,7 +190,8 @@ def feedback(data_dir: Path, course: str, attempt_id: str, number: int, answer: 
 
 
 def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, grade: dict) -> bool:
-    if grade["urteil"] not in ("falsch", "teilweise"):
+    wrong = grade["urteil"] in ("falsch", "teilweise")
+    if not wrong and not (attempt.get("fehleruebung") and grade["urteil"] == "richtig"):
         return False
     task = attempt["aufgaben"][number]
     path = task.get("pfad") or f"{course}/Probeklausur"
@@ -225,7 +249,8 @@ def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dic
 
 def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
     pairs = list(zip(attempt["aufgaben"], attempt["antworten"], strict=True))
-    answered = [(task, answer) for task, answer in pairs if answer.strip() and not task.get("optionen")]
+    answered = [(task, answer) for task, answer in pairs
+                if answer.strip() and not task.get("optionen") and not task.get("original")]
     results = []
     if answered:
         prompt = "\n\n".join(
@@ -244,7 +269,10 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
     unanswered = {"urteil": "offen", "rueckmeldung": "Keine Antwort abgegeben.", "musterantwort": ""}
     grades = []
     for task, answer in pairs:
-        if task.get("optionen"):
+        if task.get("original") and "richtig" not in task:
+            grade = {"urteil": "offen", "musterantwort": "",
+                     "rueckmeldung": "Für diese Aufgabe ist kein belegter Lösungsschlüssel hinterlegt."}
+        elif task.get("optionen"):
             choice = set(answer.split(","))
             expected = {str(n) for n in task["richtig"]}
             options = ", ".join(task["optionen"][number] for number in task["richtig"])
@@ -257,6 +285,8 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
             grade = dict(unanswered)
         else:
             grade = dict(next(rated))
+        if task.get("loesungsquelle"):
+            grade["loesungsquelle"] = task["loesungsquelle"]
         if "punkte" in task:
             factor = {"richtig": 1, "teilweise": 0.5}.get(grade["urteil"], 0)
             grade.update(punkte=task["punkte"] * factor, max_punkte=task["punkte"])
@@ -274,6 +304,11 @@ def rename_course(data_dir: Path, old: str, new: str) -> None:
                 for task in attempt["aufgaben"]:
                     if task.get("pfad"):
                         task["pfad"] = core.moved_path(task["pfad"], old, new) or task["pfad"]
+                    if source := task.get("loesungsquelle"):
+                        source["pfad"] = core.moved_path(source["pfad"], old, new) or source["pfad"]
+                for grade in [*(attempt.get("bewertung") or []), *attempt.get("sofortfeedback", {}).values()]:
+                    if source := grade.get("loesungsquelle"):
+                        source["pfad"] = core.moved_path(source["pfad"], old, new) or source["pfad"]
                 courses[new] = attempt
                 core.save_json(file, courses)
     history_file = data_dir / HISTORY_FILE
