@@ -509,6 +509,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Noch nicht zugeordnete Kurse stehen mit vorgeschlagenem Kursordner (passender ILIAS-Kurs, sonst Titel) und „Übernehmen“ in der Karte; abgelaufene mit Hinweis „bei ecoreps reaktivieren“.
 - [x] Scheitert die Kursliste, bleibt die Anmeldung gültig.
 
+### H57 · ecoreps-Karte: Eingaben während eines Abgleichs
+**Branch:** `claude/project-thread-2o1u2u` · Befund Michael 20.12.
+
+- [x] Während eines laufenden Abgleichs lassen sich Kursadresse und Kursordner eintippen und aus der Vorschlagsliste wählen (kein Neuzeichnen bei Fokus im Textfeld).
+- [x] Getippte Werte bleiben nach dem Neuzeichnen stehen; der Fortschritt läuft weiter, sobald das Feld verlassen wird.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

@@ -441,8 +441,21 @@ function ecorepsBeobachten() {
       ecorepsTimer = null;
     }
     // Nur die Einstellungen neu zeichnen: anderswo (Tab „ecoreps“) liefe sonst ein Video alle 2 s neu an
-    if (aktuelleRoute().seite === "einstellungen") neuZeichnen();
+    if (aktuelleRoute().seite === "einstellungen") neuZeichnenMitEingaben();
   }, 2000);
+}
+
+// Neu zeichnen, ohne Eingaben zu verlieren: Solange ein Textfeld den Fokus hat, wartet der Fortschritt
+// (sonst schlösse die Vorschlagsliste und der Cursor spränge raus); sonst bleiben getippte Werte stehen.
+function neuZeichnenMitEingaben() {
+  const aktiv = document.activeElement;
+  if (aktiv?.matches?.("input:not([type=hidden]):not([type=checkbox]), textarea, select")) return;
+  const werte = new Map([...document.querySelectorAll("input.tutor-feld[aria-label]")].map((f) => [f.getAttribute("aria-label"), f.value]));
+  neuZeichnen();
+  for (const f of document.querySelectorAll("input.tutor-feld[aria-label]")) {
+    const wert = werte.get(f.getAttribute("aria-label"));
+    if (wert !== undefined) f.value = wert;
+  }
 }
 
 async function ecorepsAktion(pfad, optionen, meldung) {
