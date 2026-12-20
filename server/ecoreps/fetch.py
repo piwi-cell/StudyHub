@@ -24,6 +24,9 @@ API = "https://app.ecoreps.de/v2"
 LOGIN_TIMEOUT = 600  # Sekunden, die das Anmeldefenster wartet
 PAGE_TIMEOUT = 30  # Sekunden je Versuch, die Kursseite zu laden
 PAUSE = 0.15  # Sekunden zwischen zwei Abrufen, um ecoreps nicht zu belasten
+# Kursseite für Anmeldung und Kursliste, solange noch kein Kurs eingetragen ist. Kursseiten laden auch ohne
+# Anmeldung und fragen /v2/profile/me ab; daran erkennt login() die Sitzung (FIMA am Mac geprüft 16./20.12.)
+ENTRY_SLUG = "fima"
 
 
 class EcorepsError(Exception):
@@ -207,6 +210,11 @@ class Client:
     def course(self) -> dict:
         return self._get(f"{API}/content/courses/{self.slug}").json()
 
+    def my_courses(self) -> list[dict]:
+        """Kurse des Kontos: /v2/profile/courses (Mac-Probe 20.12.2026). Die Liste enthält auch Angebote
+        (active false); isPurchased unterscheidet freigeschaltete von abgelaufenen Kursen."""
+        return parse_my_courses(self._get(f"{API}/profile/courses").json())
+
     def chapter(self, chapter_id: str) -> dict:
         return self._get(f"{API}/content/chapters/{store._id(chapter_id)}").json()
 
@@ -232,3 +240,18 @@ class Client:
             )
         finally:
             page.close()
+
+
+def parse_my_courses(raw) -> list[dict]:
+    """Antwort von /v2/profile/courses → [{slug, titel, offen}] nur für Kurse des Kontos (active true)."""
+    result = []
+    for item in raw if isinstance(raw, list) else []:
+        if not isinstance(item, dict) or item.get("active") is not True:
+            continue
+        try:
+            slug = store._slug(str(item.get("url_slug") or ""))
+        except store.StoreError:
+            continue
+        result.append({"slug": slug, "titel": str(item.get("title") or slug).strip(),
+                       "offen": item.get("isPurchased") is True})
+    return sorted(result, key=lambda c: c["titel"].lower())

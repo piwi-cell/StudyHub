@@ -1062,3 +1062,87 @@ def test_api_ecoreps_sync_all(api_client):
     assert api_client.post("/api/ecoreps/abgleich/alle").status_code == 403
     # Demo-Modus (Tests): kein Abruf
     assert api_client.post("/api/ecoreps/abgleich/alle", headers=AUTH).status_code == 400
+
+
+PROFILE_COURSES = [
+    {"_id": "1", "url_slug": "fima", "title": "FIMA", "active": True, "isPurchased": True},
+    {"_id": "2", "url_slug": "grundlagen-der-vwl", "title": "Grundlagen der VWL", "active": True, "isPurchased": False},
+    {"_id": "3", "url_slug": "angebot", "title": "Nur Angebot", "active": False, "isPurchased": False},
+    {"_id": "4", "url_slug": "../x", "title": "Kaputt", "active": True},
+    {"_id": "5", "url_slug": "analysis", "title": "Analysis", "active": True, "isPurchased": True},
+]
+
+
+def test_parse_my_courses_keeps_account_courses_only():
+    assert fetch.parse_my_courses(PROFILE_COURSES) == [
+        {"slug": "analysis", "titel": "Analysis", "offen": True},
+        {"slug": "fima", "titel": "FIMA", "offen": True},
+        {"slug": "grundlagen-der-vwl", "titel": "Grundlagen der VWL", "offen": False},
+    ]
+    assert fetch.parse_my_courses({"fehler": 1}) == []
+
+
+def _fake_account_client(monkeypatch, seen):
+    class Context:
+        def __init__(self, slug):
+            seen.append(slug)
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def my_courses(self):
+            return fetch.parse_my_courses(PROFILE_COURSES)
+
+    monkeypatch.setattr(fetch, "Client", Context)
+
+
+def test_job_course_list_shows_unassigned_courses(monkeypatch):
+    seen = []
+    _fake_account_client(monkeypatch, seen)
+    assert jobs.start_course_list()
+    _wait_for_job()
+    assert seen == [fetch.ENTRY_SLUG]  # noch kein Kurs eingetragen: bekannter Einstieg
+    assert jobs.status()["aufgabe"]["ergebnis"] == {"kurse": 3}
+
+    store.set_course_folder("fima", "FIMA")
+    status = jobs.status()
+    assert [c["slug"] for c in status["verfuegbar"]] == ["analysis", "grundlagen-der-vwl"]
+    assert status["kursliste_zeit"]
+
+
+def test_job_login_without_course_reads_course_list(monkeypatch):
+    seen, logins = [], []
+    _fake_account_client(monkeypatch, seen)
+    monkeypatch.setattr(fetch, "login", lambda slug, progress: logins.append(slug) or "abc123…")
+    assert jobs.start_login()
+    _wait_for_job()
+    assert logins == [fetch.ENTRY_SLUG] and jobs.status()["aufgabe"]["ergebnis"] == {"nutzer": "abc123…"}
+    assert len(jobs.status()["verfuegbar"]) == 3
+
+
+def test_job_login_survives_failing_course_list(monkeypatch):
+    class Broken:
+        def __init__(self, slug):
+            pass
+
+        def __enter__(self):
+            raise fetch.EcorepsError("ecoreps antwortet mit HTTP 500")
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Broken)
+    monkeypatch.setattr(fetch, "login", lambda slug, progress: "abc123…")
+    store.set_course_folder("demo", "FIMA")
+    assert jobs.start_login()
+    _wait_for_job()
+    assert jobs.status()["aufgabe"]["fehler"] is None and jobs.status()["verfuegbar"] == []
+
+
+def test_api_ecoreps_course_list(api_client):
+    assert api_client.post("/api/ecoreps/kursliste").status_code == 403
+    assert api_client.post("/api/ecoreps/kursliste", headers=AUTH).status_code == 400  # Demo-Modus
+    assert api_client.post("/api/ecoreps/anmelden", headers=AUTH, json={}).status_code == 400  # Demo-Modus

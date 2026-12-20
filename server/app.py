@@ -1077,12 +1077,17 @@ def ecoreps_course_remove(kurs: str) -> dict:
     return {"ok": True}
 
 
+class EcorepsLogin(BaseModel):
+    kurs: str | None = None  # ohne Kurs: erster eingetragener Kurs bzw. ein bekannter Einstieg
+
+
 @app.post("/api/ecoreps/anmelden", dependencies=[api])
-def ecoreps_login(body: EcorepsCourse) -> dict:
-    """Öffnet ein Browserfenster für die Anmeldung bei ecoreps (StudyHub sieht kein Passwort)."""
+def ecoreps_login(body: EcorepsLogin) -> dict:
+    """Öffnet ein Browserfenster für die Anmeldung bei ecoreps (StudyHub sieht kein Passwort).
+    Danach holt StudyHub die Kursliste des Kontos (Status-Feld „verfuegbar“)."""
     if DEMO:
         raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
-    slug = _ecoreps_slug(body.kurs)
+    slug = _ecoreps_slug(body.kurs) if body.kurs else None
     if ecoreps.jobs.login_running():  # zweiter Klick: das offene Fenster zeigen
         return {"ok": True, "fenster": ecoreps.fetch.show_login_window()}
     if not ecoreps.jobs.start_login(slug):
@@ -1111,6 +1116,16 @@ def ecoreps_sync_all() -> dict:
     if not ecoreps.store.course_folders():
         raise HTTPException(400, "Noch kein ecoreps-Kurs zugeordnet")
     if not ecoreps.jobs.start_sync_all(on_done=lambda: _after_upload(core.load_config())):
+        raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
+    return {"gestartet": True}
+
+
+@app.post("/api/ecoreps/kursliste", dependencies=[api])
+def ecoreps_course_list() -> dict:
+    """Kursliste des ecoreps-Kontos neu holen (braucht eine gültige Anmeldung)."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    if not ecoreps.jobs.start_course_list():
         raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
     return {"gestartet": True}
 

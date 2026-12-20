@@ -19,6 +19,7 @@ import json
 import re
 import shutil
 import threading
+import time
 from pathlib import Path
 
 import core
@@ -135,6 +136,15 @@ def login_file() -> Path:
 def set_logged_in(on: bool) -> None:
     """Merkt sich, ob die letzte Anmeldung bei ecoreps erkannt bzw. vom Server abgelehnt wurde (keine Zugangsdaten)."""
     save_raw(login_file(), {"angemeldet": on})
+
+
+def save_my_courses(courses: list[dict]) -> None:
+    """Kursliste des ecoreps-Kontos merken (nur Kürzel, Titel, freigeschaltet); ein Schreiber (Hintergrund-Aufgabe)."""
+    save_raw(tech_dir() / "meine-kurse.json", {"zeit": time.time(), "kurse": courses})
+
+
+def my_courses() -> dict | None:
+    return load_raw(tech_dir() / "meine-kurse.json")
 
 
 def logged_in() -> bool | None:
