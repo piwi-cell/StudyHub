@@ -527,6 +527,14 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Fehlt die Stufe (manche Videos ohne 540p), beste bis zur nächsthöheren Stufe statt einer kleineren.
 - [x] HTTP 429: längere Wartezeiten (10/30/60/120 s) und danach dauerhaft langsamer (Pause bis 2 s), weil am Mac nach ~50 s Abgleich trotz Wiederholung Kapitel fehlten.
 
+### H59 · ecoreps: langsamer abrufen, bei Sperre selbst pausieren
+**Branch:** `claude/project-thread-2o1u2u` · Wunsch Michael 20.12. nach über einstündiger Sperre (Protokoll-Auswertung am Mac)
+
+- [x] Grundtempo 3,5 s je Abruf (~17/min) statt 0,15 s.
+- [x] HTTP 429: 1 min, 15 min, dann je 1 h Pause (höchstens 6) am selben Kapitel, Hinweis „Pause bis HH:MM“ in der Karte; „Anhalten“ beendet auch die Pause.
+- [x] Hält die Sperre an, endet der Lauf mit gespeichertem Stand („ecoreps sperrt weiter“), auch bei „Alle abgleichen“ (keine weiteren Kurse).
+- [x] Verbindungsfehler (ETIMEDOUT) einmal nach 15 s wiederholt.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 

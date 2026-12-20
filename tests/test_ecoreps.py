@@ -1223,3 +1223,70 @@ def test_api_video_quality(api_client):
     assert answer.json()["videoqualitaet"] == "360"
     wrong = api_client.patch("/api/ecoreps/einstellungen", headers=AUTH, json={"videoqualitaet": "4k"})
     assert wrong.status_code == 422
+
+
+def test_get_pauses_on_lasting_block_and_continues(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(429)] * (1 + len(fetch.RETRY_WAIT)) + [_Response(200)])
+    clock = [0.0]
+    monkeypatch.setattr(fetch.time, "time", lambda: clock[0])
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: (waits.append(s), clock.__setitem__(0, clock[0] + s)))
+    notes = []
+    client.notice = notes.append
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert notes and "Pause bis" in notes[0]
+    assert sum(waits) >= fetch.COOLDOWN
+
+
+def test_get_gives_up_after_cooldowns(monkeypatch):
+    monkeypatch.setattr(fetch, "MAX_COOLDOWNS", 1)
+    monkeypatch.setattr(fetch, "COOLDOWN", 10)
+    client, _ = _client_with(monkeypatch, [_Response(429)] * 50)
+    clock = [0.0]
+    monkeypatch.setattr(fetch.time, "time", lambda: clock[0])
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: clock.__setitem__(0, clock[0] + s))
+    with pytest.raises(fetch.RateLimited):
+        client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_get_cooldown_ends_on_stop(monkeypatch):
+    client, _ = _client_with(monkeypatch, [_Response(429)] * 50)
+    client.stop = lambda: True
+    with pytest.raises(fetch.RateLimited):
+        client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_get_retries_once_after_network_error(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(200)])
+    calls = []
+    real = client._context.request.get
+
+    def flaky(url, headers, timeout):
+        calls.append(url)
+        if len(calls) == 1:
+            raise RuntimeError("read ETIMEDOUT")
+        return real(url, headers, timeout)
+
+    client._context.request.get = flaky
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert fetch.NETWORK_RETRY_WAIT in waits
+
+
+def test_sync_all_stops_on_lasting_block(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.set_course_folder("zweit", "VWL")
+    seen = []
+
+    class Blocked:
+        def __init__(self, slug):
+            seen.append(slug)
+
+        def __enter__(self):
+            raise fetch.RateLimited()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Blocked)
+    assert jobs.start_sync_all()
+    _wait_for_job()
+    assert seen == ["demo"] and "HTTP 429" in jobs.status()["aufgabe"]["fehler"]

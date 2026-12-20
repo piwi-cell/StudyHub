@@ -124,7 +124,7 @@ def start_sync_all(on_done=None) -> bool:
                 _state.update(kurs=slug, fortschritt={"kurs_nr": number, "kurse": len(slugs)})
                 try:
                     result = _sync_one(slug)
-                except fetch.LoginRequired:
+                except (fetch.LoginRequired, fetch.RateLimited):  # gilt für alle Kurse: Lauf beenden
                     raise
                 except Exception as error:
                     core.log(f"ecoreps: Abgleich {slug} fehlgeschlagen: {error}")
