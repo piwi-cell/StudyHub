@@ -18,7 +18,7 @@ import ai
 import core
 import markdown_docs
 from ecoreps import links, parse, render, site, store, transcribe, videos
-from ecoreps.fetch import Forbidden, LoginRequired
+from ecoreps.fetch import Forbidden, LoginRequired, RateLimited
 from ecoreps.store import image_suffix
 
 MAX_FORBIDDEN_IN_ROW = 15  # so viele gesperrte Kapitel hintereinander: eher Anmeldung bzw. Kurs gesperrt
@@ -74,6 +74,8 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             break
         if progress:
             progress(number, len(entries), _folder_name(chapter))
+            client.notice = (lambda text, n=number: progress(n, len(entries), text))
+        client.stop = stop
         known = index.get(chapter.id, {})
         listed = chapter.changed_at  # Änderungsstand laut Kursstruktur (parse_chapter überschreibt ihn)
         try:
@@ -126,7 +128,7 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             index[chapter.id] = {"stand": listed, "satz": key, "pdf": relative}
             _save_markdown(course, column, chapter, texts, pdf_file, f"{folder}/{relative}")
             _note(result, chapter, note)
-        except (LoginRequired, transcribe.AbortError):
+        except (LoginRequired, RateLimited, transcribe.AbortError):
             store.save_index(slug, index)
             raise
         except Forbidden as error:  # einzelnes Kapitel gesperrt (z. B. Altklausuren, Lernpläne): überspringen

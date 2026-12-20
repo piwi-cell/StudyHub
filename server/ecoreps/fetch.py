@@ -23,9 +23,17 @@ SITE = "https://ecoreps.de/courses/course"
 API = "https://app.ecoreps.de/v2"
 LOGIN_TIMEOUT = 600  # Sekunden, die das Anmeldefenster wartet
 PAGE_TIMEOUT = 30  # Sekunden je Versuch, die Kursseite zu laden
-PAUSE = 0.15  # Sekunden zwischen zwei Abrufen, um ecoreps nicht zu belasten
-RETRY_WAIT = (10, 30, 60, 120)  # Sekunden Wartezeit bei HTTP 429 (ecoreps bremst nach ~30 schnellen Abrufen)
-MAX_PAUSE = 2.0  # nach jedem 429 verdoppelt sich die Pause zwischen Abrufen bis hierhin (bleibt für den Lauf)
+# Sekunden zwischen zwei Abrufen (Kapitel und Bilder, etwa 3 je Kapitel). Protokoll-Auswertung Mac 20.12.: Bremsen
+# ab etwa 75 Abrufen in einem Schub bzw. 50–180 pro Minute; 26 pro Minute liefen 25 Minuten ohne Bremse; nach rund
+# 2.000 Abrufen am Tag über eine Stunde Sperre (eine Beobachtung). 3,5 s ≈ 17 pro Minute. Grenze nennt ecoreps nicht
+PAUSE = 3.5
+RETRY_WAIT = (60, 15 * 60)  # Sekunden bei HTTP 429 (ecoreps schickt kein Retry-After): erst 1, dann 15 Minuten
+MAX_PAUSE = 8.0  # nach jedem 429 verdoppelt sich die Pause zwischen Abrufen bis hierhin (bleibt für den Lauf)
+# Sperrt ecoreps länger (Mac 20.12.: ab 14:32 über eine Stunde jeder Abruf 429), pausiert der Lauf und macht dann
+# selbst weiter, statt Kapitel für Kapitel ausfallen zu lassen
+COOLDOWN = 60 * 60  # Sekunden je weiterer Pause (beobachtet: Sperren von 20 s bis über 1 h)
+MAX_COOLDOWNS = 6  # danach gibt der Abruf auf (Stand bleibt gespeichert, nächster Lauf setzt fort)
+NETWORK_RETRY_WAIT = 15  # Sekunden vor dem zweiten Versuch nach einem Verbindungsfehler (z. B. ETIMEDOUT)
 # Kursseite für Anmeldung und Kursliste, solange noch kein Kurs eingetragen ist. Kursseiten laden auch ohne
 # Anmeldung und fragen /v2/profile/me ab; daran erkennt login() die Sitzung (FIMA am Mac geprüft 16./20.12.)
 ENTRY_SLUG = "fima"
@@ -39,6 +47,13 @@ class Forbidden(EcorepsError):
     """HTTP 403: dieser Inhalt ist für das Konto gesperrt (z. B. einzelne Kapitel), die Anmeldung gilt weiter."""
 
     def __init__(self, message: str = "bei ecoreps gesperrt (HTTP 403), übersprungen"):
+        super().__init__(message)
+
+
+class RateLimited(EcorepsError):
+    """ecoreps sperrt auch nach allen Pausen weiter (HTTP 429)."""
+
+    def __init__(self, message: str = "ecoreps sperrt weiter (HTTP 429): später erneut abgleichen"):
         super().__init__(message)
 
 
@@ -177,6 +192,8 @@ class Client:
         self._playwright = self._context = None
         self._headers: dict[str, str] = {}
         self._pause = PAUSE
+        self.stop: Callable[[], bool] = lambda: False  # setzt pipeline.sync_course: Anhalten beendet auch Pausen
+        self.notice: Callable[[str], None] = lambda text: None  # Hinweis für die Oberfläche während einer Pause
 
     def __enter__(self):
         from playwright.sync_api import sync_playwright
@@ -208,26 +225,58 @@ class Client:
         self._context = self._playwright = None
         self._headers = {}
 
+    def _request(self, url: str):
+        try:
+            return self._context.request.get(url, headers=self._headers, timeout=60000)
+        except Exception as error:  # Verbindung abgebrochen oder Zeitüberschreitung: einmal neu versuchen
+            first_line = str(error).splitlines()[0] if str(error) else type(error).__name__
+            core.log(f"ecoreps: Verbindungsfehler, neuer Versuch in {NETWORK_RETRY_WAIT} s: {first_line}")
+            time.sleep(NETWORK_RETRY_WAIT)
+            return self._context.request.get(url, headers=self._headers, timeout=60000)
+
+    def _cooldown(self) -> bool:
+        """Lange Pause bei anhaltender Sperre; False, wenn währenddessen angehalten wurde."""
+        until = time.time() + COOLDOWN
+        self.notice(f"ecoreps sperrt gerade, Pause bis {time.strftime('%H:%M', time.localtime(until))}, "
+                    "danach geht es von selbst weiter")
+        core.log(f"ecoreps: Sperre hält an, Pause {COOLDOWN // 60} min")
+        while time.time() < until:
+            if self.stop():
+                return False
+            time.sleep(min(5, max(0.0, until - time.time())))
+        return True
+
     def _get(self, url: str):
         time.sleep(self._pause)
-        response = self._context.request.get(url, headers=self._headers, timeout=60000)
-        for wait in RETRY_WAIT:  # gebremst: warten (Retry-After, sonst gestaffelt) und erneut versuchen
-            if response.status != 429:
+        response = self._request(url)
+        for _round in range(MAX_COOLDOWNS + 1):
+            response = self._retry_429(url, response)
+            if response.status != 429 or _round == MAX_COOLDOWNS or not self._cooldown():
                 break
-            self._pause = min(self._pause * 2, MAX_PAUSE)  # danach dauerhaft langsamer abrufen
-            try:
-                wait = min(int(response.headers.get("retry-after", "")), 120)
-            except ValueError:
-                pass
-            core.log(f"ecoreps: gebremst (HTTP 429), warte {wait} s")
-            time.sleep(wait)
-            response = self._context.request.get(url, headers=self._headers, timeout=60000)
+            response = self._request(url)
+        if response.status == 429:
+            raise RateLimited()
         if response.status == 401:
             raise LoginRequired("ecoreps verweigert den Zugriff: Anmeldung abgelaufen, bitte neu anmelden")
         if response.status == 403:
             raise Forbidden()
         if not response.ok:
             raise EcorepsError(f"ecoreps antwortet mit HTTP {response.status}")
+        return response
+
+    def _retry_429(self, url: str, response):
+        """Kurze Wartezeiten bei HTTP 429; liefert die letzte Antwort."""
+        for wait in RETRY_WAIT:  # gebremst: warten (Retry-After, sonst gestaffelt) und erneut versuchen
+            if response.status != 429:
+                break
+            self._pause = min(self._pause * 2, MAX_PAUSE)  # danach dauerhaft langsamer abrufen
+            try:
+                wait = min(int(response.headers.get("retry-after", "")), COOLDOWN)
+            except ValueError:
+                pass
+            core.log(f"ecoreps: gebremst (HTTP 429), warte {wait} s")
+            time.sleep(wait)
+            response = self._request(url)
         return response
 
     def course(self) -> dict:
