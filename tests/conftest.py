@@ -21,7 +21,7 @@ os.environ["ILIAS_SYNC_TOKEN"] = "test-token"
 os.environ["STUDYHUB_PLATFORM"] = "null"  # nie Finder, Mitteilungen oder Dialoge öffnen (auch auf dem Mac)
 os.environ["STUDYHUB_JOBS_DIR"] = str(HOME / "LaunchAgents")  # Jobs nie in ~/Library/LaunchAgents
 os.environ.pop("ANTHROPIC_API_KEY", None)
-sys.path[:0] = [str(ROOT / "core"), str(ROOT / "server")]
+sys.path[:0] = [str(ROOT / "core"), str(ROOT / "server"), str(ROOT / "tools")]
 
 
 class MemoryKeyring(keyring.backend.KeyringBackend):

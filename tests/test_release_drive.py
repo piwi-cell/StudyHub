@@ -1,6 +1,5 @@
 import pytest
-
-from tools import release_drive as release
+import release_drive as release
 
 
 def test_gate():
