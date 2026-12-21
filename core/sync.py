@@ -19,6 +19,7 @@ import app_platform
 import core
 import events
 import goodnotes
+import ilias_vpn
 import library
 import notion_todo
 from core import APP_DIR, MIRROR_DIR, PFERD_LOG, log, nfc
@@ -57,6 +58,11 @@ class CrawlFailed(Exception):
     def __init__(self, message: str, login: bool):
         super().__init__(message)
         self.login = login
+
+
+class VPNRequired(CrawlFailed):
+    def __init__(self):
+        super().__init__(ilias_vpn.MESSAGE, login=False)
 
 
 # --- ILIAS --------------------------------------------------------------------
@@ -104,6 +110,10 @@ def run_pferd(config: dict, list_only: bool = False) -> dict:
 
     Mit list_only meldet PFERD nur die Kurse (Login-Prüfung, Kursauswahl).
     """
+    if not list_only:
+        access = ilias_vpn.probe()
+        if access == "vpn" or (access == "unknown" and core.load_state().get("vpn_pending")):
+            raise VPNRequired()
     discovered = APP_DIR / "kurse-gefunden.json"
     discovered.unlink(missing_ok=True)
     selection = APP_DIR / "kursauswahl.json"
@@ -132,6 +142,8 @@ def run_pferd(config: dict, list_only: bool = False) -> dict:
     output = PFERD_LOG.read_text(encoding="utf-8", errors="replace")
     errors = [line for line in output.splitlines() if line.startswith("Error")]
     if result.returncode != 0 or errors or not discovered.exists():
+        if not list_only and ilias_vpn.probe() == "vpn":
+            raise VPNRequired()
         network = "ClientConnector" in output or "I/O Operation" in output
         message = " | ".join(errors) or ("keine Verbindung zu ILIAS" if network else "Kursübersicht nicht gelesen")
         raise CrawlFailed(message[:300], login=not network)
@@ -213,7 +225,7 @@ def report_news(copied: list[tuple[str, bool]], first_run: bool, imported: list[
 # --- Ablauf -------------------------------------------------------------------
 
 
-def run(scheduled: bool = False) -> None:
+def run(scheduled: bool = False, *, retry_vpn: bool = False) -> None:
     now = datetime.now().hour
     if scheduled and (now >= QUIET_HOURS[0] or now < QUIET_HOURS[1]):
         return
@@ -227,6 +239,8 @@ def run(scheduled: bool = False) -> None:
         log("Noch nicht eingerichtet: in StudyHub mit der Uni-ID anmelden und einen Zielordner wählen.")
         return
     state = core.load_state()
+    if retry_vpn and not state.get("vpn_pending"):
+        return
     PROGRESS_FILE.unlink(missing_ok=True)
     _progress(phase="anmelden", started=time.time())
     try:
@@ -235,14 +249,24 @@ def run(scheduled: bool = False) -> None:
         log("Unerwarteter Fehler:\n" + traceback.format_exc())
         notify_once_a_day("absturz", "StudyHub: unerwarteter Fehler", f"{type(error).__name__}: {error}")
     finally:
-        core.save_state(state)
+        if state.get("vpn_pending"):
+            core.update_state(lambda fresh: fresh.update(vpn_pending=True))
+        else:
+            with core.locked(core.STATE_FILE):
+                core.save_state(state)
         PROGRESS_FILE.unlink(missing_ok=True)
 
 
 def _run(config: dict, state: dict) -> None:
     try:
         result = run_pferd(config)
+    except VPNRequired:
+        if not state.get("vpn_pending"):
+            log("ILIAS: Abgleich pausiert. " + ilias_vpn.MESSAGE)
+        state["vpn_pending"] = True
+        return
     except CrawlFailed as failure:
+        state.pop("vpn_pending", None)
         state["crawl_failures"] += 1
         log(f"ILIAS: {failure}")
         if failure.login:
@@ -251,6 +275,7 @@ def _run(config: dict, state: dict) -> None:
         elif state["crawl_failures"] == ALERT_AFTER_FAILURES:
             notify("ILIAS nicht erreichbar", "Der Abruf schlägt seit etwa einer Stunde fehl.", icon="⚠️")
         return
+    state.pop("vpn_pending", None)
     if state["crawl_failures"] >= ALERT_AFTER_FAILURES:
         notify("ILIAS wieder erreichbar", "Der Abruf funktioniert wieder.", icon="✅")
     state["crawl_failures"] = 0

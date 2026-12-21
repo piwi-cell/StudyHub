@@ -12,7 +12,7 @@ const TOUR = (() => {
   const KERN = [
     { ziel: "#sidebar .modul-link", text: "Deine Kurse aus ILIAS: je Kurs Dokumente, Zusammenfassungen und Lernplan." },
     { ziel: "#suche", text: "Suche in allen Dokumenten, auch im Text der PDFs." },
-    { ziel: "#sync-knopf", text: "Abgleich mit ILIAS von Hand starten. Sonst läuft er von selbst im Hintergrund." },
+    { ziel: "#sync-knopf", text: "Abgleich mit ILIAS von Hand starten. Bei einem VPN-Hinweis mit dem Uni-VPN oder Campusnetz verbinden und StudyHub geöffnet lassen. Die App prüft den Zugang alle zwei Minuten." },
     { ziel: "#tour-knopf", text: "Diese Tour kannst du hier jederzeit wieder ansehen." },
     { ziel: "#avatar", text: "Einstellungen: Zugang, Zielordner, KI und Bausteine zum Dazuschalten." },
   ];
