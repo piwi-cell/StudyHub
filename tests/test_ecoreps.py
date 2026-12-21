@@ -1167,11 +1167,39 @@ def test_sync_skips_locked_chapter():
     assert len(result["neu"]) == 1 and len(result["fehler"]) == 1 and "HTTP 403" in result["fehler"][0]
 
 
-def test_sync_many_locked_chapters_means_login(monkeypatch):
+def test_sync_many_locked_chapters_means_course_expired(monkeypatch):
     store.set_course_folder("demo", "FIMA")
     monkeypatch.setattr(pipeline, "MAX_FORBIDDEN_IN_ROW", 2)
-    with pytest.raises(fetch.LoginRequired):
+    with pytest.raises(fetch.CourseLocked) as error:
         pipeline.sync_course("demo", LockedClient({"c11", "c111", "c2"}))
+    assert "reaktivieren" in str(error.value) and not isinstance(error.value, fetch.LoginRequired)
+
+
+def test_sync_all_continues_after_expired_course(monkeypatch):
+    store.set_course_folder("abgelaufen", "VWL")
+    store.set_course_folder("demo", "FIMA")
+    store.set_logged_in(True)
+    seen = []
+
+    class Context:
+        def __init__(self, slug):
+            self.slug = slug
+
+        def __enter__(self):
+            seen.append(self.slug)
+            if self.slug == "abgelaufen":
+                raise fetch.CourseLocked("Zugang zum Kurs bei ecoreps abgelaufen")
+            return FakeClient()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Context)
+    assert jobs.start_sync_all()
+    _wait_for_job()
+    result = jobs.status()["aufgabe"]["ergebnis"]
+    assert seen == ["abgelaufen", "demo"] and result["kurse"] == 1
+    assert "abgelaufen" in result["fehler"][0] and store.logged_in() is True
 
 
 class _Response:

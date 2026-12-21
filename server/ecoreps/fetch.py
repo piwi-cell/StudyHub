@@ -57,6 +57,11 @@ class RateLimited(EcorepsError):
         super().__init__(message)
 
 
+class CourseLocked(EcorepsError):
+    """Viele Kapitel hintereinander gesperrt: Zugang zum Kurs abgelaufen, nur Vorschau-Kapitel frei (Mac 21.12.:
+    QM und VWL lieferten genau 5 Kapitel, dann nur noch 403). Die Anmeldung selbst gilt weiter."""
+
+
 class LoginRequired(EcorepsError):
     def __init__(self, message: str = "Bei ecoreps nicht angemeldet: bitte in StudyHub neu anmelden"):
         super().__init__(message)

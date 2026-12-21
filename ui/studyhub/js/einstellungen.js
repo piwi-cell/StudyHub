@@ -382,7 +382,7 @@ function ecorepsKarte() {
   // ecoreps meldet manche Kurse als nicht gekauft, die trotzdem laden (Mac-Test 20.12.): übernehmen lassen, nur hinweisen
   const konto = verfuegbar.map((k) => `<form class="einst-form" data-form="einst-eco-kurs">
       <input type="hidden" name="kurs" value="${esc(k.slug)}">
-      <span class="eco-konto-titel"><b>${esc(k.titel)}</b>${k.offen ? "" : ` <span class="klein">· laut ecoreps evtl. abgelaufen; gesperrte Kapitel werden übersprungen</span>`}</span>
+      <span class="eco-konto-titel"><b>${esc(k.titel)}</b>${k.offen ? "" : ` <span class="klein">· Zugang laut ecoreps abgelaufen: nur Vorschau-Kapitel, erst auf ecoreps.de „Kurs reaktivieren“</span>`}</span>
       <input class="tutor-feld" name="ordner" list="eco-ordner" value="${esc(vorschlag(k.titel))}" aria-label="Kursordner für ${esc(k.titel)}">
       <button class="knopf-hell" ${gesperrt}>Übernehmen</button>
     </form>`).join("");

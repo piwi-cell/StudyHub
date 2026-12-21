@@ -18,10 +18,10 @@ import ai
 import core
 import markdown_docs
 from ecoreps import links, parse, render, site, store, transcribe, videos
-from ecoreps.fetch import Forbidden, LoginRequired, RateLimited
+from ecoreps.fetch import CourseLocked, Forbidden, LoginRequired, RateLimited
 from ecoreps.store import image_suffix
 
-MAX_FORBIDDEN_IN_ROW = 15  # so viele gesperrte Kapitel hintereinander: eher Anmeldung bzw. Kurs gesperrt
+MAX_FORBIDDEN_IN_ROW = 15  # so viele gesperrte Kapitel hintereinander: Kurs abgelaufen (nur Vorschau frei)
 
 
 def qr_svg(url: str) -> str:
@@ -128,7 +128,7 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             index[chapter.id] = {"stand": listed, "satz": key, "pdf": relative}
             _save_markdown(course, column, chapter, texts, pdf_file, f"{folder}/{relative}")
             _note(result, chapter, note)
-        except (LoginRequired, RateLimited, transcribe.AbortError):
+        except (LoginRequired, RateLimited, CourseLocked, transcribe.AbortError):
             store.save_index(slug, index)
             raise
         except Forbidden as error:  # einzelnes Kapitel gesperrt (z. B. Altklausuren, Lernpläne): überspringen
@@ -136,8 +136,9 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
             result["fehler"].append(f"{_folder_name(chapter)}: {error}")
             if forbidden_in_row >= MAX_FORBIDDEN_IN_ROW:
                 store.save_index(slug, index)
-                raise LoginRequired(f"{forbidden_in_row} Kapitel hintereinander gesperrt: Anmeldung abgelaufen "
-                                    "oder Kurs bei ecoreps nicht (mehr) freigeschaltet") from None
+                raise CourseLocked(f"Zugang zum Kurs bei ecoreps abgelaufen ({forbidden_in_row} Kapitel hintereinander "
+                                   "gesperrt, nur Vorschau-Kapitel frei): auf ecoreps.de „Kurs reaktivieren“, "
+                                   "dann erneut abgleichen") from None
         except Exception as error:  # ein kaputtes Kapitel hält den Kurs nicht auf
             message = re.sub(r"\s+", " ", str(error))[:200]
             core.log(f"ecoreps: {_folder_name(chapter)}: {message}")
