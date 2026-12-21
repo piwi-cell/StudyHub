@@ -49,7 +49,8 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "build_project_package", "list_learning_pages", "read_learning_page",
                           "save_learning_page", "delete_learning_page", "list_course_links", "add_course_link",
                           "remove_course_link", "read_study_mistakes", "get_exam_layout", "save_exam_layout",
-                          "save_exam_draft", "list_past_exams", "save_past_exam", "read_task_pool"}
+                          "save_exam_draft", "list_past_exams", "save_past_exam", "read_task_pool",
+                          "read_learning_events", "read_course_context"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
@@ -348,3 +349,17 @@ def test_guide_status_diagnose_profile_and_changes_over_mcp():
     _call("log_change", {"title": "Karten größer", "description": "Schrift", "undo": "git apply -R x.patch"})
     assert "Karten größer" in asyncio.run(mcp_server.mcp.call_tool("studyhub_guide", {})).content[0].text
     assert "studyhub_guide" in mcp_server.mcp.instructions and "read_learning_profile" in mcp_server.coach_prompt()
+
+
+def test_course_context_is_scoped_and_omits_material():
+    for name in ("Statistik I", "Anderer Kurs"):
+        path = core.MIRROR_DIR / name / "Privat.txt"
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text("Vertraulicher Inhalt", encoding="utf-8")
+    result = _call("read_course_context", {"course": "Statistik I"})
+    assert result["kurs"] == "Statistik I"
+    assert result["lernverlauf"]["ereignisse"] == 0
+    assert result["archiv"]["klausuren"] == 0
+    assert all(t not in str(result) for t in ("Privat.txt", "Vertraulicher Inhalt", "Anderer Kurs"))
+    with pytest.raises(ToolError):
+        _call("read_course_context", {"course": "Unbekannt"})

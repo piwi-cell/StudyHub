@@ -1,0 +1,1 @@
+{"version":1,"reader":{"schema":"server/features/reader/task_pool.py","ereignisse":"server/features/reader/learning.py","lesen":["read_task_pool","read_learning_events"],"tests":["tests/test_task_pool.py","tests/test_reader.py"]},"ecoreps":{"ablauf":"server/ecoreps/pipeline.py","status":"/api/ecoreps","tests":["tests/test_ecoreps.py"]}}
