@@ -1167,11 +1167,39 @@ def test_sync_skips_locked_chapter():
     assert len(result["neu"]) == 1 and len(result["fehler"]) == 1 and "HTTP 403" in result["fehler"][0]
 
 
-def test_sync_many_locked_chapters_means_login(monkeypatch):
+def test_sync_many_locked_chapters_means_course_expired(monkeypatch):
     store.set_course_folder("demo", "FIMA")
     monkeypatch.setattr(pipeline, "MAX_FORBIDDEN_IN_ROW", 2)
-    with pytest.raises(fetch.LoginRequired):
+    with pytest.raises(fetch.CourseLocked) as error:
         pipeline.sync_course("demo", LockedClient({"c11", "c111", "c2"}))
+    assert "reaktivieren" in str(error.value) and not isinstance(error.value, fetch.LoginRequired)
+
+
+def test_sync_all_continues_after_expired_course(monkeypatch):
+    store.set_course_folder("abgelaufen", "VWL")
+    store.set_course_folder("demo", "FIMA")
+    store.set_logged_in(True)
+    seen = []
+
+    class Context:
+        def __init__(self, slug):
+            self.slug = slug
+
+        def __enter__(self):
+            seen.append(self.slug)
+            if self.slug == "abgelaufen":
+                raise fetch.CourseLocked("Zugang zum Kurs bei ecoreps abgelaufen")
+            return FakeClient()
+
+        def __exit__(self, *exc):
+            return False
+
+    monkeypatch.setattr(fetch, "Client", Context)
+    assert jobs.start_sync_all()
+    _wait_for_job()
+    result = jobs.status()["aufgabe"]["ergebnis"]
+    assert seen == ["abgelaufen", "demo"] and result["kurse"] == 1
+    assert "abgelaufen" in result["fehler"][0] and store.logged_in() is True
 
 
 class _Response:
@@ -1181,8 +1209,9 @@ class _Response:
 
 def _client_with(monkeypatch, statuses):
     monkeypatch.setattr(fetch, "PAUSE", 0)
-    waits = []
-    monkeypatch.setattr(fetch.time, "sleep", waits.append)
+    waits, clock = [], [0.0]
+    monkeypatch.setattr(fetch.time, "time", lambda: clock[0])
+    monkeypatch.setattr(fetch.time, "sleep", lambda s: (waits.append(s), clock.__setitem__(0, clock[0] + s)))
     answers = iter(statuses)
 
     class Request:
@@ -1200,7 +1229,7 @@ def _client_with(monkeypatch, statuses):
 def test_get_retries_on_429(monkeypatch):
     client, waits = _client_with(monkeypatch, [_Response(429, {"retry-after": "7"}), _Response(429), _Response(200)])
     assert client._get("https://app.ecoreps.de/v2/x").status == 200
-    assert waits[1:] == [7, fetch.RETRY_WAIT[1]]
+    assert sum(waits) == 7 + fetch.RETRY_WAIT[1]  # in 5-s-Schritten, damit „Anhalten“ greift
     assert client._pause == min(4 * fetch.PAUSE, fetch.MAX_PAUSE)  # nach zwei 429 dauerhaft langsamer
 
 
@@ -1249,8 +1278,8 @@ def test_get_gives_up_after_cooldowns(monkeypatch):
 
 
 def test_get_cooldown_ends_on_stop(monkeypatch):
-    client, _ = _client_with(monkeypatch, [_Response(429)] * 50)
-    client.stop = lambda: True
+    client, waits = _client_with(monkeypatch, [_Response(429)] * 50)
+    client.stop = lambda: sum(waits) > sum(fetch.RETRY_WAIT)  # erst in der langen Pause anhalten
     with pytest.raises(fetch.RateLimited):
         client._get("https://app.ecoreps.de/v2/x")
 
@@ -1290,3 +1319,27 @@ def test_sync_all_stops_on_lasting_block(monkeypatch):
     assert jobs.start_sync_all()
     _wait_for_job()
     assert seen == ["demo"] and "HTTP 429" in jobs.status()["aufgabe"]["fehler"]
+
+
+def test_stop_ends_short_429_wait(monkeypatch):
+    client, waits = _client_with(monkeypatch, [_Response(429)] * 5)
+    client.stop = lambda: sum(waits) >= 10
+    with pytest.raises(fetch.EcorepsError, match="angehalten"):
+        client._get("https://app.ecoreps.de/v2/x")
+    assert sum(waits) < fetch.RETRY_WAIT[0]
+
+
+def test_401_refreshes_token_once(monkeypatch):
+    client, _ = _client_with(monkeypatch, [_Response(401), _Response(200)])
+    client._headers = {"Authorization": "Bearer alt"}
+    monkeypatch.setattr(client, "_read_token", lambda: "neu")
+    assert client._get("https://app.ecoreps.de/v2/x").status == 200
+    assert client._headers == {"Authorization": "Bearer neu"}
+
+
+def test_401_without_new_token_needs_login(monkeypatch):
+    client, _ = _client_with(monkeypatch, [_Response(401)])
+    client._headers = {"Authorization": "Bearer alt"}
+    monkeypatch.setattr(client, "_read_token", lambda: "alt")
+    with pytest.raises(fetch.LoginRequired):
+        client._get("https://app.ecoreps.de/v2/x")

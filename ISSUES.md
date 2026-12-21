@@ -548,6 +548,15 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Sofortfeedback anhand belegter Schlüssel. Fehlende Schlüssel bleiben unbewertet.
 - [x] „Meine Fehler üben“ übernimmt falsche und teilweise richtige Antworten des letzten Ergebnisses in eine neue Übungsrunde.
 
+### H60 · ecoreps: abgelaufener Kurs ist kein Anmeldefehler
+**Branch:** `claude/project-thread-2o1u2u` · Befund Mac 21.12. (QM und VWL: 5 Vorschau-Kapitel, dann 403)
+
+- [x] 15 gesperrte Kapitel hintereinander → Meldung „Zugang zum Kurs bei ecoreps abgelaufen … Kurs reaktivieren“ statt „nicht angemeldet“; Anmeldestand bleibt.
+- [x] „Alle abgleichen“ macht danach mit dem nächsten Kurs weiter.
+- [x] Kursliste: nicht gekaufte Kurse mit Hinweis „nur Vorschau-Kapitel, erst reaktivieren“.
+- [x] Nachtrag H59: „Anhalten“ greift auch in den 1- und 15-Minuten-Wartezeiten bei HTTP 429 (vorher nur in der einstündigen Pause).
+- [x] HTTP 401: Zugangstoken einmal neu von der Kursseite lesen, erst dann „Anmeldung abgelaufen“ (Token kann in langen Läufen ablaufen, Sitzung gilt weiter; Gültigkeitsdauer ungeprüft).
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
