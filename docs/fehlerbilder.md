@@ -335,3 +335,10 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 ### ILIAS zeigt die VPN-Hinweisseite (H63)
 
 Bei einem erkannten Hinweis bleibt der Abgleich als `vpn_pending` vorgemerkt. Im Uni-VPN oder Campusnetz StudyHub geöffnet lassen. Die App prüft alle zwei Minuten, der reguläre Hintergrundjob zu seinen üblichen Zeiten. Eine unbekannte Antwort nach erkannter Sperre löst keine Anmeldung aus. Falls der Browser ILIAS öffnet und die Pause bleibt, die Seitenmerkmale in `core/ilias_vpn.py` mit künstlichen Testdaten überprüfen. Das Datum allein sperrt keinen Zugriff.
+
+### Heute lernen fehlt oder eine Einheit ist veraltet
+
+Reader und aktuelles Semester prüfen. Die Startseite berücksichtigt Kurse mit indexierten
+Originalaufgaben mit Optionen und belegter Lösung. Ohne neue oder fällige Aufgaben
+bleiben die Zeitknöpfe ausgeblendet. Nach einem geänderten Import die betroffene Einheit
+über neue refs zusammenstellen. Nie alte refs manuell auf eine andere Revision umschreiben.

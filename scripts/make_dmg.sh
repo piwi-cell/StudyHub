@@ -1,6 +1,6 @@
 #!/bin/bash
 # Baut die DMG zum Installieren ohne Terminal. Darin liegt „StudyHub installieren.app“: Doppelklick führt
-# scripts/install.sh aus (lädt den aktuellen Stand von GitHub, richtet Python ein, installiert Claude Code,
+# scripts/install.sh aus (nutzt den mitgelieferten Stand, richtet Python ein, installiert Claude Code,
 # falls es fehlt, legt ~/Applications/StudyHub.app an) und öffnet danach StudyHub. Dieselbe App aktualisiert auch.
 #   bash scripts/make_dmg.sh                dist/StudyHub-Installer.dmg
 #   bash scripts/make_dmg.sh <Pfad>.dmg     DMG an anderer Stelle
@@ -23,8 +23,13 @@ chmod 755 "$stage"  # mktemp legt 700 an
 APP="$stage/StudyHub installieren.app"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp assets/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
-# Ohne Projektordner daneben lädt install.sh den aktuellen Stand von GitHub
-cp scripts/install.sh "$APP/Contents/Resources/install.sh"
+# Ausschließlich versionierte Programmdateien. Keine lokalen Kurse, .venv oder Zugangsdaten.
+bundle="$APP/Contents/Resources/StudyHub"
+mkdir -p "$bundle"
+git archive HEAD -- assets core docs scripts server ui main.py menubar.py pyproject.toml uv.lock \
+  LICENSE THIRD_PARTY_NOTICES.md README.md AGENTS.md CLAUDE.md ISSUES.md "ILIAS-Sync starten.command" | tar xf - -C "$bundle"
+cp "$bundle/docs/Start.txt" "$stage/Hier starten.txt"
+git rev-parse --short HEAD > "$bundle/BUILD.txt"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
@@ -55,7 +60,7 @@ TITLE="StudyHub installieren"
 
 # Text und Pfade als Argumente: keine Anführungszeichen-Probleme im AppleScript
 osascript -e 'on run argv' -e 'display dialog (item 1 of argv) with title (item 2 of argv) buttons {"Abbrechen", "Installieren"} default button "Installieren" cancel button "Abbrechen" with icon note' -e 'end run' \
-  "StudyHub wird für deinen Benutzer installiert oder aktualisiert. Dafür lädt das Programm den aktuellen Stand, Python und – falls noch nicht vorhanden – Claude Code aus dem Internet (einige hundert MB, beim ersten Mal einige Minuten). Admin-Rechte sind nicht nötig.
+  "StudyHub wird für deinen Benutzer installiert oder aktualisiert. Das Programm ist enthalten. Es lädt Python, benötigte Pakete und – falls noch nicht vorhanden – Claude Code aus dem Internet (einige hundert MB, beim ersten Mal einige Minuten). Admin-Rechte sind nicht nötig.
 
 Einstellungen, Dateien und Zugangsdaten bleiben bei einem Update erhalten." "$TITLE" >/dev/null 2>&1 || exit 0
 
@@ -67,7 +72,7 @@ osascript -e 'on run argv' -e 'display dialog (item 1 of argv) with title (item 
 Das dauert beim ersten Mal einige Minuten. Dieses Fenster schließt sich, sobald alles fertig ist. „Ausblenden“ lässt die Installation weiterlaufen." "$TITLE" >/dev/null 2>&1 &
 progress=$!
 out=$(mktemp)
-ILIAS_LERNER_NO_OPEN=1 bash "$RESOURCES/install.sh" 2>&1 | tee -a "$LOG" > "$out"
+ILIAS_LERNER_NO_OPEN=1 ILIAS_LERNER_LOCAL_ONLY=1 bash "$RESOURCES/StudyHub/scripts/install.sh" 2>&1 | tee -a "$LOG" > "$out"
 status=${PIPESTATUS[0]}
 kill "$progress" 2>/dev/null
 wait "$progress" 2>/dev/null
@@ -110,6 +115,7 @@ Doppelklick auf „StudyHub installieren“ installiert StudyHub (oder aktualisi
 Dauer beim ersten Mal: einige Minuten, einige hundert MB (StudyHub, Python und Claude Code).
 Admin-Rechte sind nicht nötig.
 
+Prüfe zuerst die Herkunft der DMG. Bei Zweifeln brich ab.
 Die Installer-App ist nicht von Apple notarisiert. Beim ersten Öffnen meldet macOS deshalb, dass die App
 nicht geprüft werden kann:
 
@@ -129,4 +135,7 @@ mkdir -p "$(dirname "$DMG")"
 rm -f "$DMG"
 hdiutil create -volname "StudyHub installieren" -srcfolder "$stage" -format UDZO -ov "$DMG" >/dev/null
 
+if [ "$(basename "$DMG")" = "StudyHub-Installer.dmg" ]; then
+  cp "$bundle/docs/Start.html" "$(dirname "$DMG")/StudyHub-Start.html"
+fi
 echo "Fertig: $DMG"

@@ -168,3 +168,13 @@ Kurs-IDs stehen in `reader/aufgabenkurse.json`. Beide Dateien bei Datensicherung
 behalten. `read_task_pool` liefert die Aufgaben ohne Lösung. Details unter `docs/mcp.md`.
 
 Für einen neuen Lernchat zuerst read_course_context mit dem Kursnamen aufrufen. Bei fehlenden Bewertungen keine persönlichen Schwächen ableiten. Details in docs/mcp.md.
+
+### Heute lernen
+
+`reader/lerneinheiten.json` enthält pro Kurs eine Liste aus ID, Titel und geordneten
+Aufgabenreferenzen (ID plus Revision). Der Reader prüft sie bei jedem Start gegen das Archiv.
+Es gibt keinen zweiten Bewertungsverlauf. Aus `lernereignisse.json` berechnet sessions.py
+je Originalaufgabe und Revision die Fälligkeit. Nach dem ersten Versuch ein Tag, danach
+bei sicherem Erfolg ab Fälligkeit 3, 7 und 21 Tage. Fehler, Teiltreffer und Geratenes
+setzen den Abstand auf einen Tag zurück. Unbeantwortetes ohne Markierung bleibt neutral.
+Die Zeitwahl plant mit drei Minuten pro Aufgabe. Sie setzt keine Frist.

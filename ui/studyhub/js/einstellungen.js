@@ -204,6 +204,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     const modelle = (anbieter) => Object.fromEntries(Object.entries(p[anbieter].models || {}).map(([id, name]) => [id, name.split(" (")[0]]));
     const ki = karte("KI", "funken", `
       ${zeile("Anbieter", "für Zusammenfassungen, Karteikarten und Lernseiten", auswahl("ai_provider", s.ai_provider, KI_NAMEN))}
+      ${claudeDesktopHilfe(s)}
       <div class="einst-unter">${claudeAboZeile(p["claude-abo"])}
         ${auswahl("claude_model", s.claude_model, modelle("claude"))}
       </div>
@@ -260,8 +261,8 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${s.build_id ? zeile("Build-Kennung", esc(s.build_id), "") : ""}
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}
-      ${zeile("Kurze Tour", "Zeigt auf der Startseite, wo was ist, auch die eingeschalteten Bausteine",
-        '<button class="knopf-hell" data-tour-start>Tour starten</button>')}`);
+      ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
+        '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}`);
 
     return `<div class="einst-raster">${zugang}${abgleich}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}</div>`;
   });
@@ -475,6 +476,44 @@ async function ecorepsAktion(pfad, optionen, meldung) {
 }
 
 // Claude über das Abo (Claude Code headless): installiert? angemeldet? Anmeldung öffnet Terminal und Browser
+// Nur lokale Pfade zum Kopieren. Bestehende Claude-Einstellungen bleiben unangetastet.
+function claudeDesktopHilfe(s) {
+  if (s.demo || !s.code_dir) return "";
+  const config = { mcpServers: { studyhub: {
+    command: s.code_dir + "/.venv/bin/python", args: [s.code_dir + "/server/mcp_server.py"],
+  } } };
+  return `<details class="claude-hilfe"><summary>Claude Desktop verbinden</summary>
+    <p>Damit kann Claude aus einem neuen Chat auf deine Kurse zugreifen und Lerneinheiten speichern.
+    Das funktioniert unabhängig vom oben gewählten KI-Anbieter.</p>
+    <ol><li>Installiere Claude Desktop von claude.com/download und melde dich an.</li>
+    <li>Öffne in Claude Desktop „Einstellungen › Entwickler › Konfiguration bearbeiten“.
+    Sichere eine vorhandene Konfiguration zuerst.</li>
+    <li>Bei leerer Datei oder nur {} kannst du den ganzen Text einfügen. Gibt es bereits Einstellungen,
+    ergänze nur den Eintrag „studyhub“ unter „mcpServers“. Ist StudyHub schon als „ilias-lerner“
+    mit denselben Pfaden eingetragen, brauchst du keinen zweiten Eintrag.</li></ol>
+    <textarea readonly rows="9" class="tutor-feld" aria-label="Claude Desktop Konfiguration">${esc(JSON.stringify(config, null, 2))}</textarea>
+    <button class="knopf-hell" type="button" data-claude-kopie>Konfiguration kopieren</button>
+    <p>Speichern, Claude Desktop mit ⌘Q beenden und neu öffnen. Frage in einem neuen Chat
+    „Lies über StudyHub nur meinen Lernstand für [Kursname]. Nutze read_course_context und ändere nichts.“
+    Setze deinen genauen Kursnamen ein.</p>
+    <p class="klein">Über die lokale Verbindung (MCP) kann Claude auch Dokumente lesen und Daten ändern.
+    Prüfe die angeforderten Zugriffe. Abgerufene Inhalte können an Anthropic übermittelt werden.</p></details>`;
+}
+
+document.addEventListener("click", async event => {
+  const button = event.target.closest("[data-claude-kopie]");
+  if (!button) return;
+  const field = button.closest("details").querySelector("textarea");
+  try {
+    await navigator.clipboard.writeText(field.value);
+    zeigeToast("Konfiguration kopiert");
+  } catch {
+    field.focus();
+    field.select();
+    zeigeToast("Mit ⌘C kopieren");
+  }
+});
+
 function claudeAboZeile(c) {
   if (!c.installed) return zeile("Claude (Abo)", "Claude Code fehlt: StudyHub-Installer erneut ausführen", bereit(false));
   if (c.ready) return zeile("Claude (Abo)", c.email ? `angemeldet als ${esc(c.email)}` : "angemeldet, ohne API-Key", bereit(true));

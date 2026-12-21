@@ -46,3 +46,52 @@ test("Externer Import aktualisiert nur die sichtbare, ruhende Übersicht", async
   await events.hashchange();
   assert.match(render(), /Weiterer Import/);
 });
+
+test("Heute lernen zeigt gespeicherte Pläne und übergibt die gewählte Einheit erst auf Klick", async () => {
+  const handlers = [], posts = [];
+  const target = { addEventListener(name, fn) { if (name === "submit") handlers.push(fn); } };
+  const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
+    document: target, window: { ...target, scrollTo() {} }, performance, esc: String,
+    aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
+    MODUL_DETAILS: { test: { kurs: "Test" } }, neuZeichnen() {}, setInterval() {},
+    async api(path, args) {
+      if (args) posts.push([path, args.body]);
+      return { versuch: null, vorlage: {}, training: { neu: 20, faellig: 2,
+        plaene: [{ id: "p", titel: "Diagnose", anzahl: 3, aktuell: true }] },
+        radar: { erfasst: 1, gesamt: 1, themen: [{ id: "t", name: "Test", quellen: ["Quelle"],
+          anzahl: 1, training: { faellig: 1 } }] } };
+    },
+  });
+  const render = () => app.zeichnen(null, { kurs: "Test" });
+  render();
+  await new Promise(setImmediate);
+  assert.match(render(), /Diagnose/);
+  assert.match(render(), /60 Min. · 20 Aufg./);
+  assert.match(render(), /Test · 1 fällig/);
+  assert.equal(posts.length, 0);
+  for (const [data, value] of [[{plan:"p"}, ""], [{thema:"t"}, ""], [{}, "faellig"], [{}, "60"]]) {
+    const form = { dataset: { klausurSonder: "lernen", ...data }, closest: () => ({ dataset: { klausurKurs: "Test" } }) };
+    const event = { preventDefault() {}, submitter: { value },
+      target: { closest: s => s === "[data-klausur-sonder]" ? form : null } };
+    for (const handler of handlers) await handler(event);
+  }
+  assert.equal(posts[0][0], "/api/reader/probeklausur/lernen?kurs=Test");
+  assert.equal(posts[0][1].plan, "p");
+  assert.equal(posts[1][1].thema, "t");
+  assert.equal(posts[2][1].faellig, true);
+  assert.equal(posts[3][1].minuten, 60);
+});
+
+test("Startseite bietet nur Kurse mit geeigneten Aufgaben an", () => {
+  const src = fs.readFileSync("ui/studyhub/js/app.js", "utf8");
+  const section = src.slice(src.indexOf("function seiteStart()"), src.indexOf("function modulKachel("));
+  const moduleList = [{id:"a", name:"A"}, {id:"b", name:"B"}];
+  const render = vm.runInNewContext(section + "\nseiteStart", {
+    DATEN: {semester:[{module:moduleList}], nutzer:{}, heuteDran:[]},
+    MODUL_DETAILS: {a:{live:true,features:{reader:{training:true}}}, b:{live:true}},
+    FEATURES: {kursTab: () => true}, LIVE:{aktiv:false}, icon:String, heuteLang:String,
+    findeModul:()=>null, modulKachel:()=>"", begruessung:String,
+  });
+  assert.match(render(), /#\/modul\/a\/probeklausur/);
+  assert.doesNotMatch(render(), /#\/modul\/b\/probeklausur/);
+});

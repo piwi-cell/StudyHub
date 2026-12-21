@@ -11,20 +11,22 @@ Lizenz: Alle Rechte vorbehalten, Julius Piwaronas ([LICENSE](LICENSE)); Drittsof
 
 ## Installieren (für Nutzer)
 
-Voraussetzungen: macOS 13 oder neuer, Internet, ca. 300 MB. Keine Admin-Rechte, kein Xcode, kein git.
-Im Terminal:
+**[Startguide](docs/Start.html)** · [Kurzanleitung als Text](docs/Start.txt)
 
-```bash
-curl -fsSL https://raw.githubusercontent.com/piwi-cell/StudyHub/main/scripts/install.sh | bash
-```
+Mac ab macOS 13, Internet, einige hundert MB plus Platz für Kurse. Für den Abgleich
+brauchst du einen Zugang zu ILIAS der Uni Mannheim. KI ist optional.
 
-Alternativ aus einem heruntergeladenen und entpackten Projekt (oder Klon): `bash scripts/install.sh`.
+Öffne die privat bereitgestellte **StudyHub-Installer.dmg** und doppelklicke auf
+**StudyHub installieren**. Du brauchst weder Terminal noch GitHub-Zugang. Bitte bei der
+einladenden Person nach der Datei fragen, wenn sie fehlt. Wer Zugriff auf das private
+Repository hat, kann alternativ das ZIP entpacken und im Projektordner
+`bash scripts/install.sh` ausführen.
 
 Das Skript legt das Programm unter `~/Library/Application Support/StudyHub/app` ab und die App
 unter `~/Applications/StudyHub.app` und öffnet sie. Beim ersten Start führt die Einrichtung durch
 Uni-Login, Kurse und Zielordner. Protokoll: `~/Library/Logs/StudyHub.log`.
 
-- **Aktualisieren:** App beenden und den Installationsbefehl erneut ausführen.
+- **Aktualisieren:** Abgleich abwarten, App beenden und die neuere DMG installieren.
   Einstellungen, Dateien, Lernstand und Zugangsdaten bleiben; die Hintergrund-Jobs stellt die App beim
   nächsten Start auf die neue Fassung um. Die Version steht unter Einstellungen › Über die App.
 - **Entfernen:** `bash "$HOME/Library/Application Support/StudyHub/app/scripts/uninstall.sh"` entfernt
@@ -45,18 +47,18 @@ Wo was liegt:
 
 ### Installation per DMG (ohne Terminal)
 
-`bash scripts/make_dmg.sh` baut `dist/StudyHub-Installer.dmg` (nur Bordmittel: `hdiutil`, `osascript`).
-Darin liegt „StudyHub installieren.app“: Doppelklick führt `scripts/install.sh` aus, lädt also den
-aktuellen Stand von GitHub, richtet uv und Python ein, legt `~/Applications/StudyHub.app` an und öffnet
-sie. Fehlt Claude Code (`claude`, für Claude über das Abo), installiert `install.sh` es mit dem offiziellen
+Für die Weitergabe im Git-Arbeitsverzeichnis alle Änderungen zuerst committen.
+`bash scripts/make_dmg.sh` baut `dist/StudyHub-Installer.dmg` aus dem letzten Commit und
+legt den HTML-Startguide daneben. Beide Dateien zusammen privat bereitstellen.
+Die DMG enthält den Programmstand und lädt bei der Installation Python und Pakete nach.
+Fehlt Claude Code (`claude`, für Claude über das Abo), installiert `install.sh` es mit dem offiziellen
 Installer (`curl -fsSL https://claude.ai/install.sh | bash`, landet in `~/.local/bin/claude`, ohne
 Admin-Rechte); ein vorhandenes `claude` (Suchpfad, `~/.local/bin`, `~/.claude/local`, `/opt/homebrew/bin`,
 `/usr/local/bin`) bleibt unangetastet. Scheitert dieser Schritt, läuft die Installation weiter und meldet am
 Ende „Claude Code: nicht gefunden“. Angemeldet wird nicht im Installer, sondern in StudyHub. Fortschritt und Ergebnis zeigt die App als Dialog; bricht `install.sh` ab, nennt sie den Grund und das
-Protokoll `~/Library/Logs/StudyHub-Installation.log`. Dieselbe DMG aktualisiert auch (StudyHub vorher
-beenden), deshalb trägt sie keine Versionsnummer. Weitergabe z. B. als Anhang eines GitHub-Release.
+Protokoll `~/Library/Logs/StudyHub-Installation.log`. Eine DMG installiert immer den enthaltenen Stand. Für Updates eine neu gebaute DMG verwenden.
 
-Die DMG ist nicht signiert und nicht notarisiert (kein Apple-Developer-Konto). Gatekeeper blockiert die
+Nur bei geprüfter Herkunft fortfahren. Die DMG ist nicht signiert und nicht notarisiert (kein Apple-Developer-Konto). Gatekeeper blockiert die
 heruntergeladene App deshalb beim ersten Öffnen:
 
 - **macOS 15 und neuer:** Doppelklick, Meldung schließen, dann Systemeinstellungen › Datenschutz &

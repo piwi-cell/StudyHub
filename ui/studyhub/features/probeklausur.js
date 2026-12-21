@@ -12,6 +12,7 @@ const PROBEKLAUSUR = (() => {
     stand.versuch = antwort.versuch;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
     if (antwort.kacheln) stand.kacheln = antwort.kacheln;
+    if (antwort.training) stand.training = antwort.training;
     if (antwort.radar) stand.radar = antwort.radar;
     if (antwort.altklausuren) stand.altklausuren = antwort.altklausuren;
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
@@ -167,7 +168,26 @@ const PROBEKLAUSUR = (() => {
       <div role="status"></div>`;
   }
 
-  function radarAnsicht(r) {
+  function trainingAnsicht(t, gesperrt) {
+    if (!t || !(t.neu || t.faellig || t.plaene.length || t.naechste)) return "";
+    const anzahl = t.neu + t.faellig;
+    return `<section class="klausur-archiv"><h3>Heute lernen</h3>
+      <p class="klein">${t.faellig} fällig · ${t.neu} neu · Originalaufgaben mit Sofortfeedback</p>
+      ${t.naechste ? `<p class="klein">Nächste Wiederholung ab ${new Date(t.naechste * 1000).toLocaleString("de-DE", {dateStyle:"short", timeStyle:"short"})}</p>` : ""}
+      ${anzahl ? `<form class="lernzeiten" data-klausur-sonder="lernen">
+        ${t.faellig ? `<button class="pille" value="faellig" ${gesperrt}>Nur fällige · ${Math.min(30,t.faellig)}</button>` : ""}
+        ${[15,30,60,90].filter((m,i) => !i || anzahl > [0,5,10,20][i]).map(m =>
+          `<button class="knopf-hell" value="${m}" ${gesperrt}>${Math.min(anzahl,m/3)*3} Min. · ${Math.min(anzahl,m/3)} Aufg.</button>`).join("")}
+      </form><p class="klein">Richtzeiten ohne Timer. Fälliges zuerst, dann neue Aufgaben mit Vorrang für unsichere und häufige Themen.</p>` : ""}
+      ${t.plaene.length ? `<h4>Gespeicherte Einheiten</h4>${t.plaene.map(p =>
+        `<form class="lernzeiten" data-klausur-sonder="lernen" data-plan="${esc(p.id)}">
+          <strong>${esc(p.titel)}</strong> · ${p.anzahl} Aufg.
+          ${p.aktuell ? `<button class="knopf-hell" ${gesperrt}>Einheit starten</button>` : "Quelle geändert · Bitte neu zusammenstellen"}
+        </form>`).join("")}` : ""}
+    </section>`;
+  }
+
+  function radarAnsicht(r, gesperrt) {
     if (!r?.themen?.length) return "";
     return `<section class="klausur-archiv"><h3>Klausur-Radar</h3>
       <p class="klein">${r.erfasst} von ${r.gesamt} Klausuren mit Themen. Häufigkeit im Archiv, keine Prognose.
@@ -176,10 +196,13 @@ const PROBEKLAUSUR = (() => {
         const l = t.lernen, u = l?.urteile || {};
         const stand = l ? `${l.aufgaben} verschiedene bewertete Aufgaben · ${u.richtig || 0} richtig · ${u.falsch || 0} falsch · ${u.teilweise || 0} teilweise · ${l.geraten} geraten` : "Noch keine Bewertung";
         return `${i === 5 ? "<details><summary>Weitere Themen</summary>" : ""}
-          <details class="radar-zeile"><summary>${esc(t.name)} · ${t.quellen.length}/${r.erfasst} Klausuren · ${t.anzahl} Aufgaben
+          <details class="radar-zeile"><summary>${esc(t.name)}${t.training?.faellig ? ` · ${t.training.faellig} fällig` : ""}${t.training?.unsicher ? ` · ${t.training.unsicher} zuletzt falsch, teilweise richtig oder geraten` : ""} · ${t.quellen.length}/${r.erfasst} Klausuren · ${t.anzahl} Aufgaben
           ${t.vorschlaege ? " · vorläufig" : ""}</summary>
           <p>${stand}</p><p class="klein">${t.vorschlaege} unbestätigte Zuordnungen</p>
           <ul>${t.quellen.map(q => `<li>${esc(q)}</li>`).join("")}</ul>
+          ${t.training?.faellig || t.training?.neu ? `<form data-klausur-sonder="lernen" data-thema="${esc(t.id)}">
+            <button class="knopf-hell" ${gesperrt}>Thema üben · bis zu 5 Aufgaben</button>
+            <span class="klein">${t.training.faellig || 0} fällig · ${t.training.neu || 0} neu</span></form>` : ""}
           ${fundstelle(t.id, "Wo wurde das erklärt?")}</details>`;
       }).join("")}${r.themen.length > 5 ? "</details>" : ""}</section>`;
   }
@@ -212,6 +235,7 @@ const PROBEKLAUSUR = (() => {
       <div class="kachel-fuss"><form data-klausur-sonder="alt" data-archiv="${esc(exam.id)}">
         <button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Altklausur üben</button>
       </form></div></article>`).join("");
+    const gesperrt = laufend || stand.beschaeftigt ? "disabled" : "";
     const fremdLaufend = laufend && !kacheln.some((k) => k.laufend);
     const zeile = fremdLaufend
       ? `<p><b>${v.modus === "sofort" ? "Eine Übung" : "Eine Probeklausur"} läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
@@ -219,6 +243,7 @@ const PROBEKLAUSUR = (() => {
       : v?.bewertung ? `<p>${v.modus === "sofort" ? "Letzte Übung" : "Letzte Probeklausur"}: ${esc(ergebnis(v))}</p>
          <button class="knopf-hell" data-klausur-zeigen>Ergebnis ansehen</button>` : "";
     return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>Probeklausur</h2>
+      ${trainingAnsicht(stand.training, gesperrt)}
       ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>`
         : '<p>Für eine neue Probeklausur fehlt in diesem Kurs ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
       ${layout && !kacheln.length ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern. Jeder Entwurf erscheint hier als eigene Probeklausur.</p>' : ""}
@@ -231,7 +256,7 @@ const PROBEKLAUSUR = (() => {
       </div>` : ""}
       ${zeile}${fehler}
       ${kacheln.length ? `<div class="kachel-raster">${kacheln.map((k) => kachel(kurs, stand, k, laufend)).join("")}</div>` : ""}
-      ${radarAnsicht(stand.radar)}
+      ${radarAnsicht(stand.radar, gesperrt)}
       <section class="klausur-archiv" aria-label="Altklausuren"><h3>Altklausuren</h3>
         ${alt ? `<div class="kachel-raster">${alt}</div>`
           : '<p class="klein">Für diesen Kurs ist noch keine Altklausur mit Aufgaben und PDF-Seiten hinterlegt.</p>'}
@@ -360,8 +385,12 @@ const PROBEKLAUSUR = (() => {
     const stand = kurse.get(kurs);
     if (stand.beschaeftigt) return;
     const alt = form.dataset.klausurSonder === "alt";
-    const path = alt ? "/api/reader/altklausuren/start" : "/api/reader/probeklausur/fehler-ueben";
-    const body = { id: alt ? form.dataset.archiv : stand.versuch.id };
+    const lernen = form.dataset.klausurSonder === "lernen";
+    const wahl = event.submitter?.value;
+    const path = lernen ? "/api/reader/probeklausur/lernen" : alt ? "/api/reader/altklausuren/start" : "/api/reader/probeklausur/fehler-ueben";
+    const body = lernen ? { plan: form.dataset.plan || "", thema: form.dataset.thema || "",
+      minuten: wahl === "faellig" ? 90 : Number(wahl || 15), faellig: wahl === "faellig" }
+      : { id: alt ? form.dataset.archiv : stand.versuch.id };
     Object.assign(stand, { beschaeftigt: true, fehler: "" });
     zeichneNeu(kurs);
     try {
@@ -446,8 +475,8 @@ const PROBEKLAUSUR = (() => {
       const daten = await api(url(kurs));
       if (!bereit() || document.querySelector("[data-klausur-vorlage]") !== feld) return;
       // Weder Antworten noch Frist aus einem Hintergrundabruf übernehmen.
-      const { vorlage, kacheln, altklausuren, radar } = daten;
-      const neu = { vorlage, kacheln, altklausuren, radar };
+      const { vorlage, kacheln, altklausuren, radar, training } = daten;
+      const neu = { vorlage, kacheln, altklausuren, radar, training };
       if (Object.keys(neu).some(key => JSON.stringify(stand[key]) !== JSON.stringify(neu[key]))) {
         Object.assign(stand, neu);
         zeichneNeu(kurs);

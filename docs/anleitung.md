@@ -3,51 +3,33 @@
 StudyHub lädt die Dateien deiner ILIAS-Kurse der Uni Mannheim auf deinen Mac, sortiert sie in
 Kursordner und macht daraus auf Wunsch mit KI Zusammenfassungen und Lernkarten.
 
-## Voraussetzungen
+## Voraussetzungen und Installation
 
-- Mac mit macOS 13 oder neuer, einige hundert MB frei, Internet
-- Uni-Kennung (Login wie bei ILIAS)
-- Keine Admin-Rechte, kein Xcode, kein git nötig
-- Für KI optional: ein eigener API-Key (Claude, ChatGPT oder Gemini) oder Ollama für Gemma auf dem Mac
+[Startguide für Mac](Start.html) · [Kurzfassung](Start.txt)
 
-## Installieren
+- macOS ab 13, Internet und einige hundert MB Speicher plus Platz für Kursdateien
+- ILIAS-Zugang der Uni Mannheim für den Abgleich
+- KI optional, etwa über ein geeignetes Claude-Abo oder einen API-Schlüssel
 
-**Ohne Terminal:** `StudyHub-Installer.dmg` laden (Releases auf github.com/piwi-cell/StudyHub), doppelklicken und im geöffneten Fenster
-„StudyHub installieren“ doppelklicken. Nach der Bestätigung dauert es einige Minuten, dann öffnet sich
-StudyHub. Der Installer bringt auch Claude Code mit (für Claude über dein Claude-Abo), falls es noch nicht
-auf dem Mac ist; anmelden bei Claude kannst du dich danach in StudyHub unter Einstellungen › KI. Klappt
-die Installation von Claude Code nicht, meldet der Installer das am Ende – StudyHub läuft trotzdem. Beim ersten Öffnen blockiert macOS die Installer-App, weil sie nicht von Apple notarisiert ist:
-Unter macOS 15 und neuer die Meldung schließen, dann Systemeinstellungen › Datenschutz & Sicherheit › bei
-„StudyHub installieren“ auf „Trotzdem öffnen“ klicken; unter macOS 13 und 14 Rechtsklick auf die App ›
-„Öffnen“. Bricht die Installation ab, nennt die App den Grund; das Protokoll liegt unter
-`~/Library/Logs/StudyHub-Installation.log`.
+Öffne die privat erhaltene DMG und doppelklicke auf „StudyHub installieren“.
+Der Programmstand ist enthalten. Python, Pakete und ggf. Claude Code werden geladen.
+Prüfe die Herkunft, da der Installer nicht notarisiert ist. Beachte die Hinweise in der DMG.
+Das Installationsprotokoll findest du unter `~/Library/Logs/StudyHub-Installation.log`.
 
-**Mit Terminal:** Terminal öffnen (Programme › Dienstprogramme › Terminal), diesen Befehl einfügen und Return drücken:
-
-```bash
-curl -fsSL https://raw.githubusercontent.com/piwi-cell/StudyHub/main/scripts/install.sh | bash
-```
-
-Das dauert einige Minuten. Danach liegt die App unter `~/Applications/StudyHub.app` (im Finder:
-Benutzerordner › Programme) und öffnet sich. Die Einrichtung führt durch Uni-Login, Kurswahl, Zielordner und
-KI.
-
-Ohne diesen Befehl geht es auch so: auf github.com/piwi-cell/StudyHub unter „Code“ › „Download ZIP“ laden,
-entpacken, im Terminal `cd ` eintippen (mit Leerzeichen), den Ordner ins Fenster ziehen, Return, dann
-`bash scripts/install.sh`.
-
-Tipp: App ins Dock ziehen. Öffnest du sie ein zweites Mal, holt sie das offene Fenster nach vorn.
+Die App liegt unter `~/Applications/StudyHub.app`. Wähle zuerst einen Kurs und starte den
+Abgleich. Über das Fragezeichen kannst du jederzeit den Startguide öffnen.
+„Claude (Abo)“ richtet KI innerhalb von StudyHub ein. Für einen Chat in Claude Desktop
+nutze zusätzlich [die MCP-Anleitung](mcp.md#einrichtung).
 
 ## Aktualisieren
 
-App beenden (⌘Q) und „StudyHub installieren“ aus der DMG erneut öffnen oder den Installationsbefehl
-von oben erneut ausführen.
+Warte laufende Abgleiche ab. Beende die App (⌘Q) und öffne eine **neuere** DMG.
 Einstellungen, Dateien, Lernstand und Zugangsdaten bleiben erhalten. Die installierte Version steht unter
 Einstellungen › Über die App.
 
 ### Umstieg von ILIAS-Lerner
 
-Bis Version 1.0 hieß die App ILIAS-Lerner. Den Installationsbefehl einfach ausführen: Er installiert
+Bis Version 1.0 hieß die App ILIAS-Lerner. Der Installer installiert
 StudyHub, entfernt die alte ILIAS-Lerner.app samt Programmordner und öffnet StudyHub. Einstellungen,
 Dateien, Lernstand und Zugangsdaten bleiben. Danach:
 
