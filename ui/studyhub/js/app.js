@@ -357,6 +357,7 @@ function seiteStart() {
     .join("");
 
   return `
+    <div data-update-view="home">${typeof UPDATES !== "undefined" ? UPDATES.view() : ""}</div>
     <section hidden id="eco-lauf" role="status" class="glas hinweis-leiste"></section>
     ${LIVE.aktiv && !LIVE.sync?.demo && (LIVE.sync?.vpn || LIVE.sync?.vpn_zeitraum) ? `
       <section role="status" class="hinweis-leiste glas">

@@ -158,3 +158,45 @@ def remove_job(label: str) -> None:
     _launchctl("bootout", f"{_domain()}/{label}")
     _launchctl("enable", f"{_domain()}/{label}")
     job_file(label).unlink(missing_ok=True)
+
+
+def prepare_update(path, data, fields):
+    """Erst nach Prüfung von Signatur und Prüfsumme einhängen."""
+    import io
+    import shutil
+    import zipfile
+
+    dmg=path/"update.dmg"
+    with zipfile.ZipFile(io.BytesIO(data)) as archive:
+        item=archive.getinfo("Startguide/StudyHub-Installer.dmg")
+        if item.file_size>256*1024*1024:
+            raise ValueError("Größe")
+        dmg.write_bytes(archive.read(item))
+    mount=path/"image"
+    mount.mkdir()
+    subprocess.run(["/usr/bin/hdiutil","attach","-readonly","-nobrowse","-mountpoint",mount,dmg],
+                   check=True,timeout=60,stdout=subprocess.DEVNULL)
+    try:
+        bundle=mount/"StudyHub installieren.app/Contents/Resources/StudyHub"
+        if ((bundle/"BUILD.txt").read_text().strip()!=fields["build"] or
+            (bundle/"SEQUENCE.txt").read_text().strip()!=fields["sequence"]
+            or not (bundle/"main.py").is_file() or any(p.is_symlink() for p in bundle.rglob("*"))):
+            raise ValueError("Paket")
+        stage=path/"next"
+        shutil.copytree(bundle,stage)
+        (stage/".ilias-lerner-install").touch()
+    finally:
+        subprocess.run(["/usr/bin/hdiutil","detach",mount],check=True,timeout=30,stdout=subprocess.DEVNULL)
+
+
+def launch_update(path,build):
+    import sys
+    import tempfile
+
+    root=path.parent
+    work=Path(tempfile.mkdtemp(prefix="Update-",dir=root))
+    (path/"next").rename(work/"next")
+    helper=Path(__file__).with_name("update_helper.py")
+    with (work/"install.log").open("wb") as out:
+        subprocess.Popen([sys.executable,"-I",helper,work,build,str(os.getpid())],cwd=work,
+            stdin=subprocess.DEVNULL,stderr=out,stdout=out,start_new_session=True)

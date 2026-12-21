@@ -26,11 +26,12 @@ def test_publish(monkeypatch, tmp_path, case):
     if case == "public":
         meta["permissions"].append(dict(id="2", type="anyone", role="reader"))
 
-    def drive(access, data=None, download=False):
+    def drive(access, data=None, download=False, fields=None):
         if download:
             return b"old"
         if data is not None:
             calls.append(data)
+            meta["properties"] = fields
             if case == "network":
                 raise OSError()
             if case != "checksum":
@@ -44,10 +45,10 @@ def test_publish(monkeypatch, tmp_path, case):
     monkeypatch.setattr(release, "ready", lambda sha: case != "race")
     monkeypatch.setattr(release, "drive", drive)
     if case in ("ok", "race"):
-        release.publish("abc", b"new")
+        release.publish("abc", b"new", {"build": "abc"})
     else:
         with pytest.raises((ValueError, OSError)):
-            release.publish("abc", b"new")
+            release.publish("abc", b"new", {"build": "abc"})
     assert calls == ([] if case in ("race", "public") else [b"new"])
     assert (tmp_path / "stand").exists() == (case == "ok")
     assert (tmp_path / "offen").exists() == (case in ("checksum", "acl", "network"))

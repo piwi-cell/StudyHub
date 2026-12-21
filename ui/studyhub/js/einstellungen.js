@@ -259,6 +259,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     const info = karte("Über die App", "uebersicht", `
       ${zeile("Version", esc(s.version), "")}
       ${s.build_id ? zeile("Build-Kennung", esc(s.build_id), "") : ""}
+      <div data-update-view="settings">${typeof UPDATES !== "undefined" ? UPDATES.view(true) : ""}</div>
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}
       ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
