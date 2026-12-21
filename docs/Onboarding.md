@@ -22,6 +22,7 @@ Für uns als Team heißt das, dass jede Lernfunktion einen verständlichen näch
 - **Lernseiten** – Eine Formelsammlung, ein Glossar oder ein Übungsblatt als eigenen Kurstab anlegen lassen. Aufgaben mit „gekonnt“ oder „nochmal“ markieren. Offene Aufgaben erscheinen unter „Heute dran“.
 - **Lernthemen und Zusammenfassungen** – Kernaussagen, wichtige Begriffe und prüfungsrelevante Inhalte einer Datei aufbereiten und später wieder aufrufen.
 - **Artefakte und Links** – Externe Lernhilfen direkt im Kurs verlinken. Ein Link überträgt keine Übungsergebnisse zurück in die App.
+- **Heute lernen** – Auf der Startseite eine kurze Einheit mit neuen oder fälligen Originalaufgaben starten. Die Auswahl erscheint nur bei geeignetem Aufgabenmaterial und aktiviertem Reader.
 
 ### Klausuren
 
@@ -31,18 +32,20 @@ Für uns als Team heißt das, dass jede Lernfunktion einen verständlichen näch
 - **Sofortfeedback** – Eine Antwort einzeln abgeben und direkt prüfen. Der hinterlegte Lösungsweg hilft, den Fehler nachzuvollziehen.
 - **Prüfungsmodus** – Unter Zeitdruck arbeiten, Antworten zwischenspeichern und erst nach Abgabe die Auswertung sehen.
 - **Wiederholung** – Frühere Ergebnisse im Verlauf ansehen und mit „Meine Fehler üben“ gezielt falsch beantwortete Aufgaben wiederholen.
+- **Klausur-Radar** – Nachsehen, in welchen archivierten Klausuren ein Thema vorkam. „Wo wurde das erklärt?“ sucht passende Fundstellen in den lokal verfügbaren Texten. Häufigkeiten sind keine Prognose.
+- **Geraten und Fehlerarten** – Auch einen richtigen Zufallstreffer zum Wiederholen markieren. Fehlerarten korrigieren und eine passende Originalaufgabe aus einem anderen Jahr suchen.
+- **Mit Claude besprechen** – Eine Gesprächsvorlage vor dem Teilen prüfen. Im Prüfungsmodus steht sie erst nach Abgabe bereit.
 
 ### Claude und externe KI-Dienste
 
 - **In der App** – Unter Einstellungen › KI den Anbieter einrichten und prüfen. Im Chat Fragen zum geöffneten Dokument oder zum Kurs stellen.
 - **In Claude Desktop** – „Claude Desktop verbinden“ separat einrichten. Über die lokale Schnittstelle MCP kann Claude mit Freigabe Kurse auflisten, Folien und Aufgaben lesen und die Fehlerliste auswerten. [Einrichtung und Werkzeuge](mcp.md)
 - **Ergebnisse zurückgeben** – Claude kann Karten, Lernseiten, Klausurlayouts und Entwürfe in StudyHub speichern. Ein gespeicherter Entwurf startet keinen Timer.
+- **Neuer Chat** – Mit `read_course_context` kann Claude Kursmaterial, Klausurthemen und bisherige Bewertungen einordnen. Eine Lerneinheit verweist auf konkrete Versionen von Originalaufgaben. Geänderte Aufgaben müssen neu ausgewählt werden.
 - **Ausprobieren** – „Lies meine Fehler in Analysis. Zeige mir zwei passende Skriptstellen mit Seitenzahl und schlage drei Lernkarten vor. Speichere erst nach meiner Bestätigung.“
 - **Datenschutz** – Die Verbindung zu StudyHub läuft lokal. Abgerufene Inhalte können an den KI-Anbieter übertragen werden. Nur freigegebene Materialien verwenden und Schreibzugriffe prüfen.
 
 **Weitere Bausteine** – Auslastung der Mannheimer Bibliotheken, Verlauf und Benachrichtigungen.
-
-**Noch im lokalen Entwicklungsstand** – Das Klausur-Radar zählt Themen in vorhandenen Prüfungen. „Wo wurde das erklärt?“ sucht zugehörige Skriptstellen. „Geraten“ merkt unsichere Treffer zur Wiederholung vor. „Heute lernen“ und der erweiterte KI-Kurskontext führen diese Informationen zusammen. Diese Erweiterungen sind im hier beschriebenen GitHub-Stand noch nicht enthalten.
 
 ## Einrichten
 

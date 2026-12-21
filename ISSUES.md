@@ -672,3 +672,10 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] VPN-Hinweis vor Anmeldung erkennen, lokale Dateien und Anmeldedaten bei erkannter Sperre behalten.
 - [x] Automatischen Wiederanlauf und zeitlich begrenzten Hinweis auf der Startseite sowie Startguide ergänzen.
 - [ ] Mit tatsächlich geschalteter Hinweisseite am Mac prüfen.
+
+### H64 · Lokale Lernwege und Startguide für Mitwirkende
+
+- [x] Lerneinheiten mit geprüften Aufgabenrevisionen im Reader und über MCP bereitstellen.
+- [x] „Heute lernen“ und gezielte Wiederholung bei geeignetem Aufgabenmaterial anzeigen.
+- [x] Startguide, Claude-Vorlage und Onboarding aktualisieren.
+- [x] Programmstand aus Git und Einstiegshilfe im Mac-Paket mitliefern.
