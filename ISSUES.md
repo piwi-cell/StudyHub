@@ -666,3 +666,9 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
    Anbindung an Claude Desktop.
 5. **Paketierung:** Installationsskripte bzw. signierte App, Deinstallation ohne Rückstände.
 6. **Optional:** Betrieb auf Heimserver mit Tunnel und OAuth für claude.ai Web/Mobile.
+
+### H63 · ILIAS während einer VPN-Beschränkung
+
+- [x] VPN-Hinweis vor Anmeldung erkennen, lokale Dateien und Anmeldedaten bei erkannter Sperre behalten.
+- [x] Automatischen Wiederanlauf und zeitlich begrenzten Hinweis auf der Startseite sowie Startguide ergänzen.
+- [ ] Mit tatsächlich geschalteter Hinweisseite am Mac prüfen.

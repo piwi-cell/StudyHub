@@ -26,6 +26,7 @@ import app_platform
 import core
 import courses
 import goodnotes
+import ilias_vpn
 import library
 import notion_todo
 import schedule
@@ -117,6 +118,8 @@ def no_sync_running():
 
 def ask_credentials(config: dict) -> dict | None:
     """Fragt Uni-ID und Passwort, prüft die Anmeldung und liefert die gefundenen Kurse."""
+    if ilias_vpn.probe() == "vpn":
+        raise SystemExit(ilias_vpn.MESSAGE)
     for _ in range(3):
         uni_id = ask("Uni-ID (z. B. mmuster)", config["uni_id"])
         password = getpass.getpass("  Passwort (bleibt unsichtbar): ")
@@ -360,6 +363,8 @@ def cmd_courses() -> None:
     with no_sync_running():
         if yes("Kursliste vorher in ILIAS aktualisieren?", True):
             try:
+                if ilias_vpn.probe() == "vpn":
+                    raise sync.VPNRequired()
                 config["courses"].update(sync.run_pferd(config, list_only=True)["new"])
             except sync.CrawlFailed as failure:
                 fail(f"ILIAS nicht erreichbar ({failure}); bekannte Kurse werden angezeigt.")

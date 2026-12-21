@@ -40,6 +40,7 @@ import ecoreps.store  # noqa: E402
 import events  # noqa: E402
 import features  # noqa: E402
 import goodnotes  # noqa: E402
+import ilias_vpn  # noqa: E402
 import integrations  # noqa: E402
 import library  # noqa: E402
 import markdown_docs  # noqa: E402
@@ -135,6 +136,16 @@ def event_worker() -> None:
             last_error = str(error)
 
 
+def vpn_retry_worker():
+    while not _stopping.wait(120):
+        try:
+            if core.load_state().get("vpn_pending") and not sync_running():
+                sync.run(retry_vpn=True)
+                _index_wake.set()
+        except Exception as error:
+            core.log(f"ILIAS-Wiederanlauf: {type(error).__name__}")
+
+
 def schedule_refresh() -> None:
     """Abgleich-Job der App auf diese Installation umstellen (nach einem Update oder Umzug)."""
     try:
@@ -150,6 +161,7 @@ async def lifespan(_app: FastAPI):
     threading.Thread(target=search_index_worker, daemon=True, name="suchindex").start()
     threading.Thread(target=event_worker, daemon=True, name="ereignisse").start()
     if not DEMO:  # Demo-Modus und Tests rufen die Seite der UB und Telegram nie ab
+        threading.Thread(target=vpn_retry_worker, daemon=True, name="vpn-retry").start()
         threading.Thread(target=schedule_refresh, daemon=True, name="abgleich-job").start()
         commands = features.telegram_commands()  # z. B. /bib aus dem Baustein Bibliotheken
         threading.Thread(target=integrations.run_telegram_bot, args=(_stopping, commands),
@@ -623,6 +635,8 @@ def account(body: Account) -> dict:
     uni_id = body.uni_id.strip()
     if not uni_id or not body.password:
         raise HTTPException(400, "Uni-ID und Passwort angeben")
+    if ilias_vpn.probe() == "vpn":
+        raise HTTPException(503, ilias_vpn.MESSAGE)
     previous = config["uni_id"]
     config["uni_id"] = uni_id  # für die PFERD-Konfiguration; gespeichert wird unten in die frische Fassung
     keyring.set_password(KEYCHAIN_SERVICE, uni_id, body.password)
@@ -799,6 +813,8 @@ def studyhub_data() -> dict:
         f["anker"] = anchors.get(f["pfad"])
     data["sync"] = {
         "configured": bool(config["uni_id"] and config["target_dir"]), "demo": DEMO, "running": sync_running(),
+        "vpn": not DEMO and bool(status.get("vpn_pending")),
+        "vpn_zeitraum": not DEMO and ilias_vpn.holiday(),
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
     data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus

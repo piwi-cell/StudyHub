@@ -168,6 +168,7 @@ LIVE.statusZeigen = function () {
   document.title = s.demo ? "StudyHub · Demo" : "StudyHub";
   $("#sync-text").textContent = s.demo ? "Demo-Modus · Beispielkurse"
     : s.running ? "Synchronisiere mit ILIAS …"
+      : s.vpn ? "ILIAS pausiert · Uni-VPN oder Campusnetz prüfen"
       : s.configured ? `ILIAS verbunden · ${s.letzter}` : "ILIAS noch nicht verbunden";
   $("#sync-knopf").title = $("#sync-text").textContent; // in kleineren Fenstern ist die Statuszeile ausgeblendet
 };
@@ -252,7 +253,8 @@ LIVE.synchronisieren = async function (laeuftSchon = false) {
     route();
     const neu = Object.keys(LIVE.pfade).length - vorher;
     // fehler = Zahl der fehlgeschlagenen Abrufe in Folge (state.json „crawl_failures“), 0 nach Erfolg
-    zeigeToast(LIVE.sync.fehler > 0 ? "ILIAS-Abgleich fehlgeschlagen: kein Netz oder Anmeldung abgelehnt (Einstellungen › ILIAS-Zugang)"
+    zeigeToast(LIVE.sync.vpn ? "Abgleich pausiert · Uni-VPN oder Campusnetz erforderlich"
+      : LIVE.sync.fehler > 0 ? "ILIAS-Abgleich fehlgeschlagen: kein Netz oder Anmeldung abgelehnt (Einstellungen › ILIAS-Zugang)"
       : `Abgleich fertig · ${Math.max(0, neu)} neue Dateien`);
   } catch (fehler) {
     zeigeToast(fehler.message);
@@ -795,6 +797,7 @@ const NEULADEN_ABSTAND = 4000; // ms, Mindestabstand zwischen zwei Abfragen
 let zuletztGeladen = Date.now();
 
 const datenStand = () => JSON.stringify([
+  LIVE.sync?.vpn, LIVE.sync?.vpn_zeitraum,
   DATEN.semester.flatMap((s) => s.module.map((m) => [m.id, m.fortschritt, m.info, m.zeile, m.neu])),
   Object.entries(MODUL_DETAILS).map(([id, d]) => [id, d.themen, d.features?.cards?.gesamt,
     d.dokumente?.reduce((n, g) => n + g.dateien.length, 0)]),

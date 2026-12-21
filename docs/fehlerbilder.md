@@ -331,3 +331,7 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 - **Symptom:** Die Altklausur erscheint in der Übersicht, read_task_pool meldet einen älteren Eintrag.
 - **Ursache:** Ältere Archive haben noch keine Aufgaben-IDs. Ein Lesezugriff über MCP verändert keine Daten.
 - **Lösung:** Die vollständige Klausur aus dem ursprünglichen Import erneut speichern oder beim nächsten regulären Üben automatisch ergänzen lassen. Nicht aus der schlüssellosen Leseansicht neu aufbauen.
+
+### ILIAS zeigt die VPN-Hinweisseite (H63)
+
+Bei einem erkannten Hinweis bleibt der Abgleich als `vpn_pending` vorgemerkt. Im Uni-VPN oder Campusnetz StudyHub geöffnet lassen. Die App prüft alle zwei Minuten, der reguläre Hintergrundjob zu seinen üblichen Zeiten. Eine unbekannte Antwort nach erkannter Sperre löst keine Anmeldung aus. Falls der Browser ILIAS öffnet und die Pause bleibt, die Seitenmerkmale in `core/ilias_vpn.py` mit künstlichen Testdaten überprüfen. Das Datum allein sperrt keinen Zugriff.

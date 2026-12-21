@@ -356,6 +356,13 @@ function seiteStart() {
 
   return `
     <section hidden id="eco-lauf" role="status" class="glas hinweis-leiste"></section>
+    ${LIVE.aktiv && !LIVE.sync?.demo && (LIVE.sync?.vpn || LIVE.sync?.vpn_zeitraum) ? `
+      <section role="status" class="hinweis-leiste glas">
+        <p>${LIVE.sync.vpn
+          ? "<b>ILIAS-Abgleich pausiert.</b> Verbinde dich mit dem Uni-VPN oder Campusnetz. Lass StudyHub geöffnet. Alle zwei Minuten prüfen wir den Zugang und starten den Abgleich automatisch neu."
+          : "<b>ILIAS vom 23.12.2026 bis 10.01.2027</b> · Außerhalb des Campusnetzes brauchst du das Uni-VPN."}
+          Deine lokalen Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
+      </section>` : ""}
     <section class="hero mit-aura">
       <div class="aura" aria-hidden="true"></div>
       <p class="eyebrow">${heuteLang()}</p>
