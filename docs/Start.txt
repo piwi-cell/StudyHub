@@ -1,0 +1,31 @@
+Willkommen bei StudyHub
+
+1  Bevor du loslegst
+   Du brauchst einen Mac ab macOS 13, Internet und einige hundert MB Platz
+   plus Platz für deine Kurse. Für den Abgleich brauchst du deinen ILIAS-Zugang
+   der Uni Mannheim. Für die Installation brauchst du weder GitHub noch Terminal.
+   Verwende nur eine DMG aus einer vertrauenswürdigen Quelle.
+
+2  Installieren
+   Öffne „StudyHub installieren“ mit einem Doppelklick und bestätige.
+   Python und benötigte Pakete werden geladen, bei Bedarf auch Claude Code.
+   Das kann einige Minuten dauern. Deine App liegt danach in deinem
+   Benutzerordner unter Programme. Für Updates brauchst du eine neuere DMG.
+   Falls macOS das Öffnen blockiert, lies den Hinweis neben dem Installer.
+
+3  Dein erster Kurs
+   Melde dich in StudyHub bei ILIAS an. Wähle zum Einstieg einen Kurs und
+   einen Zielordner. Die KI kannst du überspringen. Starte den Abgleich.
+   Öffne ein Skript und suche über die Lupe nach einem Begriff der Vorlesung.
+
+4  Lernen
+   Das ? oben in der App öffnet den Startguide. Unter Einstellungen › Bausteine
+   kannst du etwa den Reader oder Karteikarten einschalten. Im Reader kannst
+   du dich zu einer PDF-Seite abfragen lassen, wenn eine KI eingerichtet ist.
+
+5  Claude ist optional
+   Für KI in StudyHub wähle unter Einstellungen › KI „Claude (Abo)“,
+   melde dich an und klicke auf „Prüfen“. Du brauchst ein geeignetes Konto.
+   Für Zugriff aus einem Claude-Chat öffne in denselben Einstellungen
+   „Claude Desktop verbinden“. Diese Verbindung ist ein eigener Schritt.
+   Teile nur Lernmaterial, das du an den Anbieter weitergeben darfst.

@@ -79,6 +79,7 @@ main() {
     fi
   fi
   if [ -z "$source_dir" ]; then
+    [ -z "${ILIAS_LERNER_LOCAL_ONLY:-}" ] || fail "Programmdateien fehlen. Bitte die DMG erneut laden."
     echo "Lade StudyHub …"
     curl -fsSL "$ARCHIVE" | tar xz -C "$tmp" || fail "Download fehlgeschlagen ($ARCHIVE)."
     source_dir="$(find "$tmp" -mindepth 1 -maxdepth 1 -type d | head -1)"

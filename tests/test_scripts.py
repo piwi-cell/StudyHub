@@ -327,26 +327,31 @@ def test_make_dmg_contains_installer_app_with_install_script_and_hint(dmg):
     launcher = dmg / INSTALLER / "MacOS" / info["CFBundleExecutable"]
     assert os.access(launcher, os.X_OK) and info["CFBundleIdentifier"] == "local.studyhub.installer"
     assert (dmg / INSTALLER / "Resources/AppIcon.icns").exists()
-    embedded = (dmg / INSTALLER / "Resources/install.sh").read_text(encoding="utf-8")
+    bundle = dmg / INSTALLER / "Resources/StudyHub"
+    assert (bundle / "server/mcp_server.py").is_file() and (bundle / "main.py").is_file()
+    assert not any((bundle / name).exists() for name in (".git", ".venv", "tests", "demo-data"))
+    assert (dmg / "Hier starten.txt").is_file()
+    embedded = (bundle / "scripts/install.sh").read_text(encoding="utf-8")
     assert embedded == (ROOT / "scripts/install.sh").read_text(encoding="utf-8")
     assert "Trotzdem öffnen" in (dmg / "Falls macOS das Öffnen blockiert.txt").read_text(encoding="utf-8")
 
 
-def _archive(tmp_path: Path) -> str:
-    """Projekt als .tar.gz wie das Archiv von GitHub (ein Ordner auf oberster Ebene), lokal per file://."""
+def _fake_setup(dmg, tmp_path):
+    """Eingebetteten Programmstand nutzen, nur Python-Download und App-Bau ersetzen."""
     source = _source(tmp_path)
-    archive = tmp_path / "main.tar.gz"
-    subprocess.run(["tar", "czf", str(archive), "-C", str(source.parent), source.name], check=True)
-    return archive.as_uri()
+    bundle = dmg / INSTALLER / "Resources/StudyHub"
+    for name in ("scripts/setup.sh", "scripts/make_app.sh", "pyproject.toml"):
+        shutil.copy(source / name, bundle / name)
 
 
 def _installer(dmg: Path) -> Path:
     return dmg / INSTALLER / "MacOS/StudyHub installieren"
 
 
-def test_installer_app_downloads_installs_and_opens_studyhub(sandbox, tmp_path, dmg):
+def test_installer_app_installs_bundled_project_and_opens_studyhub(sandbox, tmp_path, dmg):
     home, env, calls = sandbox
-    result = subprocess.run([str(_installer(dmg))], env={**env, "ILIAS_LERNER_ARCHIVE": _archive(tmp_path)},
+    _fake_setup(dmg, tmp_path)
+    result = subprocess.run([str(_installer(dmg))], env=env,
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     install, app, _ = _paths(home)
@@ -362,7 +367,8 @@ def test_installer_app_downloads_installs_and_opens_studyhub(sandbox, tmp_path, 
 
 def test_installer_app_reports_missing_claude_code_but_still_opens_studyhub(sandbox, tmp_path, dmg):
     home, env, calls = sandbox
-    env = {**env, "ILIAS_LERNER_ARCHIVE": _archive(tmp_path), "FAKE_CLAUDE_FAIL": "1"}
+    _fake_setup(dmg, tmp_path)
+    env = {**env, "FAKE_CLAUDE_FAIL": "1"}
     result = subprocess.run([str(_installer(dmg))], env=env, capture_output=True, text=True, timeout=60)
     assert result.returncode == 0, result.stderr
     log = calls.read_text(encoding="utf-8")
@@ -372,12 +378,12 @@ def test_installer_app_reports_missing_claude_code_but_still_opens_studyhub(sand
 
 def test_installer_app_shows_reason_and_log_path_when_install_fails(sandbox, tmp_path, dmg):
     home, env, calls = sandbox
-    missing = (tmp_path / "fehlt.tar.gz").as_uri()
-    result = subprocess.run([str(_installer(dmg))], env={**env, "ILIAS_LERNER_ARCHIVE": missing},
+    (dmg / INSTALLER / "Resources/StudyHub/main.py").unlink()
+    result = subprocess.run([str(_installer(dmg))], env=env,
                             capture_output=True, text=True, timeout=60)
     assert result.returncode == 1
     log = calls.read_text(encoding="utf-8")
-    assert "Abbruch: Download fehlgeschlagen" in log
+    assert "Abbruch: Programmdateien fehlen" in log
     assert str(home / "Library/Logs/StudyHub-Installation.log") in log
     assert "open" not in log.replace("osascript", "") and not _paths(home)[1].exists()
 
