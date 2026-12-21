@@ -18,7 +18,7 @@ import ai
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import exam_layout, logic, mock_exam, past_exams, task_pool
+from features.reader import exam_layout, learning, logic, mock_exam, past_exams, radar, task_pool
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -177,8 +177,14 @@ class MockExamStart(BaseModel):
 
 
 class MockExamAnswers(BaseModel):
+    geraten: list[Annotated[int, Field(ge=0)]] | None = Field(default=None, max_length=exam_layout.MAX_TASKS)
     id: str
     antworten: list[Annotated[str, Field(max_length=4000)]] = Field(max_length=exam_layout.MAX_TASKS)
+
+
+@router.get("/api/reader/fundstellen")
+def references(kurs: str, thema: str) -> dict:
+    return {"treffer": radar.find(deps.require_course(kurs), thema)}
 
 
 @router.get("/api/reader/probeklausur")
@@ -189,6 +195,7 @@ def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
     return {
         **_exam_response(attempt),
         "vorlage": template,
+        "radar": radar.overview(ctx.data_dir, course),
         "altklausuren": past_exams.listing(ctx.data_dir, course),
         "kacheln": mock_exam.overview(ctx.data_dir, course, template["entwuerfe"], attempt),
     }
@@ -217,7 +224,7 @@ def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict
 def save_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dict:
     course = deps.require_course(kurs)
     try:
-        attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten)
+        attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten, guesses=body.geraten)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     return _exam_response(attempt)
@@ -245,7 +252,7 @@ def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) ->
     course = deps.require_course(kurs)
     provider, model = _ai()
     try:
-        mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten, submit=True)
+        mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten, guesses=body.geraten, submit=True)
         attempt = mock_exam.evaluate(ctx.data_dir, course, body.id, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
@@ -329,6 +336,22 @@ def practice_exam_mistakes(ctx: FeatureContext, kurs: str, body: MistakesStart) 
     course = deps.require_course(kurs)
     try:
         return _exam_response(mock_exam.retry_mistakes(ctx.data_dir, course, body.id))
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+class ReviewRequest(MistakesStart):
+    aufgabe: int = Field(ge=0)
+    art: str | None = None
+
+
+@router.post("/api/reader/probeklausur/vertiefen")
+def review_answer(ctx: FeatureContext, kurs: str, body: ReviewRequest) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        if body.art:
+            return learning.correct(ctx.data_dir, course, body.id, body.aufgabe, body.art)
+        return _exam_response(mock_exam.similar(ctx.data_dir, course, body.id, body.aufgabe))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 

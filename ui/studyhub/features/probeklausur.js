@@ -12,6 +12,7 @@ const PROBEKLAUSUR = (() => {
     stand.versuch = antwort.versuch;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
     if (antwort.kacheln) stand.kacheln = antwort.kacheln;
+    if (antwort.radar) stand.radar = antwort.radar;
     if (antwort.altklausuren) stand.altklausuren = antwort.altklausuren;
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
   }
@@ -84,11 +85,27 @@ const PROBEKLAUSUR = (() => {
           : `<label>Antwort zu Aufgabe ${index + 1}
             <textarea class="eingabe" rows="4" maxlength="4000" data-klausur-antwort="${index}" ${editierbar ? "" : "readonly"}>${esc(v.antworten[index])}</textarea>
           </label>`}
+        <label><input type="checkbox" data-geraten="${index}" ${v.geraten?.includes(index) ? "checked" : ""}
+          ${editierbar ? "" : "disabled"}> Geraten · nochmal üben</label>
         ${sofort && !note && !v.abgegeben ? `<button class="knopf-hell" data-klausur-pruefen="${index}" ${stand.beschaeftigt ? "disabled" : ""}>Antwort prüfen</button>` : ""}
         ${note ? `<div class="reader-urteil urteil-${esc(note.urteil)}" tabindex="-1">
           <p><b>${urteile[note.urteil]}</b> · ${esc(note.rueckmeldung || "")}
             ${note.max_punkte ? ` · ${note.punkte}/${note.max_punkte} Punkte` : ""}</p>
           ${note.musterantwort ? `<p><b>${aufgabe.original ? "Lösung" : "Lösungsweg"}</b> ${esc(note.musterantwort)}</p>` : ""}
+          ${["falsch", "teilweise"].includes(note.urteil) ? `<label>Fehlerart
+            <select data-fehlerart="${index}"><option disabled ${note.fehlerart ? "" : "selected"}>Einordnen</option>
+            ${["Rechenfehler", "Verständnis", "Flüchtigkeit", "Wissenslücke", "Unklar"].map(k =>
+              `<option ${note.fehlerart === k ? "selected" : ""}>${k}</option>`).join("")}</select></label>` : ""}
+          ${sofort || v.abgegeben ? `<details><summary>Mit Claude besprechen</summary>
+            <p>Lokale Vorlage zum Kopieren. Das Original-PDF bei Bedarf selbst ergänzen.</p>
+            <textarea readonly rows="6" class="eingabe">${esc([
+              "Erkläre mir meinen Lösungsansatz und gib einen Hinweis.",
+              aufgabe.frage, aufgabe.quelle || "", ...(aufgabe.optionen || []).map((o,i) => (i+1)+". "+o),
+              "Meine Antwort: " + (aufgabe.optionen?.length ? v.antworten[index].split(",").filter(Boolean).map(i => aufgabe.optionen[i]).join(", ") : v.antworten[index]),
+              "Bewertung: " + note.urteil, note.musterantwort || ""
+            ].join("\n"))}</textarea></details>` : ""}
+          ${fertig && aufgabe.original && aufgabe.themen?.length ? `<button type="button" class="knopf-hell" data-aehnlich="${index}">Ähnliche Originalaufgabe aus anderem Jahr üben</button>` : ""}
+          ${(aufgabe.themen || []).map(t => fundstelle(t.thema_id, "Wo wurde das erklärt? · " + t.thema_id)).join("")}
           ${pdfSeite(note.loesungsquelle, "Lösungsbeleg")}
           ${note.fehlerpool ? '<p class="klein">Im Fehlerpool gespeichert und für verbundene KI-Clients verfügbar.</p>' : ""}
         </div>` : ""}
@@ -113,8 +130,8 @@ const PROBEKLAUSUR = (() => {
       ${fertig
         ? `<div class="klausur-aktionen">
           <button class="knopf-hell" data-klausur-zurueck>← Zurück zur Übersicht</button>
-          ${v.bewertung.some((note) => ["falsch", "teilweise"].includes(note.urteil))
-            ? `<form data-klausur-sonder="fehler"><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>Meine Fehler üben</button></form>`
+          ${v.geraten?.length || v.bewertung.some((note) => ["falsch", "teilweise"].includes(note.urteil))
+            ? `<form data-klausur-sonder="fehler"><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>${v.geraten?.length ? "Fehler und Geratenes üben" : "Meine Fehler üben"}</button></form>`
             : ""}
           </div>`
         : `<form data-klausur-auswerten><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>
@@ -144,6 +161,44 @@ const PROBEKLAUSUR = (() => {
       ${status}${grund && !k.laufend ? `<p class="klein">${esc(grund)}</p>` : ""}
       <div class="kachel-fuss">${knopf}</div></article>`;
   }
+
+  function fundstelle(id, label) {
+    return `<button class="knopf-hell" type="button" data-fundstelle="${esc(id)}">${esc(label)}</button>
+      <div role="status"></div>`;
+  }
+
+  function radarAnsicht(r) {
+    if (!r?.themen?.length) return "";
+    return `<section class="klausur-archiv"><h3>Klausur-Radar</h3>
+      <p class="klein">${r.erfasst} von ${r.gesamt} Klausuren mit Themen. Häufigkeit im Archiv, keine Prognose.
+        Jede Klausur zählt je Thema einmal. Lernstand aus eigenen Bewertungen.</p>
+      ${r.themen.map((t, i) => {
+        const l = t.lernen, u = l?.urteile || {};
+        const stand = l ? `${l.aufgaben} verschiedene bewertete Aufgaben · ${u.richtig || 0} richtig · ${u.falsch || 0} falsch · ${u.teilweise || 0} teilweise · ${l.geraten} geraten` : "Noch keine Bewertung";
+        return `${i === 5 ? "<details><summary>Weitere Themen</summary>" : ""}
+          <details class="radar-zeile"><summary>${esc(t.name)} · ${t.quellen.length}/${r.erfasst} Klausuren · ${t.anzahl} Aufgaben
+          ${t.vorschlaege ? " · vorläufig" : ""}</summary>
+          <p>${stand}</p><p class="klein">${t.vorschlaege} unbestätigte Zuordnungen</p>
+          <ul>${t.quellen.map(q => `<li>${esc(q)}</li>`).join("")}</ul>
+          ${fundstelle(t.id, "Wo wurde das erklärt?")}</details>`;
+      }).join("")}${r.themen.length > 5 ? "</details>" : ""}</section>`;
+  }
+
+  document.addEventListener("click", async event => {
+    const button = event.target.closest("[data-fundstelle]");
+    if (!button) return;
+    const kurs = button.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const output = button.nextElementSibling;
+    button.disabled = true;
+    output.textContent = "Suche in den lokalen Kursunterlagen …";
+    try {
+      const params = new URLSearchParams({ kurs, thema: button.dataset.fundstelle });
+      const { treffer } = await api("/api/reader/fundstellen?" + params);
+      output.innerHTML = treffer.map(hit => `<blockquote>${esc(hit.text)}</blockquote>
+        ${pdfSeite(hit, hit.titel)}`).join("") || "Keine passende Textstelle in den indexierten Unterlagen gefunden.";
+    } catch (error) { output.textContent = error.message; }
+    finally { button.disabled = false; }
+  });
 
   function uebersicht(kurs, stand, fehler) {
     const v = stand.versuch;
@@ -176,6 +231,7 @@ const PROBEKLAUSUR = (() => {
       </div>` : ""}
       ${zeile}${fehler}
       ${kacheln.length ? `<div class="kachel-raster">${kacheln.map((k) => kachel(kurs, stand, k, laufend)).join("")}</div>` : ""}
+      ${radarAnsicht(stand.radar)}
       <section class="klausur-archiv" aria-label="Altklausuren"><h3>Altklausuren</h3>
         ${alt ? `<div class="kachel-raster">${alt}</div>`
           : '<p class="klein">Für diesen Kurs ist noch keine Altklausur mit Aufgaben und PDF-Seiten hinterlegt.</p>'}
@@ -214,7 +270,7 @@ const PROBEKLAUSUR = (() => {
     clearTimeout(stand.entwurfUhr);
     stand.entwurfUhr = null;
     const v = stand.versuch;
-    const body = { id: v.id, antworten: [...v.antworten] };
+    const body = { id: v.id, antworten: [...v.antworten], geraten: v.geraten || [] };
     stand.entwurf = stand.entwurf.then(() => api(url(kurs), { method: "PATCH", body })).then(() => {
       const status = aktiv(kurs) && document.querySelector("[data-klausur-speicher]");
       if (status) status.textContent = "";
@@ -225,6 +281,18 @@ const PROBEKLAUSUR = (() => {
   }
 
   document.addEventListener("input", (event) => {
+    const mark = event.target.closest("[data-geraten]");
+    if (mark) {
+      const kurs = mark.closest("[data-klausur-kurs]").dataset.klausurKurs;
+      const stand = kurse.get(kurs);
+      const ids = new Set(stand.versuch.geraten || []);
+      if (mark.checked) ids.add(Number(mark.dataset.geraten));
+      else ids.delete(Number(mark.dataset.geraten));
+      stand.versuch.geraten = [...ids];
+      clearTimeout(stand.entwurfUhr);
+      stand.entwurfUhr = setTimeout(() => speichern(kurs, stand), 0);
+      return;
+    }
     const feld = event.target.closest("[data-klausur-antwort]");
     if (!feld) return;
     const kurs = feld.closest("[data-klausur-kurs]").dataset.klausurKurs;
@@ -257,7 +325,7 @@ const PROBEKLAUSUR = (() => {
     const kurs = start ? form.dataset.kurs : form.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
     if (stand.beschaeftigt) return;
-    const body = start ? { modus: stand.modus } : { id: stand.versuch.id, antworten: [...stand.versuch.antworten] };
+    const body = start ? { modus: stand.modus } : { id: stand.versuch.id, antworten: [...stand.versuch.antworten], geraten: stand.versuch.geraten || [] };
     speichern(kurs, stand);
     Object.assign(stand, { beschaeftigt: true, fehler: "" });
     zeichneNeu(kurs);
@@ -378,8 +446,8 @@ const PROBEKLAUSUR = (() => {
       const daten = await api(url(kurs));
       if (!bereit() || document.querySelector("[data-klausur-vorlage]") !== feld) return;
       // Weder Antworten noch Frist aus einem Hintergrundabruf übernehmen.
-      const { vorlage, kacheln, altklausuren } = daten;
-      const neu = { vorlage, kacheln, altklausuren };
+      const { vorlage, kacheln, altklausuren, radar } = daten;
+      const neu = { vorlage, kacheln, altklausuren, radar };
       if (Object.keys(neu).some(key => JSON.stringify(stand[key]) !== JSON.stringify(neu[key]))) {
         Object.assign(stand, neu);
         zeichneNeu(kurs);
@@ -455,5 +523,35 @@ const PROBEKLAUSUR = (() => {
     else zeichneNeu(kurs);
   }, 250);
 
+  async function vertiefen(el, index, art) {
+    const kurs = el.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (stand.beschaeftigt) return;
+    stand.beschaeftigt = true;
+    el.disabled = true;
+    try {
+      const body = { id: stand.versuch.id, aufgabe: Number(index), art };
+      const result = await api(url(kurs, "/vertiefen"), { method: "POST", body });
+      if (art) {
+        const v = stand.versuch;
+        for (const note of [v.bewertung?.[index], v.sofortfeedback?.[index]]) if (note) note.fehlerart = art;
+      } else {
+        uebernehmen(stand, result);
+        stand.fehler = "";
+        stand.beschaeftigt = false;
+        zeichneNeu(kurs);
+        window.scrollTo({ top: 0 });
+      }
+    } catch (error) {
+      zeigeToast(error.message);
+      if (art) zeichneNeu(kurs);
+    } finally { stand.beschaeftigt = false; el.disabled = false; }
+  }
+  document.addEventListener("change", e => {
+    if (e.target.matches("[data-fehlerart]")) vertiefen(e.target, e.target.dataset.fehlerart, e.target.value);
+  });
+  document.addEventListener("click", e => {
+    if (e.target.matches("[data-aehnlich]")) vertiefen(e.target, e.target.dataset.aehnlich);
+  });
   return { zeichnen };
 })();
