@@ -1,5 +1,6 @@
 """Lerneinheiten referenzieren Originalaufgaben, niemals Lösungskopien."""
 from collections import Counter
+from functools import lru_cache
 from time import time
 from uuid import uuid4
 
@@ -55,15 +56,19 @@ def choose(rows, topic="", only_due=False):
     frequency = Counter()
     for _exam, name in {(row[0]["klausur_id"], t) for row in rows.values() for t in topics(row)}:
         frequency[name] += 1
+    weak = {t for row in rows.values() if row[1] and not row[1][2] for t in topics(row)}
     candidates = [k for k, row in rows.items() if (not topic or topic in topics(row))
                   and (row[2] or (not only_due and not row[1]))]
     # Bei gleichem Bedarf Themen abwechseln, häufige zuerst.
     counts = Counter()
+
     def rank(key):
         row = rows[key]
         labels = topics(row)
-        return (not row[2], bool(row[1] and row[1][2]), max((counts[t] for t in labels), default=0),
+        return (not row[2], bool(row[1] and row[1][2]), max(counts[t] for t in labels or [""]),
+                weak.isdisjoint(labels),
                 -max((frequency[t] for t in labels), default=0), row[1][1] if row[1] else 0, key)
+
     selected = []
     while candidates and len(selected) < 30:
         key = min(candidates, key=rank)
@@ -111,11 +116,16 @@ def overview(folder, course, radar):
     by_topic = {}
     for row in rows.values():
         for label in set(topics(row)):
-            by_topic.setdefault(label, Counter())["faellig" if row[2] else "spaeter" if row[1] else "neu"] += 1
+            stats = by_topic.setdefault(label, Counter())
+            stats["faellig" if row[2] else "spaeter" if row[1] else "neu"] += 1
+            if row[1] and not row[1][2]:
+                stats["unsicher"] += 1
     for topic in radar["themen"]:
         topic["training"] = by_topic.get(topic["id"], {})
     plans = core.load_json(folder / FILE, {}).get(course, [])
-    return {"faellig": sum(row[2] for row in rows.values()), "neu": sum(not row[1] for row in rows.values()),
+    upcoming = [row[1][1] for row in rows.values() if row[1] and not row[2]]
+    return {"naechste": min(upcoming, default=None),
+            "faellig": sum(row[2] for row in rows.values()), "neu": sum(not row[1] for row in rows.values()),
             "plaene": [{"id": p["id"], "titel": p["titel"], "anzahl": len(p["refs"]),
                         "aktuell": all(k in rows for k in p["refs"])} for p in plans]}
 
@@ -146,3 +156,20 @@ def rename_course(folder, old, new):
             if old in data:
                 data.setdefault(new, []).extend(data.pop(old))
                 core.save_json(path, data)
+
+
+@lru_cache(maxsize=2)
+def _available(path, stamp):
+    """Nur Kursnamen puffern, damit die Startseite das Archiv nicht je Kurs neu liest."""
+    return frozenset(name for name, exams in core.load_json(path, {}).items()
+                     if any(q.get("optionen") and q.get("loesung") for exam in exams.values()
+                            if exam.get("pool") for q in exam["aufgaben"]))
+
+
+def available(folder, course):
+    path = folder / past_exams.FILE_NAME
+    try:
+        info = path.stat()
+    except FileNotFoundError:
+        return False
+    return course in _available(path, (info.st_ino, info.st_mtime_ns, info.st_size))

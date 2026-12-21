@@ -347,6 +347,8 @@ function seiteStart() {
   const lernTab = FEATURES.kursTab("karteikarten") ? "karteikarten" : "dokumente"; // vor der Klausur: Karten
   const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "dokumente";
 
+  const lernKurse = FEATURES.kursTab("probeklausur") ? aktuell.module.filter(m =>
+    MODUL_DETAILS[m.id]?.live && MODUL_DETAILS[m.id]?.features?.reader?.training) : [];
   const heuteChips = DATEN.heuteDran
     .map((a) => {
       const filter = a.filter === "neu" ? "/neu" : "";
@@ -379,6 +381,9 @@ function seiteStart() {
     <section class="heute glas" aria-labelledby="heute-titel">
       <h2 id="heute-titel" class="mini-titel">Heute dran</h2>
       <div class="heute-liste">${heuteChips || '<p class="klein">Gerade ist nichts fällig. Neue Dateien und Fälliges erscheinen hier.</p>'}</div>
+      ${lernKurse.length ? `<h3 class="mini-titel">Heute lernen</h3><div class="heute-liste">
+        ${lernKurse.map(m => `<a class="chip" href="#/modul/${m.id}/probeklausur">${icon("probeklausur", 18)}${m.name} · Einheit wählen</a>`).join("")}
+      </div>` : ""}
       ${weiterModul ? `<a class="pille" href="#/modul/${weiterModul.id}/${weiterTab}">Weiterlernen ${icon("pfeil", 18)}</a>` : ""}
     </section>
 

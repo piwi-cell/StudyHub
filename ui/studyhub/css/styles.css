@@ -2219,3 +2219,5 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .radar-zeile { text-align: left; padding: 10px 0; border-bottom: 1px solid var(--trenner); }
 .radar-zeile summary { cursor: pointer; font-weight: 600; }
 .radar-zeile blockquote { margin: 12px 0; color: var(--muted); }
+
+.lernzeiten { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-block: 12px; overflow-wrap: anywhere; }

@@ -96,3 +96,12 @@ Antwort `{ saved: [Pfade], errors: [Meldungen] }`; teilweise Erfolg ist möglich
 - Höchstens 100 MB pro Datei, gleichnamige Dateien werden nie überschrieben („Name (2).pdf“).
 - In StudyHub: Knopf „Eigene Dateien“ oben rechts im Tab Dokumente oder Dateien auf eine Modulseite ziehen.
 
+
+### Heute lernen im Reader
+
+`GET /api/reader/probeklausur?kurs=…` liefert unter `training` die verfügbaren Einheiten,
+Anzahlen neuer und fälliger Aufgaben sowie die nächste Fälligkeit als Unixzeit oder null.
+`POST /api/reader/probeklausur/lernen?kurs=…` mit App-Token und JSON
+`{"minuten":30,"faellig":false,"thema":""}` startet eine automatische Auswahl.
+Alternativ startet `{"plan":"ID"}` eine gespeicherte Einheit. Der Plan hat Vorrang.
+Ein laufender Versuch sperrt den Start. Fehlende oder veraltete Quellen ergeben HTTP 400.

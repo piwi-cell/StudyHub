@@ -385,7 +385,10 @@ def rename_course(ctx: Context, old: str, new: str) -> None:
 
 def overview(ctx: Context, course: CourseView) -> dict:
     """Stand je Dokument für den Tab „Dokumente“ (Schlüssel: Pfad im Spiegel)."""
-    return {"stand": logic.course_stats(ctx.data_dir, course.name)}
+    result = {"stand": logic.course_stats(ctx.data_dir, course.name)}
+    if sessions.available(ctx.data_dir, course.name):
+        result["training"] = True
+    return result
 
 
 FEATURE = Feature(

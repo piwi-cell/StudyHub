@@ -1,5 +1,7 @@
 """Aufgabenpool nur mit künstlichen Kursen und PDF-Seiten prüfen."""
 
+import asyncio
+import json
 from io import BytesIO
 
 import pytest
@@ -160,12 +162,16 @@ def test_training_path(sample, monkeypatch):
     from features.reader import sessions
     sample["aufgaben"][0]["themen"] = [{"thema_id": "summe", "von": "ki"}]
     save(sample)
+    assert sessions.available(DATA, "Test") and not sessions.available(DATA, "Fremd")
     find = mcp_server.find_practice_tasks
     assert not find("Test", "produkt")["aufgaben"]
-    item, = find("Test", "summe")["aufgaben"]
+    result = asyncio.run(mcp_server.mcp.call_tool("find_practice_tasks", {"course": "Test", "topic": "summe"}))
+    item, = json.loads(result.content[0].text)["aufgaben"]
     assert not {"richtig", "loesung", "pfad", "loesungsquelle"} & item.keys()
     refs = [item["ref"]]
-    plan = mcp_server.save_practice_session("Test", "Training", refs)
+    result = asyncio.run(mcp_server.mcp.call_tool("save_practice_session", {
+        "course": "Test", "title": "Training", "refs": refs}))
+    plan = json.loads(result.content[0].text)
     assert plan == mcp_server.save_practice_session("Test", "Training", refs)
     assert not mock_exam.current(DATA, "Test")
     for bad in ([], refs * 2, ["unbekannt"]):
@@ -189,6 +195,9 @@ def test_training_path(sample, monkeypatch):
     mock_exam.evaluate(DATA, "Test", v["id"], "", None)
     assert not find("Test")["aufgaben"]
     due = sessions.schedule(DATA, "Test")[refs[0]][1]
+    state = client.get(url + "?kurs=Test").json()
+    assert state["training"]["naechste"] == due
+    assert state["radar"]["themen"][0]["training"]["unsicher"] == 1
     monkeypatch.setattr(sessions, "time", lambda: due)
     assert find("Test", due_only=True)["aufgaben"][0]["faellig"]
     assert client.post(start, json={"faellig": True, "thema": "summe"}).status_code == 200
