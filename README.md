@@ -186,3 +186,5 @@ aistudio.google.com unter Einstellungen › KI › Gemma (Gemini API) speichern 
   Konfiguration, statt die Kopie vom Start des Abgleichs zurückzuschreiben (Einstellungen gingen sonst verloren).
 - `core.moved_path()`: Hilfe für das Umbenennen von Kursen (StudyHub zieht Lernstand und KI-Ergebnisse mit).
 - Mitteilungen und Telegram-Texte heißen StudyHub statt ILIAS-Sync.
+
+[Für Mitwirkende – Einrichtung, Tests und erster Pull Request](docs/Onboarding.md)
