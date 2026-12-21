@@ -18,7 +18,7 @@ import ai
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import exam_layout, learning, logic, mock_exam, past_exams, radar, task_pool
+from features.reader import exam_layout, learning, logic, mock_exam, past_exams, radar, sessions, task_pool
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -192,10 +192,12 @@ def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
     course = deps.require_course(kurs)
     attempt = mock_exam.current(ctx.data_dir, course)
     template = exam_layout.public(ctx.data_dir, course)
+    archive = radar.overview(ctx.data_dir, course)
     return {
         **_exam_response(attempt),
         "vorlage": template,
-        "radar": radar.overview(ctx.data_dir, course),
+        "radar": archive,
+        "training": sessions.overview(ctx.data_dir, course, archive),
         "altklausuren": past_exams.listing(ctx.data_dir, course),
         "kacheln": mock_exam.overview(ctx.data_dir, course, template["entwuerfe"], attempt),
     }
@@ -340,6 +342,22 @@ def practice_exam_mistakes(ctx: FeatureContext, kurs: str, body: MistakesStart) 
         raise HTTPException(400, str(error)) from None
 
 
+class SessionStart(BaseModel):
+    plan: str = Field(default="", max_length=64)
+    thema: str = Field(default="", max_length=160)
+    minuten: int = Field(default=15, ge=3, le=90)
+    faellig: bool = False
+
+
+@router.post("/api/reader/probeklausur/lernen")
+def start_session(ctx: FeatureContext, kurs: str, body: SessionStart) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return _exam_response(sessions.start(ctx.data_dir, course, body.plan, body.thema, body.minuten, body.faellig))
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
 class ReviewRequest(MistakesStart):
     aufgabe: int = Field(ge=0)
     art: str | None = None
@@ -358,6 +376,7 @@ def review_answer(ctx: FeatureContext, kurs: str, body: ReviewRequest) -> dict:
 
 def rename_course(ctx: Context, old: str, new: str) -> None:
     logic.rename_folder(ctx.data_dir, old, new)
+    sessions.rename_course(ctx.data_dir, old, new)
     mock_exam.rename_course(ctx.data_dir, old, new)
     exam_layout.rename_course(ctx.data_dir, old, new)
     past_exams.rename_course(ctx.data_dir, old, new)

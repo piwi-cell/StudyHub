@@ -154,3 +154,59 @@ def test_find_reference(sample):
                        "## Seite 1\nInhaltsverzeichnis Grenzwerte\n## Seite 2\nGrenzwert", "text")
     result = TestClient(app).get("/api/reader/fundstellen?kurs=Test&thema=grenzwerte", headers=AUTH)
     assert [t["seite"] for t in result.json()["treffer"]] == [2]
+
+
+def test_training_path(sample, monkeypatch):
+    from features.reader import sessions
+    sample["aufgaben"][0]["themen"] = [{"thema_id": "summe", "von": "ki"}]
+    save(sample)
+    find = mcp_server.find_practice_tasks
+    assert not find("Test", "produkt")["aufgaben"]
+    item, = find("Test", "summe")["aufgaben"]
+    assert not {"richtig", "loesung", "pfad", "loesungsquelle"} & item.keys()
+    refs = [item["ref"]]
+    plan = mcp_server.save_practice_session("Test", "Training", refs)
+    assert plan == mcp_server.save_practice_session("Test", "Training", refs)
+    assert not mock_exam.current(DATA, "Test")
+    for bad in ([], refs * 2, ["unbekannt"]):
+        with pytest.raises(ai.AIError):
+            sessions.save(DATA, "Test", "Training", bad)
+    with pytest.raises(ai.AIError):
+        sessions.save(DATA, "Fremd", "Training", refs)
+    client = TestClient(app, headers=AUTH)
+    url = "/api/reader/probeklausur"
+    start = url + "/lernen?kurs=Test"
+    state = client.get(url + "?kurs=Test").json()
+    assert state["training"]["plaene"][0]["aktuell"]
+    assert state["radar"]["themen"][0]["training"]["neu"] == 1
+    v = client.post(start, json={"plan": plan["id"]}).json()["versuch"]
+    assert v["ende"] is None and "richtig" not in v["aufgaben"][0]
+    assert client.post(start, json={}).status_code == 400
+    mock_exam.save_answers(DATA, "Test", v["id"], ["1"], guesses=[0])
+    result = mock_exam.feedback(DATA, "Test", v["id"], 0, "1", "", None)
+    assert result["sofortfeedback"]["0"]["urteil"] == "richtig"
+    mock_exam.save_answers(DATA, "Test", v["id"], ["1"], submit=True)
+    mock_exam.evaluate(DATA, "Test", v["id"], "", None)
+    assert not find("Test")["aufgaben"]
+    due = sessions.schedule(DATA, "Test")[refs[0]][1]
+    monkeypatch.setattr(sessions, "time", lambda: due)
+    assert find("Test", due_only=True)["aufgaben"][0]["faellig"]
+    assert client.post(start, json={"faellig": True, "thema": "summe"}).status_code == 200
+    sample["aufgaben"][0]["frage"] = "Geändert"
+    save(sample)
+    assert not client.get(url + "?kurs=Test").json()["training"]["plaene"][0]["aktuell"]
+    sessions.rename_course(DATA, "Test", "Neu")
+    assert core.load_json(DATA / sessions.FILE, {})["Neu"] == [plan]
+
+
+def test_spacing_respects_guesses_and_revisions(tmp_path):
+    from features.reader import learning, sessions
+    events = {}
+    for i, (day, verdict, guessed, expected) in enumerate([
+        (0, "falsch", False, 1), (1, "richtig", False, 4), (2, "richtig", False, 4),
+        (4, "richtig", False, 11), (11, "richtig", False, 32), (12, "richtig", True, 13),
+        (13, "offen", False, 13),
+    ]):
+        events[str(i)] = dict(zeit=day * 86400, urteil=verdict, geraten=guessed, aufgabe="a", revision=1)
+        core.save_json(tmp_path / learning.FILE, {"K": events})
+        assert sessions.schedule(tmp_path, "K")["a:1"][1] == expected * 86400
