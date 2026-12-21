@@ -342,3 +342,19 @@ Reader und aktuelles Semester prüfen. Die Startseite berücksichtigt Kurse mit 
 Originalaufgaben mit Optionen und belegter Lösung. Ohne neue oder fällige Aufgaben
 bleiben die Zeitknöpfe ausgeblendet. Nach einem geänderten Import die betroffene Einheit
 über neue refs zusammenstellen. Nie alte refs manuell auf eine andere Revision umschreiben.
+
+### Update wird nicht angeboten (H65)
+
+Die App braucht einmalig einen Installer mit Update-Unterstützung. Die Versionsfolge steht
+in SEQUENCE.txt. Ohne gültige Drive-Berechtigung und signierte Metadaten gibt es keinen
+Installationsknopf. Ein Abgleich oder eine zeitgesteuerte Prüfung blockiert den Neustart.
+Das Installationsprotokoll und die letzte Programmversion liegen unter
+`~/Library/Application Support/StudyHub/Update-*/`. Der Lernordner bleibt getrennt.
+
+In Einstellungen unter Softwareupdate „Mit Google verbinden“ wählen und das eingeladene
+Konto verwenden. Falls Google die Dateiauswahl öffnet, nur StudyHub-Startpaket.zip wählen.
+„Google trennen“ entfernt die Anmeldung auf diesem Mac. Den Zugriff bei Google separat
+im Konto widerrufen. Den Anmeldedienst aus tools/updates_worker.mjs als _worker.js auf
+Cloudflare Pages bereitstellen. Die verschlüsselte Variable STUDYHUB_UPDATES enthält
+client und picker. Keine Token oder Schlüssel ins Repository schreiben. Bei Fehler 1010
+die Clientkennung der HTTP-Anfrage prüfen.

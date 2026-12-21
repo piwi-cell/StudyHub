@@ -29,6 +29,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 
 import ai  # noqa: E402
 import app_platform  # noqa: E402
+import app_updates  # noqa: E402
 import claude_cli  # noqa: E402
 import cli  # noqa: E402
 import core  # noqa: E402
@@ -178,6 +179,14 @@ features.mount(app)  # Bausteine (server/features/): Router immer eingehängt, a
 
 
 # --- Hilfen -------------------------------------------------------------------
+
+
+@app.post("/api/app-update/{kind}", dependencies=[api])
+def app_update(kind: str, build: str = "") -> dict:
+    if DEMO or not app_updates.installed():
+        return {"enabled": False}
+    app_updates.busy = lambda: sync_running() or ecoreps.jobs.running()
+    return app_updates.action(kind, build)
 
 
 def sync_running() -> bool:
@@ -604,7 +613,7 @@ def settings() -> dict:
         "remarkable": integrations.remarkable_status(),
         "demo": DEMO,
         "data_dir": str(APP_DIR),
-        "version": VERSION,
+        "version": app_updates.state()["version"] if app_updates.installed() else VERSION,
         "build_id": BUILD_ID,
         "code_dir": str(ROOT),
         "folder_suggestions": folder_suggestions(),

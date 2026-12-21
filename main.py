@@ -280,6 +280,14 @@ def main() -> None:
         window.evaluate_js(f"window.ecorepsOeffnen && ecorepsOeffnen({json.dumps(folder)}, {json.dumps(vimeo_id)})")
         return True
 
+    import app_updates
+
+    if app_updates.installed():
+        def restart_for_update():
+            threading.Timer(0.8, window.destroy).start()
+
+        app_updates.restart = restart_for_update
+
     listener.on_show = show_window
     show_ecoreps.append(show_in_window)
     webview.start()

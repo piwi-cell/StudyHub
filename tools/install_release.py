@@ -4,6 +4,7 @@ import os
 import plistlib
 import shutil
 import subprocess
+import sys
 from pathlib import Path
 
 import release_drive as release
@@ -26,7 +27,7 @@ def install():
     shutil.copyfile(release.__file__, script)
     config = dict(
         Label=name,
-        ProgramArguments=["/usr/bin/python3", str(script)],
+        ProgramArguments=[sys.executable, "-I", "-u", str(script)],
         EnvironmentVariables=dict(
             PATH=str(Path(gh).parent) + ":/usr/bin:/bin:/usr/sbin:/sbin", GH_PROMPT_DISABLED="1", LANG="en_US.UTF-8"
         ),

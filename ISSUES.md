@@ -685,3 +685,9 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Nur aktuelle main-Merges mit grüner Push-CI und bestehender Installer-Historie zulassen.
 - [x] DMG und ZIP lokal prüfen und Sicherung sowie Abbruchfälle mit Testdaten prüfen.
 - [ ] Google autorisieren, LaunchAgent aktivieren und echten Download samt Freigaben prüfen.
+
+### H65 · Signierte Aktualisierungen in StudyHub
+- [x] Versionsnummer aus der main-Historie, Änderungsnotiz und signierte ZIP-Prüfsumme veröffentlichen.
+- [x] Startseitenhinweis, manuelle Suche und optionale Installation beim Start.
+- [x] Bei Klausur oder Abgleich verschieben, bei Installationsfehler alten Programmordner zurückholen.
+- [ ] Freigabe mit einem separat eingeladenen Konto prüfen.

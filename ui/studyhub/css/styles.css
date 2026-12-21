@@ -2242,3 +2242,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .claude-hilfe { padding: 12px 0; overflow-wrap: anywhere; }
 .claude-hilfe summary { cursor: pointer; font-weight: 600; }
 .claude-hilfe textarea { width: 100%; box-sizing: border-box; font: 12px/1.5 monospace; user-select: text; }
+
+[data-update-view]:empty{display:none}
+.update-info{flex-wrap:wrap;gap:12px}
+.update-info p{margin:4px 0;overflow-wrap:anywhere}
+.update-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.update-actions label{font-size:13px;cursor:pointer}

@@ -179,6 +179,7 @@ LIVE.start = async function () {
   try {
     await LIVE.laden();
     LIVE.aktiv = true;
+    if (!LIVE.sync.demo && typeof UPDATES !== "undefined") UPDATES.start();
     document.body.classList.add("ist-live");
     zustand.animieren = true;
     // Noch nicht eingerichtet (erster Start): direkt zur Einrichtung „Mit Uni-Login verbinden“

@@ -4,6 +4,7 @@ import fcntl
 import hashlib
 import json
 import re
+import secrets
 import subprocess
 import tempfile
 import urllib.parse
@@ -11,11 +12,14 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
+import keyring
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+
 HOME = Path.home() / "Library/Application Support/StudyHubRelease"
 REPO = "piwi-cell/StudyHub"
 BASE = "7fca1cfb7856cc5426aa77597624425eb0b3467d"
 FILE = "1TjEcQMobUw569ZOo8GktFPp0E-rYaUpp"
-FIELDS = "id,name,trashed,ownedByMe,permissions(id,type,role),sha256Checksum,version"
+FIELDS = "id,name,trashed,ownedByMe,permissions(id,type,role),sha256Checksum,version,properties"
 API = "https://www.googleapis.com/drive/v3/files/" + FILE
 
 
@@ -59,7 +63,7 @@ def build(repo, folder):
 
 
 def token():
-    auth = json.loads(run("security", "find-generic-password", "-s", "StudyHubRelease", "-a", "drive", "-w"))
+    auth = json.loads(keyring.get_password("StudyHubRelease", "drive"))
     data = urllib.parse.urlencode(dict(auth, grant_type="refresh_token")).encode()
     with urllib.request.urlopen("https://oauth2.googleapis.com/token", data, timeout=30) as r:
         result = json.load(r)
@@ -68,12 +72,37 @@ def token():
     return result["access_token"]
 
 
-def drive(access, data=None, download=False):
+def sign(sha, number, note, data):
+    fields = dict(build=sha, sequence=str(number), version=f"1.2.{number - 31}", news=note, checksum=digest(data))
+    key = Ed25519PrivateKey.from_private_bytes(bytes.fromhex(keyring.get_password("StudyHubRelease", "sign-v1")))
+    if key.public_key().public_bytes_raw().hex() != "345ddf3f489f6d613a9236f7fb9ae636ba834c5a7cc4b4f2e7227530939353a0":
+        raise ValueError("Signaturschlüssel passt nicht")
+    import base64
+
+    sig = key.sign(json.dumps(fields, sort_keys=True).encode())
+    return dict(fields, signature=base64.b64encode(sig).decode())
+
+
+def drive(access, data=None, download=False, *, fields=None):
     url = API + ("?alt=media" if download else "?fields=" + FIELDS)
     headers = {"Authorization": "Bearer " + access}
     if data is not None:
-        url = url.replace("/drive/v3/", "/upload/drive/v3/") + "&uploadType=media"
-        headers["Content-Type"] = "application/zip"
+        url = url.replace("/drive/v3/", "/upload/drive/v3/") + "&uploadType=multipart"
+        boundary = secrets.token_hex(24)
+        headers["Content-Type"] = "multipart/related; boundary=" + boundary
+        part = ("--" + boundary).encode()
+        data = (
+            part
+            + b"\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n"
+            + json.dumps({"properties": fields}).encode()
+            + b"\r\n"
+            + part
+            + b"\r\nContent-Type: application/zip\r\n\r\n"
+            + data
+            + b"\r\n"
+            + part
+            + b"--\r\n"
+        )
     req = urllib.request.Request(url, data, headers, method="PATCH" if data is not None else "GET")
     with urllib.request.urlopen(req, timeout=180) as r:
         return r.read() if download else json.load(r)
@@ -96,7 +125,7 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
-def publish(sha, data):
+def publish(sha, data, fields):
     access = token()
     meta = drive(access)
     acl = permissions(meta)
@@ -113,9 +142,14 @@ def publish(sha, data):
         return
     pending = HOME / "offen"
     pending.write_text(sha)
-    drive(access, data)
+    (HOME / "upload.sha256").write_text(digest(data))
+    drive(access, data, fields=fields)
     after = drive(access)
-    if permissions(after) != acl or after["sha256Checksum"] != digest(data):
+    if (
+        not fields.items() <= after.get("properties", {}).items()
+        or permissions(after) != acl
+        or after["sha256Checksum"] != digest(data)
+    ):
         raise ValueError("Upload prüfen, automatische Wiederholung gesperrt")
     pending.replace(HOME / "stand")
     print("Release geprüft", sha)
@@ -140,7 +174,11 @@ def check():
             return
         for ancestor in (BASE, state.read_text() if state.exists() else BASE):
             run("git", "merge-base", "--is-ancestor", ancestor, sha, cwd=repo)
-        publish(sha, build(repo, folder))
+        number = int(run("git", "rev-list", "--count", "--first-parent", "HEAD", cwd=repo))
+        title = github(f"commits/{sha}/pulls")
+        note = next(p["title"] for p in title if p["merge_commit_sha"] == sha)
+        data = build(repo, folder)
+        publish(sha, data, sign(sha, number, note.encode()[:112].decode(errors="ignore"), data))
 
 
 if __name__ == "__main__":

@@ -29,7 +29,8 @@ mkdir -p "$bundle"
 git archive HEAD -- assets core docs scripts server ui main.py menubar.py pyproject.toml uv.lock \
   LICENSE THIRD_PARTY_NOTICES.md README.md AGENTS.md CLAUDE.md ISSUES.md "ILIAS-Sync starten.command" | tar xf - -C "$bundle"
 cp "$bundle/docs/Start.txt" "$stage/Hier starten.txt"
-git rev-parse --short HEAD > "$bundle/BUILD.txt"
+git rev-parse HEAD > "$bundle/BUILD.txt"
+git rev-list --first-parent --count HEAD > "$bundle/SEQUENCE.txt"
 
 cat > "$APP/Contents/Info.plist" <<PLIST
 <?xml version="1.0" encoding="UTF-8"?>
