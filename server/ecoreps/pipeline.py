@@ -42,7 +42,7 @@ def _folder_name(chapter) -> str:
 def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
                 progress: Callable[[int, int, str], None] | None = None,
                 transcriber: Callable[[list[Path], str], dict[Path, str]] | None = None,
-                downloader: Callable | None = None) -> dict:
+                downloader: Callable | None = None, *, pdf_only: bool = False) -> dict:
     """Gleicht einen Kurs ab. Liefert Zähler und die Liste neuer bzw. geänderter PDFs (relativ zum Spiegel).
 
     Mit der Einstellung „abschrift“ schreibt Claude dabei jedes noch nicht abgeschriebene Bild ab
@@ -52,6 +52,9 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
     if not folder:
         raise store.StoreError("Kurs ist noch keinem Kursordner zugeordnet")
     settings = store.load_settings()
+    if pdf_only:
+        settings = {**settings, "videos": False, "abschrift": False}
+        transcriber = None
     solutions = settings["loesungen"]
     model = core.load_config().get("claude_model") or ai.DEFAULT_CLAUDE_MODEL
     if settings["abschrift"] and transcriber is None:
@@ -70,6 +73,8 @@ def sync_course(slug: str, client, stop: Callable[[], bool] = lambda: False,
     base = store.tech_dir() / slug
     forbidden_in_row = 0
     for number, (column, chapter, parents) in enumerate(entries, 1):
+        if number > 1 and (number - 1) % 10 == 0:
+            store.save_index(slug, index)
         if stop():
             break
         if progress:

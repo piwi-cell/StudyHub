@@ -355,6 +355,7 @@ function seiteStart() {
     .join("");
 
   return `
+    <section hidden id="eco-lauf" role="status" class="glas hinweis-leiste"></section>
     <section class="hero mit-aura">
       <div class="aura" aria-hidden="true"></div>
       <p class="eyebrow">${heuteLang()}</p>
@@ -1349,3 +1350,23 @@ iconsEinsetzen();
 FEATURES.knoepfeZeichnen();
 route();
 LIVE.start();
+
+// Nur auf der Startseite. Der Zähler des Jobs bezeichnet das aktuelle Kapitel.
+async function zeigeEcoLauf() {
+  const box = document.getElementById("eco-lauf");
+  if (!box || document.hidden || !LIVE.aktiv) return;
+  try {
+    const { laeuft, aufgabe } = await api("/api/ecoreps");
+    const p = aufgabe?.fortschritt || {};
+    const aktiv = laeuft && aufgabe?.aufgabe === "abgleich";
+    box.hidden = !aktiv;
+    box.style.display = aktiv ? "flex" : "none";
+    box.textContent = aktiv ? [
+      "ecoreps", aufgabe.kurs, p.gesamt && `Kapitel ${p.fertig} von ${p.gesamt}`,
+      p.kapitel || "Kurs wird geladen", "StudyHub offen lassen. Schließen unterbricht den Abruf."
+    ].filter(Boolean).join(" · ") : "";
+  } catch { box.textContent = ""; box.style.display = "none"; }
+}
+setInterval(zeigeEcoLauf, 10000);
+window.addEventListener("hashchange", zeigeEcoLauf);
+window.addEventListener("focus", zeigeEcoLauf);

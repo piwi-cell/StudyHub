@@ -1343,3 +1343,14 @@ def test_401_without_new_token_needs_login(monkeypatch):
     monkeypatch.setattr(client, "_read_token", lambda: "alt")
     with pytest.raises(fetch.LoginRequired):
         client._get("https://app.ecoreps.de/v2/x")
+
+
+def test_pdf_only_leaves_settings_and_skips_media(monkeypatch):
+    store.set_course_folder("demo", "FIMA")
+    store.save_settings({"videos": True, "abschrift": True})
+    before = store.load_settings()
+    monkeypatch.setattr(pipeline, "_chapter_videos", lambda *args: pytest.fail("Videodownload"))
+    result = pipeline.sync_course("demo", FakeClient(), pdf_only=True,
+                                  transcriber=lambda *args: pytest.fail("Abschrift"))
+    assert result["neu"] and not result["fehler"]
+    assert store.load_settings() == before
