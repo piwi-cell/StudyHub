@@ -18,6 +18,9 @@ Willkommen bei StudyHub
    einen Zielordner. Die KI kannst du überspringen. Starte den Abgleich.
    Öffne ein Skript und suche über die Lupe nach einem Begriff der Vorlesung.
 
+   Vom 23.12.2026 bis einschließlich 10.01.2027 ist ILIAS nur im Campusnetz oder mit Uni-VPN erreichbar. Bei erkanntem VPN-Hinweis prüft die geöffnete App alle zwei Minuten, ob sie den Abgleich fortsetzen kann. Lokale Dateien bleiben verfügbar.
+   https://www.uni-mannheim.de/it/services-anleitungen/vpn/
+
 4  Lernen
    Das ? oben in der App öffnet den Startguide. Unter Einstellungen › Bausteine
    kannst du etwa den Reader oder Karteikarten einschalten. Im Reader kannst

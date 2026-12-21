@@ -12,7 +12,7 @@ const TOUR = (() => {
   const KERN = [
     { ziel: "#sidebar .modul-link", text: "Deine Kurse aus ILIAS: je Kurs Dokumente, Zusammenfassungen und Lernplan." },
     { ziel: "#suche", text: "Suche in allen Dokumenten, auch im Text der PDFs." },
-    { ziel: "#sync-knopf", text: "Abgleich mit ILIAS von Hand starten. Bei einem VPN-Hinweis mit dem Uni-VPN oder Campusnetz verbinden und StudyHub geöffnet lassen. Die App prüft den Zugang alle zwei Minuten." },
+    { ziel: "#sync-knopf", text: "Abgleich mit ILIAS von Hand starten. Automatische Abgleiche kannst du unter Einstellungen aktivieren." },
     { ziel: "#tour-knopf", text: "Diese Tour kannst du hier jederzeit wieder ansehen." },
     { ziel: "#avatar", text: "Einstellungen: Zugang, Zielordner, KI und Bausteine zum Dazuschalten." },
   ];
@@ -59,7 +59,74 @@ const TOUR = (() => {
     ebene.querySelector('[data-tour="weiter"]').focus();
   }
 
-  function starten() {
+  // Der Guide funktioniert auch vor dem ersten Abgleich und ohne aktive Bausteine.
+  function wege() {
+    return [
+      { titel: "Den ersten Kurs einrichten", bild: "dokument", kurz: "ILIAS, eigene Dateien und Suche", tipps: [
+        ["Mit einem Kurs anfangen", "Melde dich mit deinem ILIAS-Zugang der Uni Mannheim an. Wähle zunächst einen Kurs, einen Zielordner und starte den Abgleich. KI kannst du überspringen."],
+        ["ILIAS von zu Hause", 'Vom 23.12.2026 bis einschließlich 10.01.2027 ist ILIAS nur im Campusnetz oder mit Uni-VPN erreichbar. Bei erkanntem VPN-Hinweis prüft die geöffnete App alle zwei Minuten, ob sie den Abgleich fortsetzen kann. Lokale Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a>'],
+        ["Die nächste Vorlesung finden", "Öffne den Kurs und wähle Dokumente. Ein Klick auf die Zahl neuer Dateien auf der Startseite zeigt nur die Neuzugänge. Über die Suche findest du Begriffe in durchsuchbaren PDFs."],
+        ["Eigene Unterlagen ergänzen", "Lege zum Beispiel dein Übungsblatt im Kurs unter Eigene Dateien ab. Für zusätzliche Materialien von ecoreps brauchst du dort einen eigenen Zugang.", "ecoreps"],
+      ] },
+      { titel: "Aus einem Skript lernen", bild: "karten", kurz: "Reader, Karteikarten und Wiederholung", tipps: [
+        ["Eine Seite verstehen", "Öffne eine PDF im Reader und wähle „Teste mich“. Mit einer eingerichteten KI bekommst du Fragen zur Seite. Beantworte sie zuerst aus dem Gedächtnis.", "reader"],
+        ["Fehler gezielt üben", "Öffne im Reader die Fehlerliste. Versuche dieselbe Frage noch einmal und prüfe danach die Erklärung. Für Fachbegriffe kannst du eigene Karteikarten anlegen oder Anki-Karten importieren.", "cards"],
+        ["Claude in StudyHub nutzen", "Wähle unter Einstellungen › KI „Claude (Abo)“, melde dich mit einem passenden Claude-Konto an und wähle „Prüfen“. Dieser Weg nutzt Claude Code. Externe KI kann Text oder PDFs erhalten. Teile nur freigegebene Inhalte."],
+      ] },
+      { titel: "Für eine Klausur üben", bild: "probeklausur", kurz: "Originalaufgaben, Klausur-Radar und Claude Desktop", tipps: [
+        ["Schwerpunkte entdecken", "Öffne im Kurs „Probeklausur“. Das Radar zeigt bei importierten Altklausuren mit Themen, wie oft etwas vorkam. Deine bisherigen Ergebnisse zeigen, was du noch üben kannst.", "reader"],
+        ["Eine kurze Runde starten", "Wenn Originalaufgaben mit Auswahlantworten und belegten Lösungen vorliegen, wähle bei „Heute lernen“ eine Dauer. Du bekommst sofort Feedback. Markiere Geratenes für die Wiederholung. Für eine Prüfung mit Timer brauchst du einen passenden Klausurentwurf."],
+        ["Einen Lernplan mit Claude erstellen", "Verbinde unter Einstellungen › KI Claude Desktop. Frage dann in einem neuen Chat zum Beispiel „Lies meinen Lernstand für Analysis in StudyHub und schlage mir 30 Minuten Übung vor. Speichere erst nach meiner Bestätigung.“ Ersetze Analysis durch deinen Kurs."],
+      ] },
+    ];
+  }
+
+  function hinweis(id) {
+    if (!id) return "";
+    const name = { cards: "Karteikarten", reader: "Reader", ecoreps: "ecoreps" }[id];
+    const status = !LIVE.aktiv || LIVE.sync?.demo ? "Optional"
+      : FEATURES.eingeschaltet(id) ? "Aktiv" : "In Einstellungen › Bausteine einschalten";
+    return `<div class="klein">${name} · ${status}</div>`;
+  }
+
+  function guide(index) {
+    let dialog = document.getElementById("startguide");
+    if (!dialog) {
+      dialog = document.createElement("dialog");
+      dialog.id = "startguide";
+      dialog.className = "glas-stark";
+      dialog.setAttribute("aria-labelledby", "guide-titel");
+      document.body.appendChild(dialog);
+      dialog.addEventListener("cancel", event => { event.preventDefault(); beenden(); });
+    }
+    const liste = wege(), weg = liste[index];
+    dialog.innerHTML = `
+      <div class="guide-kopf"><span class="eyebrow">StudyHub · Startguide</span>
+        <button class="knopf-hell" data-guide="ende">Schließen</button></div>
+      <h2 tabindex="-1" id="guide-titel">${weg ? weg.titel : "Was möchtest du zuerst machen?"}</h2>
+      ${weg ? `<ol>${weg.tipps.map(([titel, text, baustein]) =>
+        `<li><strong>${titel}</strong>${hinweis(baustein)}<p>${text}</p></li>`).join("")}</ol>
+        <div class="guide-kopf"><button class="knopf-hell" data-guide="menue">Zur Übersicht</button>
+        ${LIVE.aktiv && !LIVE.sync?.demo ? `<button class="pille" data-guide="${index === 0 ? "kurse" : "einstellungen"}">${index === 0 ? "Kurse ansehen" : "Einstellungen öffnen"}</button>` : ""}</div>`
+        : `<p>StudyHub sammelt deine Kursunterlagen auf dem Mac. Du kannst direkt mit dem Lesen beginnen und später Lernhilfen dazuschalten.</p>
+        ${liste.map((w, i) => `<button class="guide-weg" data-guide="${i}">${icon(w.bild, 22)}<span><strong>${w.titel}</strong><small>${w.kurz}</small></span>${icon("pfeil", 16)}</button>`).join("")}
+        <div class="guide-kopf"><span class="klein">Über das ? jederzeit wieder öffnen</span>
+        <button class="knopf-hell" data-guide="tour">Kurzer Rundgang</button></div>`}
+    `;
+    if (!dialog.open) dialog.showModal();
+    dialog.querySelector("h2").focus();
+    dialog.scrollTop = 0;
+  }
+
+  function schliessen() {
+    const dialog = document.getElementById("startguide");
+    dialog?.close();
+    dialog?.remove();
+  }
+
+  function starten() { guide(); }
+
+  function rundgang() {
     schritte = sammeln();
     if (!schritte.length) {
       zeigeToast("Auf dieser Seite gibt es nichts zu zeigen");
@@ -70,6 +137,7 @@ const TOUR = (() => {
   }
 
   async function beenden() {
+    schliessen();
     document.getElementById("tour")?.remove();
     schritte = [];
     if (LIVE.aktiv) await api("/api/settings", { method: "PATCH", body: { tour_gesehen: true } }).catch(() => {});
@@ -86,13 +154,25 @@ const TOUR = (() => {
   function anbieten(studyhub) {
     if (angeboten || studyhub.tour_gesehen || !studyhub.sync?.configured || studyhub.sync?.demo) return;
     angeboten = true;
-    setTimeout(() => { if (aktuelleRoute().seite === "start" && !document.getElementById("tour")) starten(); }, 600);
+    setTimeout(() => { if (aktuelleRoute().seite === "start" && !document.querySelector("#tour, #startguide")) starten(); }, 600);
   }
 
   document.addEventListener("click", (event) => {
     if (event.target.closest("[data-tour-start]")) {
-      location.hash = "#/";
-      setTimeout(starten, 300); // Startseite erst zeichnen lassen
+      starten();
+      return;
+    }
+    const auswahl = event.target.closest("[data-guide]")?.dataset.guide;
+    if (auswahl !== undefined) {
+      if (auswahl === "menue") guide();
+      else if (auswahl === "tour") {
+        schliessen();
+        location.hash = "#/";
+        setTimeout(rundgang, 300);
+      } else if (["ende", "kurse", "einstellungen"].includes(auswahl)) {
+        beenden();
+        if (auswahl !== "ende") location.hash = "#/" + auswahl;
+      } else guide(Number(auswahl));
       return;
     }
     const knopf = event.target.closest("[data-tour]");
@@ -101,7 +181,12 @@ const TOUR = (() => {
   });
 
   document.addEventListener("keydown", (event) => {
+    if (document.getElementById("startguide")) {
+      event.stopImmediatePropagation();
+      return;
+    }
     if (!document.getElementById("tour")) return;
+    if (event.key === "Enter" && event.target.closest?.("[data-tour]")) return;
     const taste = { Escape: beenden, Enter: () => gehe(1), ArrowRight: () => gehe(1), ArrowLeft: () => gehe(-1) }[event.key];
     if (!taste) return;
     event.preventDefault();

@@ -135,4 +135,7 @@ mkdir -p "$(dirname "$DMG")"
 rm -f "$DMG"
 hdiutil create -volname "StudyHub installieren" -srcfolder "$stage" -format UDZO -ov "$DMG" >/dev/null
 
+if [ "$(basename "$DMG")" = "StudyHub-Installer.dmg" ]; then
+  cp "$bundle/docs/Start.html" "$(dirname "$DMG")/StudyHub-Start.html"
+fi
 echo "Fertig: $DMG"

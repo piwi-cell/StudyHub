@@ -136,7 +136,7 @@ main() {
   if [ "$renamed" = true ]; then
     echo "ILIAS-Lerner heißt jetzt StudyHub: die alte App ist entfernt, Einstellungen, Dateien und Zugangsdaten"
     echo "bleiben. StudyHub.app ggf. neu ins Dock ziehen. Fragt macOS nach dem Schlüsselbund: „Immer erlauben“."
-    echo "Claude Desktop: in StudyHub unter Einstellungen › KI › Claude Desktop auf „Aktualisieren“ klicken."
+    echo "Claude Desktop: in StudyHub unter Einstellungen › KI › „Claude Desktop verbinden“ öffnen und die Pfade prüfen."
   fi
   if [ -z "${ILIAS_LERNER_SKIP_CLAUDE:-}" ]; then
     local claude
@@ -149,7 +149,7 @@ main() {
     fi
   fi
   echo "Hintergrund-Jobs (Abgleich, Bibliotheken) stellt die App beim nächsten Start auf diese Fassung um."
-  echo "Aktualisieren: diesen Befehl erneut ausführen. Entfernen:"
+  echo "Für Updates eine neuere DMG oder einen aktuellen Projektordner verwenden. Entfernen:"
   echo "  bash \"$INSTALL_DIR/scripts/uninstall.sh\""
   # Beim Umzug öffnen: die App stellt die Hintergrund-Jobs auf den neuen Programmordner um
   if { [ "$update" = false ] || [ "$renamed" = true ]; } && [ -z "${ILIAS_LERNER_NO_OPEN:-}" ]; then

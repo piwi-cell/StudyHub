@@ -57,7 +57,9 @@ function schrittAnmelden(s) {
   const busy = EINRICHTUNG.busy === "anmelden";
   return `
     <section class="einrichtung-karte glas">
-      <h2>${icon("logo", 22)} Mit Uni-Login verbinden</h2>
+      <h2>${icon("logo", 22)} Willkommen bei StudyHub</h2>
+      <p>Hol dir deine Kursunterlagen auf den Mac, suche in Skripten und übe später mit Karteikarten oder Altklausuren. Für den Einstieg reicht ein Kurs. Du brauchst kein KI-Abo.</p>
+      <h3>Mit ILIAS der Uni Mannheim verbinden</h3>
       <p>Melde dich mit deiner Uni-ID an, wie bei ILIAS. StudyHub prüft den Zugang und sucht deine Kurse.</p>
       ${angemeldet ? `
         <div class="hinweis-leiste glas-stark">
@@ -154,6 +156,7 @@ function schrittKi(s) {
     <section class="einrichtung-karte glas">
       <h2>${icon("funken", 22)} KI für Zusammenfassungen und Karteikarten</h2>
       <p>Optional: Abgleich, Dokumente und Lernplan funktionieren auch ohne KI. Ändern geht jederzeit unter Einstellungen › KI.</p>
+      <p class="klein">„Claude (Abo)“ nutzt Claude Code für Fragen in StudyHub. Wenn du aus einem Claude-Chat auf deine Kurse zugreifen möchtest, findest du nach der Einrichtung unter Einstellungen › KI „Claude Desktop verbinden“.</p>
       ${zeile("Anbieter", "", auswahl("ai_provider", wahl, KI_NAMEN))}
       ${zeile(KI_NAMEN[wahl], a.hinweis, bereit(a.bereit))}
       ${a.key && !a.bereit ? geheim(...a.key) : ""}

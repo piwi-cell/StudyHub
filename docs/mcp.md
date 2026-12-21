@@ -1,7 +1,7 @@
 # StudyHub in Claude Desktop (MCP)
 
-Mit dem MCP-Server übernimmt **Claude Desktop** die KI-Arbeit der App. Es zählt dein normales
-Claude-Abo (Pro oder Max), in der App ist **kein API-Key** nötig und es entstehen keine API-Kosten.
+Die lokale MCP-Verbindung gibt Claude Desktop Werkzeuge für StudyHub. Sie ist unabhängig von
+der KI-Auswahl in StudyHub. Prüfe deinen Tarif und die Freigaben vor dem ersten Abruf.
 
 So funktioniert es: Claude Desktop startet `server/mcp_server.py` selbst im Hintergrund und
 spricht über stdin/stdout mit ihm. Claude kann damit deine Kursunterlagen lesen und fertige
@@ -43,18 +43,17 @@ Eine vorhandene Zusammenfassung von Claude, ChatGPT oder Gemma bleibt dabei unan
 Grenzen, die der Server selbst durchsetzt:
 
 - Lesen nur aus dem Spiegel-Ordner, Pfade laufen über `mirror_path()` (kein `../`, keine Dateien außerhalb).
-- Schreiben nur in den KI-Cache der jeweiligen Datei, ins Lernprofil, ins Änderungsprotokoll und in den
-  Ordner `Projektpaket` eines Kurses. Ein vorhandenes Ergebnis wird nur mit
-  `overwrite=true` ersetzt.
-- Keine Werkzeuge zum Löschen, Senden (Telegram, reMarkable), für Einstellungen oder Zugangsdaten.
-  Rückgaben enthalten keine Secrets.
-- Claude Desktop fragt vor jedem Werkzeugaufruf nach deiner Erlaubnis (lässt sich pro Werkzeug freigeben).
+- Werkzeuge können auch Lernseiten, Links, Klausuren und Einheiten speichern und teils löschen.
+  Prüfe die Freigaben. Abgerufene Daten können an Anthropic übertragen werden.
 
 ## Einrichtung
 
-1. Claude Desktop installieren (claude.com/download) und anmelden. Es zählt dein Claude-Abo.
-2. Den Server „studyhub“ von Hand eintragen (siehe unten). Einen Knopf dafür gibt es in der App
-   derzeit nicht.
+1. [Claude Desktop](https://claude.com/download) installieren und anmelden.
+2. In StudyHub unter **Einstellungen › KI › Claude Desktop verbinden** die Konfiguration
+   kopieren. In Claude Desktop unter **Einstellungen › Entwickler › Konfiguration bearbeiten**
+   die Datei sichern. Nur bei leerer Konfiguration komplett einfügen, sonst die vorhandenen
+   Einstellungen behalten und „studyhub“ unter „mcpServers“ ergänzen. Ein gleichwertiger
+   Eintrag „ilias-lerner“ genügt bereits.
 3. Claude Desktop komplett beenden (⌘Q) und neu öffnen. Im Chat-Eingabefeld zeigt das
    Werkzeug-Menü jetzt „studyhub“ mit seinen Werkzeugen.
 

@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>StudyHub · Erste Schritte</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#242b27;background:#f4f2ee;font:17px/1.55 system-ui,sans-serif}
+main{max-width:800px;margin:auto;padding:6vh 5%}header{color:#245942;font-weight:700}
+h1,h2{line-height:1.12;letter-spacing:-.03em}h1{font-size:clamp(34px,6vw,56px);max-width:18ch;margin:.5em 0}
+a{color:#22553f}a.cta{display:inline-block;background:#204936;color:white;padding:13px 22px;border-radius:32px;text-decoration:none;font-weight:600}
+section{background:white;border-radius:20px;padding:24px;margin-top:22px}h2{font-size:24px;margin:0 0 16px}
+li{margin:10px 0}ol{padding-left:23px}li::marker{font-weight:bold;color:#245942}small{display:block;color:#505a55;margin:10px 0}
+blockquote{border-left:3px solid #377854;margin:16px 0;padding-left:16px}summary{cursor:pointer;font-weight:600}
+</style>
+<main><header>StudyHub &nbsp; / &nbsp; Erste Schritte für Mac</header>
+<h1>Vom ersten Skript zur Probeklausur</h1>
+<p>StudyHub holt deine ILIAS-Dateien auf den Mac. Suche direkt in Skripten, lass dich zu einer Seite abfragen und übe mit Originalaufgaben aus deinem Kurs.</p>
+<p><b>Du brauchst</b> macOS 13 oder neuer, Internet, einige hundert MB freien Speicher plus Platz für deine Kurse und für den Abgleich einen ILIAS-Zugang der Uni Mannheim. Für den Einstieg brauchst du weder ein KI-Abo noch GitHub.</p>
+<a class="cta" href="StudyHub-Installer.dmg" download>StudyHub für Mac laden ↓</a>
+<small>Der Link öffnet die mitgelieferte Datei im selben Ordner. Hast du nur diese Anleitung erhalten? Bitte die Person, die dich eingeladen hat, auch um die DMG.</small>
+<section><h2>1 &nbsp; Installieren</h2>
+<ol><li>Öffne die DMG und doppelklicke auf „StudyHub installieren“.</li>
+<li>Bestätige die Installation. Python und weitere Pakete werden geladen, bei Bedarf auch Claude Code. Dafür musst du kein Terminal öffnen.</li>
+<li>Nach einigen Minuten öffnet sich StudyHub. Du findest die App später in deinem Benutzerordner unter „Programme“.</li></ol>
+<details><summary>macOS blockiert den Start?</summary><p>Die App ist nicht von Apple notarisiert. Prüfe zuerst, von wem die Datei stammt. Bei Zweifeln brich ab. Lies den Hinweis in der DMG und <a href="https://support.apple.com/de-de/102445">Apples Anleitung</a>. Schalte den Systemschutz nicht ab.</p></details></section>
+<section><h2>2 &nbsp; Mit einem Kurs starten</h2>
+<p>Vom 23.12.2026 bis einschließlich 10.01.2027 ist ILIAS nur im Campusnetz oder mit Uni-VPN erreichbar. Bei erkanntem VPN-Hinweis prüft die geöffnete App alle zwei Minuten, ob sie den Abgleich fortsetzen kann. Lokale Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
+<p>Melde dich bei ILIAS an. Wähle zunächst einen Kurs, die gewünschten Inhalte und deinen Zielordner. Die KI-Einrichtung kannst du überspringen. Starte den Abgleich und öffne danach ein Skript im Kurs.</p>
+<p><b>Probier es aus.</b> Suche mit der Lupe nach einem Begriff aus der Vorlesung. Wenn neue Dateien eintreffen, zeigt ein Klick auf die Zahl der neuen Dateien genau diese Unterlagen.</p>
+<p>Das <b>?</b> oben öffnet den Startguide. Unter <b>Einstellungen › Bausteine</b> kannst du weitere Funktionen einschalten.</p></section>
+<section><h2>3 &nbsp; Claude nach Bedarf verbinden</h2>
+<p><b>Du willst in StudyHub Fragen stellen?</b> Wähle in Einstellungen › KI „Claude (Abo)“. Melde dich über Claude Code mit einem geeigneten Claude-Konto an und klicke auf „Prüfen“. Für diesen Weg brauchst du keinen API-Schlüssel.</p>
+<p><b>Du willst in Claude auf StudyHub zugreifen?</b> Installiere <a href="https://claude.com/download">Claude Desktop</a>. Öffne in StudyHub Einstellungen › KI › Claude Desktop verbinden. Dort findest du die passenden Pfade für deinen Mac.</p>
+<ol><li>Öffne in Claude Desktop Einstellungen › Entwickler › Konfiguration bearbeiten. Sichere die vorhandene Datei.</li>
+<li>Bei leerer Konfiguration füge den kopierten Text ein. Wenn schon Einträge existieren, ergänze nur „studyhub“ unter „mcpServers“. Behalte alle anderen Einträge.</li>
+<li>Speichere, beende Claude Desktop mit ⌘Q und öffne es erneut. Ersetze in der folgenden Frage Analysis durch den Namen deines Kurses.</li></ol>
+<blockquote>Lies in StudyHub nur meinen Lernstand für Analysis über read_course_context. Welche Themen kamen häufig vor und wo fehlen noch Daten? Ändere nichts.</blockquote>
+<small>Über diese Verbindung kann Claude je nach Werkzeug auch Kursmaterial lesen und Änderungen speichern. Prüfe Anfragen vor der Freigabe. Inhalte können an Anthropic gesendet werden. Teile nur Material, das du weitergeben darfst. Je nach Anbieter und Tarif können Kosten entstehen. <a href="https://modelcontextprotocol.io/docs/develop/connect-local-servers">Mehr zur Verbindung über MCP</a></small></section>
+<section><h2>4 &nbsp; So nutzt du deine nächste Lernpause</h2>
+<p><b>Nach der Vorlesung</b> öffnest du mit aktiviertem Reader eine PDF und wählst „Teste mich“. Beantworte die KI-Fragen aus dem Gedächtnis. Wiederhole später die Fehler oder lege Karten für Begriffe an.</p>
+<p><b>Vor der Klausur</b> öffnest du „Probeklausur“. Das Radar braucht importierte Altklausuren mit Themen. Für „Heute lernen“ brauchst du erfasste Auswahlaufgaben mit belegten Lösungen. Eine PDF allein reicht dafür noch nicht.</p>
+<blockquote>Stelle mir für Analysis eine 30-Minuten-Einheit aus verfügbaren Originalaufgaben zusammen. Zeige mir erst die Auswahl und speichere sie nach meiner Bestätigung in StudyHub.</blockquote>
+<p>Du startest die Einheit selbst. Markiere auch geratene Treffer, damit sie zum Wiederholen zurückkommen.</p></section>
+<small>Updates erhältst du mit einer neueren DMG. Warte laufende Abgleiche ab und beende StudyHub vor der Installation.</small>
+</main></html>
