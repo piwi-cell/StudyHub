@@ -166,3 +166,5 @@ Das Datenmodell steht in `server/features/reader/task_pool.py`. Import und Start
 Originalklausur speichern IDs und Themen zusammen mit dem Archiv in `reader/altklausuren.json`.
 Kurs-IDs stehen in `reader/aufgabenkurse.json`. Beide Dateien bei Datensicherungen zusammen
 behalten. `read_task_pool` liefert die Aufgaben ohne Lösung. Details unter `docs/mcp.md`.
+
+Für einen neuen Lernchat zuerst read_course_context mit dem Kursnamen aufrufen. Bei fehlenden Bewertungen keine persönlichen Schwächen ableiten. Details in docs/mcp.md.

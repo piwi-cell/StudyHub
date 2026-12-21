@@ -81,24 +81,25 @@ def start_course_list() -> bool:
     return _start("kursliste", "", lambda: {"kurse": len(_load_my_courses())})
 
 
-def _sync_one(slug: str) -> dict:
+def _sync_one(slug: str, *, pdf_only: bool = False) -> dict:
     """Einen Kurs abgleichen und den Stand für die Oberfläche festhalten."""
     def progress(done: int, total: int, title: str):
         _state["fortschritt"] = {**(_state["fortschritt"] or {}), "fertig": done, "gesamt": total, "kapitel": title}
 
     with fetch.Client(slug) as client:
-        result = pipeline.sync_course(slug, client, stop=_stop.is_set, progress=progress)
+        extra = {"pdf_only": True} if pdf_only else {}
+        result = pipeline.sync_course(slug, client, stop=_stop.is_set, progress=progress, **extra)
     counts = {k: len(v) if isinstance(v, list) else v for k, v in result.items()}
     store.save_raw(store.tech_dir() / slug / "letzter-abgleich.json", {"zeit": time.time(), **counts})
     return result
 
 
-def start_sync(slug: str, on_done=None) -> bool:
+def start_sync(slug: str, on_done=None, *, pdf_only: bool = False) -> bool:
     """on_done(): nach erfolgreichem Abgleich, z. B. neue PDFs in den Zielordner kopieren."""
     store._slug(slug)
 
     def work():
-        result = _sync_one(slug)
+        result = _sync_one(slug, pdf_only=pdf_only)
         if on_done and result["neu"]:
             on_done()
         return result

@@ -364,6 +364,8 @@ function ecorepsKarte() {
       ? `<button class="knopf-hell" data-aktion="live-e-eco-stopp">Anhalten</button>`
       : `${k.letzter || k.videos?.anzahl ? ecorepsImFach(k.ordner) : ""}
       <button class="knopf-hell" data-aktion="live-e-eco-abgleich" data-kurs="${esc(k.slug)}" ${gesperrt}>Abgleichen</button>
+      <button class="knopf-hell" data-aktion="live-e-eco-pdf" data-kurs="${esc(k.slug)}" ${gesperrt}
+        title="Einmal ohne Videodownloads und neue KI-Abschriften">Nur PDFs</button>
       <button class="knopf-hell" data-aktion="live-e-eco-entfernen" data-kurs="${esc(k.slug)}" ${laeuft ? "disabled" : ""}>Entfernen</button>`;
     return zeile(esc(k.slug), `→ ${esc(k.ordner)}/ecoreps · ${letzter}${videos}${fortschritt}`, knoepfe) + bereiche;
   }).join("");
@@ -570,6 +572,9 @@ EINSTELLUNGEN.klick = async function (ds) {
       break;
     case "live-e-eco-anmelden":
       await ecorepsAktion("/api/ecoreps/anmelden", { method: "POST", body: {} }, EINSTELLUNGEN.ecoreps.laeuft ? "" : "Browserfenster öffnet sich");
+      break;
+    case "live-e-eco-pdf":
+      await ecorepsAktion("/api/ecoreps/abgleich?nur_pdf=true", { method: "POST", body: { kurs: ds.kurs } }, "PDF-Abgleich gestartet");
       break;
     case "live-e-eco-abgleich":
       await ecorepsAktion("/api/ecoreps/abgleich", { method: "POST", body: { kurs: ds.kurs } }, "ecoreps-Abgleich gestartet");

@@ -1112,14 +1112,15 @@ def ecoreps_login(body: EcorepsLogin) -> dict:
 
 
 @app.post("/api/ecoreps/abgleich", dependencies=[api])
-def ecoreps_sync(body: EcorepsCourse) -> dict:
+def ecoreps_sync(body: EcorepsCourse, nur_pdf: bool = False) -> dict:
     """Kurs abgleichen: geänderte Kapitel holen und als PDF unter <Kurs>/ecoreps/ ablegen."""
     if DEMO:
         raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
     slug = _ecoreps_slug(body.kurs)
     if slug not in ecoreps.store.course_folders():
         raise HTTPException(400, "Kurs ist noch keinem Kursordner zugeordnet")
-    if not ecoreps.jobs.start_sync(slug, on_done=lambda: _after_upload(core.load_config())):
+    if not ecoreps.jobs.start_sync(slug, pdf_only=nur_pdf,
+                                   on_done=lambda: _after_upload(core.load_config())):
         raise HTTPException(409, "Es läuft bereits eine ecoreps-Aufgabe")
     return {"gestartet": True}
 

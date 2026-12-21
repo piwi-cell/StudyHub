@@ -98,3 +98,59 @@ def test_excerpt_limits(sample):
     assert len(pages) == 1 and pages[0].cropbox.height == 140
     for changes in [{"pfad": "../fremd.pdf"}, {"seite": 4}, {"oben": 500}, {"unten": 160}]:
         assert client.get(url, params={**params, **changes}, headers=AUTH).status_code in (400, 404)
+
+
+def test_correct_guess_repeated_without_mistake(sample):
+    save(sample)
+    a = mock_exam.start_past_exam(DATA, "Test", "test")
+    mock_exam.save_answers(DATA, "Test", a["id"], ["1"], guesses=[0])
+    mock_exam.save_answers(DATA, "Test", a["id"], ["1"], submit=True)
+    rated = mock_exam.evaluate(DATA, "Test", a["id"], "", None)
+    assert rated["bewertung"][0]["urteil"] == "richtig"
+    assert not (DATA / "fehler.json").exists()
+    retry = mock_exam.retry_mistakes(DATA, "Test", a["id"])
+    assert len(retry["aufgaben"]) == 1 and not retry.get("geraten")
+
+
+def test_review_and_similar(sample):
+    from features.reader import learning
+
+    sample["titel"] = "Test 2024"
+    sample["aufgaben"][0]["themen"] = [{"thema_id": "summe", "von": "ki"}]
+    save(sample)
+    a = mock_exam.start_past_exam(DATA, "Test", "test")
+    mock_exam.feedback(DATA, "Test", a["id"], 0, "0", "", None)
+    learning.correct(DATA, "Test", a["id"], 0, "Rechenfehler")
+    mock_exam.save_answers(DATA, "Test", a["id"], ["0"], submit=True)
+    mock_exam.evaluate(DATA, "Test", a["id"], "", None)
+    report = learning.summary(DATA, "Test")
+    assert report["ereignisse"] == 1 and report["fehlerarten"] == {"Rechenfehler": 1}
+    with pytest.raises(ai.AIError):
+        mock_exam.similar(DATA, "Test", a["id"], 0)
+    other = past_exams.PastExam.model_validate({**sample, "id": "test2", "titel": "Test 2023"})
+    past_exams.save(DATA, "Test", other, [core.MIRROR_DIR / PDF])
+    b = mock_exam.similar(DATA, "Test", a["id"], 0)
+    assert b["aufgaben"][0]["klausur_id"] == "test2"
+
+
+def test_radar_counts_exam_once_and_excludes_keys(sample):
+    q = sample["aufgaben"][0]
+    q["themen"] = [{"thema_id": "summe", "von": "ki"}]
+    sample["aufgaben"].append({**q, "nummer": "2"})
+    save(sample)
+    client = TestClient(app)
+    result = client.get("/api/reader/probeklausur?kurs=Test", headers=AUTH).json()["radar"]
+    row, = result["themen"]
+    assert row["anzahl"] == 2 and row["quellen"] == ["Test"] and row["vorschlaege"] == 2
+    assert "loesung" not in str(result)
+
+
+def test_find_reference(sample):
+    import markdown_docs
+
+    path = core.MIRROR_DIR / "Test/Skript.pdf"
+    path.write_bytes((core.MIRROR_DIR / PDF).read_bytes())
+    markdown_docs.save(path, "Test/Skript.pdf",
+                       "## Seite 1\nInhaltsverzeichnis Grenzwerte\n## Seite 2\nGrenzwert", "text")
+    result = TestClient(app).get("/api/reader/fundstellen?kurs=Test&thema=grenzwerte", headers=AUTH)
+    assert [t["seite"] for t in result.json()["treffer"]] == [2]

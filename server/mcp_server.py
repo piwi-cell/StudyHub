@@ -651,6 +651,55 @@ def list_past_exams(course: str) -> dict:
 
 
 @mcp.tool(annotations=READ_ONLY)
+def read_course_context(course: str) -> dict:
+    """Erster Abruf im neuen Lernchat. Kursfortschritt, Klausurlayout, Themen und Lernereignisse.
+    Keine Antworten, Aufgaben, Notizen oder Lösungen. Archivhäufigkeit ist keine persönliche Schwäche."""
+    from datetime import date
+
+    from features.reader import learning, mock_exam, radar
+
+    name = _course_name(course)
+    folder = core.APP_DIR / "reader"
+    files = [p for p in app.mirror_files() if core.nfc(p.relative_to(core.MIRROR_DIR).parts[0]) == name]
+    data = app.studyhub.overview(core.load_config(), app.file_infos(files, {}), {}, app.studyhub.load_state(),
+                                 rubriken=app.studyhub.rubriken())
+    basis = next((d["lernplan"]["basis"] for d in data["details"].values() if d["kurs"] == name), {})
+    archive = radar.overview(folder, name)
+    stats = learning.summary(folder, name)
+    layout = exam_layout.get(folder, name).get("layout")
+    attempt = mock_exam.current(folder, name)
+    exam_date = app.studyhub.load_exams().get(name)
+    return {
+        "version": 1, "kurs": name, "stand": date.today().isoformat(),
+        "lernplan": {k: basis.get(k) for k in ("erledigt", "gesamt", "nochmal")},
+        "termin": exam_date, "termin_vergangen": bool(exam_date and exam_date < date.today().isoformat()),
+        "probeklausur": {"minuten": layout["minuten"], "punkte": layout["punkte"],
+                         "abschnitte": [{"format": s["format"], "anzahl": s["anzahl"]}
+                                        for s in layout["abschnitte"]]} if layout else None,
+        "letzter_versuch": {"abgegeben": attempt["abgegeben"],
+                            "beantwortet": sum(bool(a.strip()) for a in attempt["antworten"]),
+                            "gesamt": len(attempt["aufgaben"])} if attempt else None,
+        "offene_fehler": len(reader.mistakes(folder, course=name, only_open=True)),
+        "lernverlauf": stats,
+        "archiv": {"klausuren": archive["gesamt"], "mit_themen": archive["erfasst"],
+                   "aufgaben": sum(e["aufgaben"] for e in past_exams.listing(folder, name)),
+                   "themen": [{"thema": r["name"], "id": r["id"], "klausuren": len(r["quellen"]),
+                               "aufgaben": r["anzahl"], "unbestaetigt": r["vorschlaege"]}
+                              for r in archive["themen"]]},
+        "hinweis": "Lernplan zählt Einträge. Nur erfasste Bewertungen belegen Leistung. "
+                   "Frühere Versuche können im Verlauf fehlen. Themenvorschläge sind vorläufig.",
+    }
+
+
+@mcp.tool(annotations=READ_ONLY)
+def read_learning_events(course: str) -> dict:
+    """Lokale Zähler nach Thema und Fehlerart, ohne Fragen, Antworttexte oder Zeitpunkte."""
+    from features.reader import learning
+
+    return learning.summary(core.APP_DIR / "reader", _course_name(course))
+
+
+@mcp.tool(annotations=READ_ONLY)
 def read_task_pool(course: str, exam_id: str) -> dict:
     """Liest Aufgaben einer importierten Klausur mit IDs, Themen und Quellen ohne Lösungsschlüssel."""
     return _package_call(past_exams.read_pool, core.APP_DIR / "reader", _course_name(course), exam_id)

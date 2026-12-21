@@ -2216,3 +2216,6 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   }
 }
 .klausur-ausschnitt { display: block; width: 100%; min-height: 180px; border: 0; margin-bottom: 12px; }
+.radar-zeile { text-align: left; padding: 10px 0; border-bottom: 1px solid var(--trenner); }
+.radar-zeile summary { cursor: pointer; font-weight: 600; }
+.radar-zeile blockquote { margin: 12px 0; color: var(--muted); }

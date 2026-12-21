@@ -181,6 +181,10 @@ def ordered_tasks(layout: Layout, tasks: list[Task]) -> list[dict]:
 
 
 def save_draft(data_dir: Path, course: str, draft: Draft) -> dict:
+    for task in draft.aufgaben:
+        options = {" ".join(o.split()).casefold() for o in task.optionen}
+        if len(options) != len(task.optionen):
+            raise ai.AIError("Antwortoptionen unterscheiden sich nur in Schreibweise oder Leerzeichen")
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})

@@ -227,3 +227,12 @@ Bei Formeln kann `ausschnitt` mit `unten` und `oben` in PDF-Punkten ab unterem S
 Aufgabe mit Optionen im Original zeigen. Nur bei ungedrehten Seiten verwenden. Nummer und
 sämtliche Antworten im Ausschnitt prüfen. Gestrichene Aufgaben ausschließen. Die API prüft
 Dateipfad und Seiten, die fachliche Zuordnung des Schlüssels bleibt Aufgabe des Importierenden.
+
+### Lernkontext für einen neuen Chat
+
+Mit `read_course_context(course)` beginnen. Der Aufruf liest nur den genannten Kurs und
+liefert Lernplanzähler, den eingetragenen Termin, das Probeklausurformat, den Umfang des
+letzten Versuchs, offene Fehler, aggregierte Lernereignisse und Themenhäufigkeiten.
+Keine Notizen, Pfade, Antworttexte oder Lösungsschlüssel. Themen-IDs verbinden Archiv
+und Lernverlauf. Unbestätigte Zuordnungen als Vorschläge behandeln. Aus erledigten
+Dateien oder der Häufigkeit eines Themas lässt sich keine Beherrschung ableiten.

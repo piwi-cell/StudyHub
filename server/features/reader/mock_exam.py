@@ -7,7 +7,7 @@ from uuid import uuid4
 
 import ai
 import core
-from features.reader import exam_layout, logic, past_exams, task_pool
+from features.reader import exam_layout, learning, logic, past_exams, task_pool
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
@@ -61,8 +61,8 @@ def retry_mistakes(data_dir: Path, course: str, attempt_id: str) -> dict:
     attempt = _attempt(core.load_json(data_dir / FILE_NAME, {}), course, attempt_id)
     if attempt["bewertung"] is None:
         raise ai.AIError("Werte zuerst diesen Versuch aus")
-    missed = [task for task, result in zip(attempt["aufgaben"], attempt["bewertung"], strict=True)
-              if result["urteil"] in ("falsch", "teilweise")]
+    missed = [task for i, (task, result) in enumerate(zip(attempt["aufgaben"], attempt["bewertung"], strict=True))
+              if i in attempt.get("geraten", []) or result["urteil"] in ("falsch", "teilweise")]
     if not missed:
         raise ai.AIError("In diesem Versuch gibt es keine Fehler zum Üben")
     draft = {"id": attempt.get("entwurf_id"), "titel": "Meine Fehler üben"}
@@ -108,7 +108,8 @@ def _attempt(courses: dict, course: str, attempt_id: str) -> dict:
     return attempt
 
 
-def save_answers(data_dir: Path, course: str, attempt_id: str, answers: list[str], *, submit: bool = False) -> dict:
+def save_answers(data_dir: Path, course: str, attempt_id: str, answers: list[str], *,
+                 submit: bool = False, guesses: list[int] | None = None) -> dict:
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
@@ -116,6 +117,10 @@ def save_answers(data_dir: Path, course: str, attempt_id: str, answers: list[str
         if not attempt["abgegeben"] and not _expired(attempt):
             if len(answers) != len(attempt["aufgaben"]):
                 raise ai.AIError("Die Anzahl der Antworten passt nicht zu den Aufgaben")
+            if guesses is not None:
+                if any(not 0 <= i < len(answers) for i in guesses):
+                    raise ai.AIError("Ungültige Aufgabennummer")
+                attempt["geraten"] = sorted(set(guesses))
             checked = attempt.get("sofortfeedback", {})
             attempt["antworten"] = [old if str(i) in checked else new
                                     for i, (old, new) in enumerate(zip(attempt["antworten"], answers, strict=True))]
@@ -196,6 +201,7 @@ def feedback(data_dir: Path, course: str, attempt_id: str, number: int, answer: 
 
 
 def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, grade: dict) -> bool:
+    learning.record(data_dir, course, attempt, number, grade)
     wrong = grade["urteil"] in ("falsch", "teilweise")
     if not wrong and not (attempt.get("fehleruebung") and grade["urteil"] == "richtig"):
         return False
@@ -301,6 +307,13 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
 
 
 def rename_course(data_dir: Path, old: str, new: str) -> None:
+    events = data_dir / learning.FILE
+    if events.exists():
+        with core.locked(events):
+            history = core.load_json(events, {})
+            if old in history:
+                history.setdefault(new, {}).update(history.pop(old))
+                core.save_json(events, history)
     file = data_dir / FILE_NAME
     if file.exists():
         with core.locked(file):
@@ -324,3 +337,28 @@ def rename_course(data_dir: Path, old: str, new: str) -> None:
             if old in history:
                 history[new] = history.pop(old)
                 core.save_json(history_file, history)
+
+
+def similar(data_dir, course, ident, index):
+    import re
+
+    attempt = current(data_dir, course)
+    if not attempt or attempt["id"] != ident or not attempt["bewertung"] or not 0 <= index < len(attempt["aufgaben"]):
+        raise ai.AIError("Bitte zuerst die Klausur auswerten")
+    source = attempt["aufgaben"][index]
+    topics = {t["thema_id"] for t in source.get("themen", [])}
+    years = set(re.findall(r"20[0-9]{2}", source.get("frage", "") + " " + attempt.get("titel", "")))
+    if not years:
+        years = set(re.findall(r"20[0-9]{2}", source.get("klausur_id", "")))
+    exams = core.load_json(data_dir / past_exams.FILE_NAME, {}).get(course, {})
+    for exam in exams.values():
+        other = set(re.findall(r"20[0-9]{2}", exam["titel"]))
+        if not years or not other or years & other or not exam.get("pool") or exam["id"] == source.get("klausur_id"):
+            continue
+        for task in past_exams.questions(exam):
+            shared = topics & {t["thema_id"] for t in task["themen"]}
+            if shared and task.get("richtig"):
+                title = f"{exam['titel']} · Themenvorschlag {sorted(shared)[0]}"
+                return _start_attempt(data_dir, course, 0, [task], draft={"id": "alt:" + exam["id"], "titel": title},
+                                      mode="sofort", previous_id=ident)
+    raise ai.AIError("Keine belegte Aufgabe aus einem anderen Jahr mit gleichem Thema gefunden.")
