@@ -679,3 +679,9 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] „Heute lernen“ und gezielte Wiederholung bei geeignetem Aufgabenmaterial anzeigen.
 - [x] Startguide, Claude-Vorlage und Onboarding aktualisieren.
 - [x] Programmstand aus Git und Einstiegshilfe im Mac-Paket mitliefern.
+
+### H62 · Eingeladenen das getestete Startpaket bereitstellen
+
+- [x] Nur aktuelle main-Merges mit grüner Push-CI und bestehender Installer-Historie zulassen.
+- [x] DMG und ZIP lokal prüfen und Sicherung sowie Abbruchfälle mit Testdaten prüfen.
+- [ ] Google autorisieren, LaunchAgent aktivieren und echten Download samt Freigaben prüfen.
