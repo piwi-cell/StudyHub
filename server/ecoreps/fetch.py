@@ -208,11 +208,7 @@ class Client:
         self._playwright = sync_playwright().start()
         try:
             self._context = _launch(self._playwright, headless=True)
-            page = self._context.new_page()
-            page.goto(f"{SITE}/{self.slug}", wait_until="networkidle", timeout=60000)
-            page.wait_for_timeout(1500)
-            token = page.evaluate("() => localStorage.getItem('access_token')")
-            page.close()
+            token = self._read_token()
         except Exception:
             self.__exit__(None, None, None)
             raise
@@ -221,6 +217,37 @@ class Client:
             raise LoginRequired()
         self._headers = {"Authorization": f"Bearer {token}"}
         return self
+
+    def _read_token(self) -> str | None:
+        """Kursseite im Hintergrund laden und den Zugangstoken der Seite lesen (Keycloak erneuert ihn dabei)."""
+        page = self._context.new_page()
+        try:
+            page.goto(f"{SITE}/{self.slug}", wait_until="networkidle", timeout=60000)
+            page.wait_for_timeout(1500)
+            return page.evaluate("() => localStorage.getItem('access_token')")
+        finally:
+            page.close()
+
+    def _refresh_token(self) -> bool:
+        """Nach HTTP 401 einmal neu lesen: Bei langen Läufen und Pausen läuft der Token ab, die Sitzung gilt weiter."""
+        try:
+            token = self._read_token()
+        except Exception as error:
+            core.log(f"ecoreps: Zugangstoken nicht erneuert: {str(error).splitlines()[0] if str(error) else error}")
+            return False
+        if not token or self._headers.get("Authorization") == f"Bearer {token}":
+            return False
+        core.log("ecoreps: Zugangstoken erneuert")
+        self._headers = {"Authorization": f"Bearer {token}"}
+        return True
+
+    def _sleep(self, seconds: float) -> None:
+        """Warten, das „Anhalten“ beendet (prüft alle 5 s)."""
+        until = time.time() + seconds
+        while time.time() < until:
+            if self.stop():
+                raise EcorepsError("angehalten")
+            time.sleep(min(5, max(0.0, until - time.time())))
 
     def __exit__(self, *_exc):
         if self._context is not None:
@@ -261,6 +288,8 @@ class Client:
             response = self._request(url)
         if response.status == 429:
             raise RateLimited()
+        if response.status == 401 and self._refresh_token():
+            response = self._request(url)
         if response.status == 401:
             raise LoginRequired("ecoreps verweigert den Zugriff: Anmeldung abgelaufen, bitte neu anmelden")
         if response.status == 403:
@@ -280,7 +309,7 @@ class Client:
             except ValueError:
                 pass
             core.log(f"ecoreps: gebremst (HTTP 429), warte {wait} s")
-            time.sleep(wait)
+            self._sleep(wait)
             response = self._request(url)
         return response
 
