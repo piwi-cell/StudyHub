@@ -206,6 +206,26 @@ def save_draft(data_dir: Path, course: str, draft: Draft) -> dict:
     return public(data_dir, course)
 
 
+def edit_draft(data_dir: Path, course: str, draft_id: str, *, title: str | None = None, delete: bool = False) -> dict:
+    """Benennt einen Entwurf um oder entfernt ihn. Ein laufender Versuch behält seine Aufgaben."""
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        entry = courses.get(course)
+        items = drafts(entry) if entry else []
+        target = next((item for item in items if item["id"] == draft_id), None)
+        if not target:
+            raise ai.AIError("Dieser Entwurf existiert nicht mehr")
+        if delete:
+            items.remove(target)
+        elif title:
+            target["titel"] = title
+        entry.pop("entwurf", None)
+        entry["entwuerfe"] = items
+        core.save_json(file, courses)
+    return public(data_dir, course)
+
+
 def rename_course(data_dir: Path, old: str, new: str) -> None:
     file = data_dir / FILE_NAME
     if not file.exists():

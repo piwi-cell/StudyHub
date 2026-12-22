@@ -557,6 +557,12 @@ die Zwischendatei `<name>.tmp`, und Lese-Ändere-Schreib-Vorgänge liefen ohne S
 - [x] Nachtrag H59: „Anhalten“ greift auch in den 1- und 15-Minuten-Wartezeiten bei HTTP 429 (vorher nur in der einstündigen Pause).
 - [x] HTTP 401: Zugangstoken einmal neu von der Kursseite lesen, erst dann „Anmeldung abgelaufen“ (Token kann in langen Läufen ablaufen, Sitzung gilt weiter; Gültigkeitsdauer ungeprüft).
 
+### H67 · Probeklausur-Kacheln umbenennen und entfernen
+**Branch:** `claude/probeklausur-verwalten-h67` · Wunsch Michael 19.12.
+
+- [x] Jede Kachel hat unter „Verwalten“ ein Namensfeld und „Entfernen“ (zweistufig, ein laufender Versuch bleibt erhalten).
+- [x] API `PATCH`/`DELETE /api/reader/klausurentwurf?kurs&id`; unbekannte Entwürfe liefern 404.
+
 ### H12 · Gemini als vierter KI-Anbieter
 **Verantwortlich:** B
 
