@@ -18,7 +18,7 @@ CoursePath = Annotated[str, Field(min_length=1, max_length=1000)]
 
 
 class Solution(Format):
-    herkunft: Literal["loesungsblatt", "offiziell"] = "loesungsblatt"
+    herkunft: Literal["loesungsblatt", "offiziell", "folie"] = "loesungsblatt"
     erklaerung_von: Literal["ki", "quelle", "manuell", "unbekannt"] = "unbekannt"
     pfad: CoursePath
     seite: int = Field(ge=1)
@@ -53,7 +53,7 @@ class Question(Format):
 class PastExam(Format):
     schema_version: Literal[1] = 1
     gruppen: list[task_pool.Group] = Field(default_factory=list, max_length=MAX_TASKS)
-    art: Literal["original", "bearbeitet"] = "original"
+    art: Literal["original", "bearbeitet", "entwurf"] = "original"  # entwurf: KI-Übung aus Folien, keine Klausur
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,39}$")
     titel: ShortText
     pfad: CoursePath
@@ -86,7 +86,8 @@ def get(data_dir: Path, course: str, exam_id: str) -> dict:
 def listing(data_dir: Path, course: str) -> list[dict]:
     exams = core.load_json(data_dir / FILE_NAME, {}).get(course, {})
     return [{"id": exam["id"], "titel": exam["titel"], "aufgaben": len(exam["aufgaben"]),
-             "belegt": sum(task["loesung"] is not None for task in exam["aufgaben"])}
+             "belegt": sum(task["loesung"] is not None for task in exam["aufgaben"]),
+             **({"ki": True} if exam.get("art") == "entwurf" else {})}
             for exam in sorted(exams.values(), key=lambda item: item["titel"].casefold())]
 
 
@@ -149,6 +150,8 @@ def questions(exam: dict) -> list[dict]:
         number, page = question["nummer"], question["seite"]
         original = {"nummer": number, "frage": question["frage"], "optionen": question["optionen"], "original": True,
                     "pfad": exam["pfad"], "seite": page, "quelle": f"{Path(exam['pfad']).name}, S. {page}"}
+        if exam.get("art") == "entwurf":
+            original.update(herkunft="folie", quelle=f"KI-Übung nach Folie {page} von {Path(exam['pfad']).name}")
         original.update(task_pool.reference(entry))
         if question.get("ausschnitt"):
             original["ausschnitt"] = question["ausschnitt"]

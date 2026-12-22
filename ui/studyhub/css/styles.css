@@ -2135,6 +2135,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-stand { margin: 0; flex: 1; text-align: right; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .reader-schwerpunkt { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .reader-start { display: flex; flex-wrap: wrap; gap: 8px; }
+.reader-import { margin: 8px 0; }
+.reader-import summary { cursor: pointer; font-weight: 600; }
 .reader-runde { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--trenner); }
 .reader-runde-kopf { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .reader-runde-kopf h4 { margin: 0; font-size: 14px; color: var(--ink); }

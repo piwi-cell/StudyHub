@@ -704,3 +704,12 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] MCP `save_study_result`: Übung aus dem Claude-Chat erscheint als Runde „Mit Claude geübt“ im Reader-Verlauf und (falsch/teilweise) in „Meine Fehler“.
 - [ ] Am Mac prüfen: Link öffnet Claude Desktop mit vorbefülltem Auftrag; Claude ruft `save_study_result` zuverlässig auf.
 
+
+### H68 · PDF-Einstieg: aus einer PDF schnell übbare Aufgaben
+**Branch:** `claude/project-thread-r1deyi` · Wunsch Michael 22.12.
+
+- [x] Reader › „Aufgaben aus diesem PDF übernehmen“ › „Aufgaben übernehmen“: Aufgaben einer Altklausur oder eines Übungsblatts wörtlich in den Aufgabenpool, jede gegen den PDF-Text der Seite geprüft (nicht auffindbare werden verworfen und gezählt).
+- [x] Lösungen nur mit wörtlichem Zitat auf der genannten Seite (Lösungs-PDF mit ähnlichem Namen im selben Ordner oder dieselbe PDF); sonst bleibt die Aufgabe unbewertet. Zitat aus der Aufgabe selbst zählt nicht.
+- [x] „Übungsfragen aus Folien“: KI-Fragen mit Zitat-Beleg auf der Folie, abgelegt als Klausur der Art „entwurf“ (Herkunft „folie“), im Archiv als „KI-Übung, keine Klausur“ gekennzeichnet, nicht im Klausur-Radar.
+- [x] Themen der übernommenen Aufgaben als „vorschlag“ (von „ki“), bevorzugt aus bereits vorhandenen Themen-IDs des Kurses.
+- [ ] Am Mac mit echter KI und echten PDFs (Altklausur mit Lösungsblatt, Foliensatz Strategic and International Management) prüfen.

@@ -22,6 +22,7 @@ const READER = {
   schwerpunkt: "", // Wunschfeld, gilt für die nächste Runde
   wartet: "", // "fragen" | "altklausur" | "bewerten", solange die KI arbeitet
   fehler: "",
+  importVon: "", importBis: "", importMeldung: "", importOffen: false, // PDF-Einstieg (Aufgaben aus dieser PDF)
 };
 
 const readerName = () => READER.pfad.split("/").pop();
@@ -35,7 +36,7 @@ READER.url = () =>
 
 READER.oeffnen = async function (pfad, seite) {
   if (READER.offen) READER.schliessen();
-  Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "" });
+  Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "", importMeldung: "", importOffen: false });
   try {
     const verlauf = await api(`/api/reader/verlauf?pfad=${encodeURIComponent(pfad)}`);
     if (!READER.offen || READER.pfad !== pfad) return;
@@ -209,7 +210,7 @@ READER.leisteZeichnen = function () {
   if (stand) stand.textContent = READER.statusText();
   const neu = [...READER.runden].reverse(); // neueste zuerst
   const aelter = neu.slice(1);
-  const wartetText = { fragen: "Claude stellt Fragen …", altklausur: "Claude sucht eine Altklausuraufgabe …", uebung: "Passende Übung wird gesucht …", bewerten: "Claude prüft deine Antworten …" }[READER.wartet];
+  const wartetText = { import: "Aufgaben werden gelesen und gegen den PDF-Text geprüft. Das kann ein bis zwei Minuten dauern …", fragen: "Claude stellt Fragen …", altklausur: "Claude sucht eine Altklausuraufgabe …", uebung: "Passende Übung wird gesucht …", bewerten: "Claude prüft deine Antworten …" }[READER.wartet];
   leiste.innerHTML = `
     <h3>${icon("funken", 18)} Teste mich</h3>
     <div class="reader-seitenwahl">
@@ -228,6 +229,18 @@ READER.leisteZeichnen = function () {
       <button class="knopf-hell" data-aktion="reader-altklausur" ${READER.wartet ? "disabled" : ""}>Altklausuraufgabe</button>
       ${READER.stand.fehler ? `<button class="knopf-hell" data-aktion="reader-wiederholen" ${READER.wartet ? "disabled" : ""}>Fehler wiederholen (${READER.stand.fehler})</button>` : ""}
     </div>
+    <details class="reader-import" ${READER.importOffen || READER.importMeldung ? "open" : ""}>
+      <summary>Aufgaben aus diesem PDF übernehmen</summary>
+      <p class="klein"><b>Aufgaben übernehmen</b> liest die Aufgaben einer Altklausur oder eines Übungsblatts wörtlich ein und prüft jede gegen den PDF-Text. Lösungen zählen nur mit Zitat aus der PDF; eine Lösungs-PDF mit ähnlichem Namen im selben Ordner wird mitgelesen.</p>
+      <p class="klein"><b>Übungsfragen aus Folien</b> lässt die KI Fragen zu diesen Folien schreiben. Sie sind als KI-Übung gekennzeichnet und zählen nicht als Klausur.</p>
+      <div class="reader-start">
+        <button class="knopf-hell" data-aktion="reader-import" data-modus="aufgaben" ${READER.wartet ? "disabled" : ""}>Aufgaben übernehmen</button>
+        <button class="knopf-hell" data-aktion="reader-import" data-modus="folien" ${READER.wartet ? "disabled" : ""}>Übungsfragen aus Folien</button>
+      </div>
+      <div class="reader-seitenwahl"><label>Folien von Seite <input class="eingabe" id="reader-import-von" type="number" min="1" inputmode="numeric" value="${esc(READER.importVon)}"></label>
+        <label>bis <input class="eingabe" id="reader-import-bis" type="number" min="1" inputmode="numeric" value="${esc(READER.importBis)}"></label></div>
+      ${READER.importMeldung ? `<p class="reader-ergebnis" role="status">${esc(READER.importMeldung)}</p>` : ""}
+    </details>
     ${READER.wartet ? `<p class="chat-wartet" role="status">${icon("funken", 16)} ${wartetText}</p>` : ""}
     ${READER.fehler ? `<p class="reader-fehler" role="alert">${esc(READER.fehler)}</p>` : ""}
     ${neu.length ? READER.rundeZeichnen(neu[0]) : ""}
@@ -287,6 +300,40 @@ READER.wiederholen = async function () {
   if (!await READER.anfragen("/api/reader/wiederholen", { method: "POST", body: { pfad: READER.pfad } })) return;
   READER.leisteZeichnen();
   if (!READER.fehler) document.querySelector("#reader-leiste [data-reader-antwort]")?.focus();
+};
+
+// PDF-Einstieg: Aufgaben übernehmen oder Folienfragen erzeugen. Der Server prüft gegen den PDF-Text und meldet, was blieb.
+READER.importieren = async function (modus) {
+  if (READER.wartet) return;
+  READER.antwortenLesen();
+  READER.importVon = document.getElementById("reader-import-von")?.value || "";
+  READER.importBis = document.getElementById("reader-import-bis")?.value || "";
+  Object.assign(READER, { wartet: "import", fehler: "", importMeldung: "", importOffen: true });
+  READER.leisteZeichnen();
+  const pfad = READER.pfad;
+  const kurs = pfad.split("/")[0];
+  const body = { pfad, modus };
+  if (modus === "folien") {
+    if (READER.importVon) body.von = Number(READER.importVon);
+    if (READER.importBis) body.bis = Number(READER.importBis);
+  }
+  try {
+    const antwort = await api(`/api/reader/aufgaben-import?kurs=${encodeURIComponent(kurs)}`, { method: "POST", body });
+    if (antwort.schon) {
+      READER.importMeldung = `Diese PDF ist schon importiert (${antwort.aufgaben} Aufgaben, ${antwort.belegt} mit belegter Lösung). Üben unter Probeklausur › Altklausuren.`;
+    } else {
+      const ohne = antwort.aufgaben - antwort.belegt;
+      READER.importMeldung = `${antwort.aufgaben} Aufgaben übernommen, ${antwort.belegt} mit belegter Lösung${ohne ? `, ${ohne} ohne Lösung (unbewertet)` : ""}`
+        + `${antwort.verworfen ? `. ${antwort.verworfen} nicht im PDF-Text auffindbar und verworfen` : ""}`
+        + `${antwort.loesung ? `. Lösungen aus ${antwort.loesung.split("/").pop()}` : ""}. Üben unter Probeklausur › Altklausuren.`;
+    }
+  } catch (fehler) {
+    READER.fehler = fehler.message;
+  }
+  if (READER.offen && READER.pfad === pfad) {
+    READER.wartet = "";
+    READER.leisteZeichnen();
+  }
 };
 
 READER.fehlerLoeschen = async function (id) {
@@ -511,6 +558,7 @@ FEATURES.register({
     "reader-uebung": () => READER.starten("uebung", "uebung"),
     "reader-altklausur": () => READER.starten("altklausur", "altklausur"),
     "reader-wiederholen": () => READER.wiederholen(),
+    "reader-import": (ds) => READER.importieren(ds.modus),
     "reader-fehler-loeschen": (ds) => READER.fehlerLoeschen(ds.id),
     "reader-pruefen": (ds) => READER.pruefen(ds.runde),
     "reader-verwerfen": (ds) => READER.verwerfen(ds.runde),
