@@ -36,7 +36,8 @@ GLOBAL = "*"
 DEFAULT_LEAD = 28  # Startwert, laut zwei von sieben Erfahrungsberichten; änderbar, kein Befund
 STATUS = ("belegt", "erfahrungsbericht", "vermutet", "unbekannt")
 MANUAL_STATUS = ("belegt", "erfahrungsbericht", "vermutet")
-REQUIRED_FIELDS = {"format": "Das Klausurformat ist nicht belegt.", "schwerpunkte": "Die Schwerpunkte sind nicht belegt."}
+REQUIRED_FIELDS = {"format": "Das Klausurformat ist nicht belegt.",
+                   "schwerpunkte": "Die Schwerpunkte sind nicht belegt."}
 MAX_PHASES = 6
 MAX_ANGABEN = 12
 MIN_QUOTE = 15
