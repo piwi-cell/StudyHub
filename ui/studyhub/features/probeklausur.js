@@ -160,7 +160,14 @@ const PROBEKLAUSUR = (() => {
       <h3>${esc(k.titel)}</h3>
       <p class="kachel-info">${k.aufgaben} ${k.aufgaben === 1 ? "Aufgabe" : "Aufgaben"}</p>
       ${status}${grund && !k.laufend ? `<p class="klein">${esc(grund)}</p>` : ""}
-      <div class="kachel-fuss">${knopf}</div></article>`;
+      <div class="kachel-fuss">${knopf}</div>
+      <details class="kachel-verwalten"><summary class="klein">Verwalten</summary>
+        <form data-klausur-umbenennen data-entwurf="${esc(k.id)}">
+          <input class="eingabe" name="titel" maxlength="80" value="${esc(k.titel)}" aria-label="Name der Probeklausur">
+          <button class="knopf-hell">Umbenennen</button></form>
+        <button class="knopf-hell" data-klausur-loeschen="${esc(k.id)}"
+          title="Entfernt diese Probeklausur samt Kachel. Ein laufender Versuch bleibt erhalten.">Entfernen</button>
+      </details></article>`;
   }
 
   function fundstelle(id, label) {
@@ -583,5 +590,37 @@ const PROBEKLAUSUR = (() => {
   document.addEventListener("click", e => {
     if (e.target.matches("[data-aehnlich]")) vertiefen(e.target, e.target.dataset.aehnlich);
   });
+  async function entwurfAendern(kurs, aktion) {
+    const stand = kurse.get(kurs);
+    try {
+      await aktion();
+      uebernehmen(stand, await api(url(kurs)));
+      stand.fehler = "";
+    } catch (error) {
+      zeigeToast(error.message);
+    }
+    zeichneNeu(kurs);
+  }
+  const entwurfUrl = (kurs, id) => `/api/reader/klausurentwurf?kurs=${encodeURIComponent(kurs)}&id=${encodeURIComponent(id)}`;
+  document.addEventListener("submit", (event) => {
+    const form = event.target.closest("[data-klausur-umbenennen]");
+    if (!form) return;
+    event.preventDefault();
+    const kurs = form.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const titel = form.elements.titel.value.trim();
+    if (titel) entwurfAendern(kurs, () => api(entwurfUrl(kurs, form.dataset.entwurf), { method: "PATCH", body: { titel } }));
+  });
+  document.addEventListener("click", (event) => {
+    const knopf = event.target.closest("[data-klausur-loeschen]");
+    if (!knopf) return;
+    if (!knopf.dataset.sicher) {
+      knopf.dataset.sicher = "1";
+      knopf.textContent = "Wirklich entfernen?";
+      return;
+    }
+    const kurs = knopf.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    entwurfAendern(kurs, () => api(entwurfUrl(kurs, knopf.dataset.klausurLoeschen), { method: "DELETE" }));
+  });
+
   return { zeichnen };
 })();

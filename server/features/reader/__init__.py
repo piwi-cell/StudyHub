@@ -356,6 +356,28 @@ def save_exam_draft(ctx: FeatureContext, kurs: str, body: exam_layout.Draft) -> 
         raise HTTPException(400, str(error)) from None
 
 
+class DraftTitle(BaseModel):
+    titel: str = Field(min_length=1, max_length=80)
+
+
+@router.patch("/api/reader/klausurentwurf")
+def rename_exam_draft(ctx: FeatureContext, kurs: str, id: str, body: DraftTitle) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return exam_layout.edit_draft(ctx.data_dir, course, id, title=body.titel.strip() or None)
+    except ai.AIError as error:
+        raise HTTPException(404, str(error)) from None
+
+
+@router.delete("/api/reader/klausurentwurf")
+def delete_exam_draft(ctx: FeatureContext, kurs: str, id: str) -> dict:
+    course = deps.require_course(kurs)
+    try:
+        return exam_layout.edit_draft(ctx.data_dir, course, id, delete=True)
+    except ai.AIError as error:
+        raise HTTPException(404, str(error)) from None
+
+
 class PastExamStart(BaseModel):
     id: str = Field(pattern=r"^[a-z0-9][a-z0-9_-]{0,39}$")
 

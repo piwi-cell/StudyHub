@@ -834,3 +834,25 @@ def test_learning_state_collects_app_answers_with_guessed_topic_and_allows_corre
     assert again["zuordnen"] == [] and "Tests" in again["alle_themen"]
     assert client.patch("/api/reader/lernstand", json={"kurs": "Statistik", "id": "frage:nix"},
                         headers=AUTH).status_code == 404
+
+def test_draft_can_be_renamed_and_removed(doc, fake_ai):
+    client = TestClient(app)
+    layout_url = "/api/reader/klausurlayout?kurs=Statistik"
+    draft_url = "/api/reader/klausurentwurf?kurs=Statistik"
+    layout = {
+        "minuten": 45, "punkte": 10,
+        "abschnitte": [{"titel": "Teil A", "format": "freitext", "anzahl": 1, "punkte_pro_aufgabe": 10}],
+        "belege": [{"art": "altklausur", "pfad": EXAM, "seite": 1, "nachweis": "Deckblatt.",
+                    "belegt": ["dauer", "punkte", "abschnitte"]}],
+    }
+    client.put(layout_url, headers=AUTH, json={"revision": 0, "layout": layout})
+    for frage in ("A?", "B?"):
+        client.put(draft_url, headers=AUTH, json={"revision": 1, "aufgaben": [
+            {"abschnitt": "Teil A", "frage": frage, "loesung": "!"}]})
+    first, second = client.get(layout_url, headers=AUTH).json()["entwuerfe"]
+    renamed = client.patch(f"{draft_url}&id={first['id']}", headers=AUTH, json={"titel": "Altklausur 2024"})
+    assert [d["titel"] for d in renamed.json()["entwuerfe"]] == ["Altklausur 2024", second["titel"]]
+    removed = client.delete(f"{draft_url}&id={first['id']}", headers=AUTH)
+    assert [d["id"] for d in removed.json()["entwuerfe"]] == [second["id"]]
+    assert client.delete(f"{draft_url}&id={first['id']}", headers=AUTH).status_code == 404
+    assert client.patch(f"{draft_url}&id=x", headers=AUTH, json={"titel": ""}).status_code == 422
