@@ -191,6 +191,38 @@ def test_mistakes_are_listed_per_course_and_move_with_a_rename(doc, fake_ai, mon
     assert moved[0]["id"] == logic.mistake_id(moved[0]["pfad"], "Was ist H0?")
 
 
+def test_my_mistakes_page_lists_all_courses_and_repeats_selected_ones(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    graded = _grade(client, doc, entry, ["falsch", "falsch"], monkeypatch)
+    logic.record_mistakes(DATA, "Mathe/Skript.pdf", [{"frage": "Was ist 1+1?", "seite": 1}],
+                          [{"urteil": "falsch", "rueckmeldung": "", "musterantwort": "2"}], ["3"])
+    page = client.get("/api/reader/fehler", headers=AUTH).json()
+    assert page["offen"] == 3 and [k["kurs"] for k in page["kurse"]] == ["Statistik", "Mathe"]  # meiste offene zuerst
+    assert client.get("/api/reader/fehler").status_code in (401, 403)
+    one = graded["fehler"][1]["id"]
+    rep = _post(client, "/api/reader/wiederholen", pfad=doc, ids=[one]).json()["runde"]
+    assert [f["frage"] for f in rep["fragen"]] == [graded["fehler"][1]["frage"]]
+    assert _post(client, "/api/reader/wiederholen", pfad=doc, ids=["gibtsnicht"]).status_code == 400
+
+
+def test_claude_link_carries_course_document_and_page(doc, fake_ai, monkeypatch):
+    import urllib.parse
+
+    import app_platform
+
+    opened = []
+    monkeypatch.setattr(app_platform, "open_url", opened.append)
+    client = TestClient(app)
+    answer = _post(client, "/api/reader/claude", pfad=doc, seite=7).json()
+    [url] = opened
+    assert url.startswith("claude://claude.ai/new?q=") and answer["ok"]
+    text = urllib.parse.unquote(url.split("q=", 1)[1])
+    assert text == answer["text"] and DOC in text and "Seite 7" in text and "save_study_result" in text
+    assert 'course="Statistik"' in text and len(url) < 14000
+    assert _post(client, "/api/reader/claude", pfad="../x.pdf", seite=1).status_code in (400, 404)
+
+
 def test_discarding_a_round_removes_it_and_the_status(doc, fake_ai):
     client = TestClient(app)
     first = _post(client, "/api/reader/fragen", pfad=doc, seite=3).json()["runde"]

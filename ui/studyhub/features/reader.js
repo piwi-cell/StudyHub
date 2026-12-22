@@ -33,7 +33,7 @@ READER.kannOeffnen = (pfad) => Boolean(pfad) && LIVE.aktiv && FEATURES.eingescha
 READER.url = () =>
   `/api/file?path=${encodeURIComponent(READER.pfad)}&t=${encodeURIComponent(LIVE.token)}#page=${READER.seite}`;
 
-READER.oeffnen = async function (pfad) {
+READER.oeffnen = async function (pfad, seite) {
   if (READER.offen) READER.schliessen();
   Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "" });
   try {
@@ -41,7 +41,7 @@ READER.oeffnen = async function (pfad) {
     if (!READER.offen || READER.pfad !== pfad) return;
     READER.uebernehmen(verlauf);
     READER.seiten = verlauf.seiten || null;
-    READER.seite = Math.min(verlauf.zuletzt || 1, READER.seiten || 9999); // dort weiter, wo die letzte Runde war
+    READER.seite = Math.min(seite || verlauf.zuletzt || 1, READER.seiten || 9999); // dort weiter, wo die letzte Runde war (oder wohin ein Fehler zeigt)
   } catch (_) { /* ohne Verlauf starten: der Server meldet sich beim ersten Knopfdruck */ }
   if (!READER.offen || READER.pfad !== pfad || readerEl()) return; // zu, anderes Dokument oder Doppelklick
   const huelle = document.createElement("div");
@@ -56,6 +56,7 @@ READER.oeffnen = async function (pfad) {
       <h2 class="reader-titel" title="${esc(READER.pfad)}">${esc(readerName())}</h2>
       <p class="reader-stand" id="reader-stand" role="status"></p>
       <div class="reader-knoepfe">
+        <button class="knopf-hell" data-aktion="reader-claude" title="Öffnet Claude Desktop mit Kurs, Dokument und Seite im Eingabefeld">${icon("funken", 16)} Mit Claude besprechen</button>
         <button class="knopf-hell" data-aktion="reader-extern">In Vorschau öffnen</button>
         <button class="knopf-hell" data-aktion="reader-schliessen" aria-label="Reader schließen (Esc)">${icon("schliessen", 16)} Schließen</button>
       </div>
@@ -172,7 +173,7 @@ READER.rundeZeichnen = function (r) {
   const b = r.bewertung;
   const titel = r.art === "wiederholung"
     ? `Fehler wiederholen · ${readerDatum(r.zeit)}`
-    : `${({ altklausur: "Altklausuraufgabe", uebung: "Passende Übung" })[r.art] || "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
+    : `${({ altklausur: "Altklausuraufgabe", uebung: "Passende Übung", claude: "Mit Claude geübt" })[r.art] || "Fragen"} zu Seite ${r.seite} · ${readerDatum(r.zeit)}`;
   const fragen = r.fragen.map((f, i) => {
     const urteil = b?.bewertung[i];
     return `
@@ -372,13 +373,137 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
 });
 
+// Claude Desktop mit Kurs, Dokument und Seite öffnen (Link claude://claude.ai/new?q=…, gesendet wird erst nach deiner Bestätigung).
+// Klappt das Öffnen nicht, liegt der Auftragstext in der Zwischenablage.
+async function claudeOeffnen(pfad, seite, fehlerId) {
+  try {
+    const antwort = await api("/api/reader/claude", { method: "POST", body: { pfad, seite: seite || null, fehler_id: fehlerId || null } });
+    try { await navigator.clipboard?.writeText(antwort.text); } catch (_) { /* Zwischenablage nicht erlaubt */ }
+    zeigeToast("Claude Desktop öffnet sich. Der Auftrag steht im Eingabefeld, Text auch in der Zwischenablage.");
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+}
+
+// =====================================================
+// Seite #/fehler „Meine Fehler“: die Fehlerliste aller Kurse offen auf einer Seite (GET /api/reader/fehler)
+// Zur Seite springen öffnet den Reader dort, „Nochmal üben“ stellt genau diese Frage neu (ohne KI-Aufruf),
+// „Mit Claude“ nimmt Kurs, Dokument, Seite und den Fehler mit. Was Claude Desktop über MCP zurückmeldet
+// (save_study_result), steht nach dem nächsten Öffnen der Seite hier.
+// =====================================================
+
+const FEHLER = { daten: null, frisch: false, erledigte: false, fehler: "" };
+
+FEHLER.laden = async function () {
+  FEHLER.frisch = true;
+  try {
+    FEHLER.daten = await api("/api/reader/fehler");
+    FEHLER.fehler = "";
+  } catch (f) {
+    FEHLER.fehler = f.message;
+  }
+  if (location.hash.startsWith("#/fehler")) neuZeichnen();
+};
+
+FEHLER.eintrag = (id) => FEHLER.daten?.kurse.flatMap((k) => k.eintraege).find((e) => e.id === id);
+
+FEHLER.zeile = function (e) {
+  const datei = e.pfad.split("/").pop();
+  const stand = e.erledigt ? "Erledigt" : `${e.falsch}× falsch · ${e.serie || 0} von 2 richtig wiederholt`;
+  return `
+    <li class="fehler-eintrag ${e.erledigt ? "ist-erledigt" : ""}">
+      <p class="fehler-frage">${esc(e.frage)}</p>
+      <p class="klein">${esc(datei)}, Seite ${e.seite}${e.quelle ? ` · ${esc(e.quelle)}` : ""} · ${stand}</p>
+      ${e.letzte_antwort ? `<p class="klein">Deine Antwort: ${esc(e.letzte_antwort)}</p>` : ""}
+      <details><summary>Rückmeldung und Musterantwort</summary>
+        ${e.rueckmeldung ? `<p>${esc(e.rueckmeldung)}</p>` : ""}<p><b>${esc(e.musterantwort)}</b></p></details>
+      <div class="fehler-knoepfe">
+        <button class="knopf-hell" data-aktion="fehler-springen" data-id="${esc(e.id)}">Zur Seite ${e.seite}</button>
+        ${e.erledigt ? "" : `<button class="pille" data-aktion="fehler-ueben" data-id="${esc(e.id)}">Nochmal üben</button>`}
+        <button class="knopf-hell" data-aktion="fehler-claude" data-id="${esc(e.id)}">${icon("funken", 14)} Mit Claude</button>
+        <button class="icon-knopf klein-knopf" data-aktion="fehler-loeschen" data-id="${esc(e.id)}"
+          aria-label="Eintrag entfernen" title="Aus der Liste entfernen">${icon("schliessen", 14)}</button>
+      </div>
+    </li>`;
+};
+
+function seiteFehler() {
+  const kopf = `
+    <header class="modul-kopf mit-aura">
+      <div class="aura aura-klein" aria-hidden="true"></div>
+      <div><p class="eyebrow">Alle Kurse</p><h1>Meine Fehler</h1></div>
+    </header>`;
+  if (!LIVE.aktiv) return `${kopf}<div class="platzhalter glas"><h2>Nur in der App</h2><p>Die Fehlerliste entsteht beim Üben im Reader.</p></div>`;
+  if (!FEHLER.frisch) FEHLER.laden();
+  if (FEHLER.fehler) return `${kopf}<p class="reader-fehler" role="alert">${esc(FEHLER.fehler)}</p>`;
+  if (!FEHLER.daten) return `${kopf}<p class="klein" role="status">Lädt …</p>`;
+  const { kurse, offen } = FEHLER.daten;
+  if (!kurse.length) {
+    return `${kopf}<div class="platzhalter glas"><h2>Noch keine Fehler</h2>
+      <p>Falsche und teilweise richtige Antworten aus dem Reader, aus Probeklausuren und aus Übungen mit Claude Desktop landen hier, offen und mit Sprung zur Aufgabe.</p></div>`;
+  }
+  const sichtbar = (k) => k.eintraege.filter((e) => FEHLER.erledigte || !e.erledigt);
+  const erledigt = kurse.reduce((n, k) => n + k.erledigt, 0);
+  const gruppen = kurse.map((k) => ({ k, liste: sichtbar(k) })).filter((g) => g.liste.length).map(({ k, liste }) => `
+    <section class="widget glas">
+      <div class="widget-kopf"><h2>${esc(k.kurs)}</h2><span class="klein">${k.offen} offen${k.erledigt ? ` · ${k.erledigt} erledigt` : ""}</span></div>
+      <ul class="fehler-liste">${liste.map(FEHLER.zeile).join("")}</ul>
+    </section>`).join("");
+  return `${kopf}
+    <p class="fehler-stand" role="status">${offen ? `${anzahl(offen, "offener Fehler", "offene Fehler")} in ${anzahl(kurse.filter((k) => k.offen).length, "Kurs", "Kursen")}` : "Alle Fehler erledigt."}
+      ${erledigt ? `<button class="knopf-hell" data-aktion="fehler-erledigte">${FEHLER.erledigte ? "Erledigte ausblenden" : `Erledigte zeigen (${erledigt})`}</button>` : ""}</p>
+    <div class="fehler-gruppen">${gruppen || `<p class="klein">Keine offenen Fehler.</p>`}</div>`;
+}
+
+window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/fehler")) FEHLER.frisch = false; });
+
+FEHLER.springen = function (id) {
+  const e = FEHLER.eintrag(id);
+  if (!e) return;
+  if (READER.kannOeffnen(e.pfad)) READER.oeffnen(e.pfad, e.seite);
+  else api("/api/open", { method: "POST", body: { path: e.pfad } }).catch((f) => zeigeToast(f.message));
+};
+
+FEHLER.ueben = async function (id) {
+  const e = FEHLER.eintrag(id);
+  if (!e) return;
+  try {
+    await api("/api/reader/wiederholen", { method: "POST", body: { pfad: e.pfad, ids: [id] } });
+  } catch (f) {
+    zeigeToast(f.message);
+    return;
+  }
+  FEHLER.frisch = false;
+  if (READER.kannOeffnen(e.pfad)) READER.oeffnen(e.pfad, e.seite); // die neue Wiederholungsrunde steht oben in der Seitenleiste
+  else zeigeToast("Die Wiederholungsrunde liegt im Reader bereit (nur für PDFs).");
+};
+
+FEHLER.loeschen = async function (id) {
+  const e = FEHLER.eintrag(id);
+  if (!e) return;
+  try {
+    await api(`/api/reader/fehler?pfad=${encodeURIComponent(e.pfad)}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    FEHLER.daten = await api("/api/reader/fehler");
+  } catch (f) {
+    zeigeToast(f.message);
+  }
+  neuZeichnen();
+};
+
 FEATURES.register({
   id: "reader",
   kursTabs: [{
     id: "probeklausur", name: "Probeklausur", icon: "probeklausur", gruppe: "Lernen", rang: 40,
     nurLive: true, zeichnen: PROBEKLAUSUR.zeichnen,
   }],
+  seiten: [{ id: "fehler", name: "Meine Fehler", icon: "funken", zeichnen: seiteFehler }],
   aktionen: {
+    "fehler-springen": (ds) => FEHLER.springen(ds.id),
+    "fehler-ueben": (ds) => FEHLER.ueben(ds.id),
+    "fehler-claude": (ds) => { const e = FEHLER.eintrag(ds.id); if (e) claudeOeffnen(e.pfad, e.seite, e.id); },
+    "fehler-loeschen": (ds) => FEHLER.loeschen(ds.id),
+    "fehler-erledigte": () => { FEHLER.erledigte = !FEHLER.erledigte; neuZeichnen(); },
+    "reader-claude": () => { READER.antwortenLesen(); claudeOeffnen(READER.pfad, READER.seite); },
     "reader-schliessen": () => READER.schliessen(),
     "reader-extern": () => api("/api/open", { method: "POST", body: { path: READER.pfad } }).catch((f) => zeigeToast(f.message)),
     "reader-blaettern": (ds) => READER.seiteSetzen(READER.seite + Number(ds.schritt)),

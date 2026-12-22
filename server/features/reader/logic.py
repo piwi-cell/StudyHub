@@ -547,16 +547,59 @@ def delete_mistake(data_dir: Path, relative: str, mistake: str) -> bool:
     return bool(_change_mistakes(data_dir, change))
 
 
-def repeat_round(data_dir: Path, relative: str) -> dict:
+def repeat_round(data_dir: Path, relative: str, ids: list[str] | None = None) -> dict:
     """Wiederholungsrunde aus den offenen Fehlern des Dokuments: am wenigsten geübt und am längsten her zuerst.
+    Mit `ids` nur diese Fehler (z. B. „Nochmal üben“ auf der Seite „Meine Fehler“).
     Die Fragen stehen schon in der Fehlerliste, es braucht keinen KI-Aufruf."""
     open_ones = sorted(mistakes(data_dir, relative, only_open=True), key=lambda e: (e.get("serie", 0), e["zuletzt"]))
+    if ids is not None:
+        open_ones = [e for e in open_ones if e["id"] in ids]
     if not open_ones:
         raise ai.AIError("Keine offenen Fehler in diesem Dokument")
     chosen = open_ones[:REPEAT_COUNT]
     items = [{"frage": e["frage"], "seite": e["seite"], **({"quelle": e["quelle"]} if e.get("quelle") else {})}
              for e in chosen]
     return add_round(data_dir, relative, "wiederholung", max(i["seite"] for i in items), "", items)
+
+
+def overview(data_dir: Path) -> dict:
+    """Seite „Meine Fehler“: alle Kurse, je Kurs offene Fehler zuerst (zuletzt geübte vorn), dann erledigte."""
+    courses: dict[str, dict] = {}
+    for entry in mistakes(data_dir):
+        group = courses.setdefault(entry["pfad"].split("/", 1)[0], {"offen": 0, "erledigt": 0, "eintraege": []})
+        group["erledigt" if entry["erledigt"] else "offen"] += 1
+        group["eintraege"].append(entry)
+    for group in courses.values():
+        group["eintraege"].sort(key=lambda e: e["erledigt"])  # stabil: Reihenfolge nach „zuletzt“ bleibt
+    ordered = sorted(courses.items(), key=lambda kv: (-kv[1]["offen"], kv[0].casefold()))
+    return {"kurse": [{"kurs": name, **group} for name, group in ordered],
+            "offen": sum(g["offen"] for g in courses.values())}
+
+
+def record_external(data_dir: Path, relative: str, items: list[dict]) -> dict:
+    """Übung, die außerhalb der App stattfand (Claude Desktop über MCP): als bewertete Runde „claude“ im Verlauf des
+    Dokuments, falsche und teilweise richtige Antworten kommen in die Fehlerliste (wie nach „Antworten prüfen“).
+    items: [{frage, seite, antwort, urteil, rueckmeldung, musterantwort, quelle?}]"""
+    if not items:
+        raise ai.AIError("Keine Aufgaben übergeben")
+    asked, answers, rated = [], [], []
+    for item in items:
+        question = _text(item.get("frage"))
+        if not question:
+            raise ai.AIError("Jede Aufgabe braucht einen Fragetext")
+        if item.get("urteil") not in VERDICTS:
+            raise ai.AIError(f"Urteil muss eines von {', '.join(VERDICTS)} sein")
+        asked.append({"frage": question, "seite": max(1, int(item.get("seite") or 1)),
+                      **({"quelle": _text(item["quelle"])} if item.get("quelle") else {})})
+        answers.append(str(item.get("antwort") or "")[:4000])
+        rated.append({"urteil": item["urteil"], "rueckmeldung": _text(item.get("rueckmeldung")),
+                      "musterantwort": _text(item.get("musterantwort"))})
+    entry = add_round(data_dir, relative, "claude", max(a["seite"] for a in asked), "", asked)
+    result = {"bewertung": rated, "richtig": sum(1 for r in rated if r["urteil"] == "richtig"), "gesamt": len(rated)}
+    save_grade(data_dir, relative, entry["id"], answers, result)
+    record_mistakes(data_dir, relative, asked, rated, answers)
+    return {"runde": entry["id"], "richtig": result["richtig"], "gesamt": result["gesamt"],
+            "offene_fehler": open_mistakes(data_dir, relative)}
 
 
 def _rename_mistakes(data_dir: Path, old: str, new: str) -> None:

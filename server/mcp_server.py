@@ -20,7 +20,7 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -750,6 +750,40 @@ def read_study_mistakes(
             "erledigt")
     return {"kurs": name, "fehler": [{k: e.get(k) for k in keys} for e in found[:limit]], "gesamt": len(found),
             "gekuerzt": len(found) > limit, "hinweis": _reader_note()}
+
+
+class StudyResult(BaseModel):
+    frage: Annotated[str, Field(min_length=1, max_length=4000, description="Aufgabe oder Frage im Wortlaut")]
+    seite: Annotated[int, Field(ge=1, le=5000, description="Seite im Dokument, auf die sich die Aufgabe bezieht")] = 1
+    antwort: Annotated[str, Field(max_length=4000, description="Antwort der Person (leer, wenn keine)")] = ""
+    urteil: Annotated[Literal["richtig", "teilweise", "falsch", "offen"],
+                      Field(description="Bewertung der Antwort; offen = nicht beantwortet")]
+    rueckmeldung: Annotated[str, Field(max_length=1000, description="Ein bis zwei Sätze: was stimmt oder fehlt")] = ""
+    musterantwort: Annotated[str, Field(max_length=2000, description="Richtige Antwort, kurz, mit Seitenangabe")] = ""
+    quelle: Annotated[str, Field(max_length=300, description="Herkunft der Aufgabe, z. B. Übung 4, Aufgabe 2")] = ""
+
+
+@mcp.tool(annotations=WRITE)
+def save_study_result(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    path: Annotated[str, Field(description="Dokument wie in list_files, zu dem geübt wurde")],
+    results: Annotated[list[StudyResult], Field(min_length=1, max_length=20)],
+) -> dict:
+    """Meldet bewertete Übungsaufgaben aus dem Chat an StudyHub zurück (nur auf Wunsch der Person oder nach vereinbartem
+    Üben): Sie erscheinen im Verlauf des Dokuments im Reader und, wenn falsch oder teilweise richtig, auf der Seite
+    „Meine Fehler“. Eine richtige Antwort auf eine bekannte Fehlerfrage (gleicher Wortlaut) zählt als Wiederholung.
+    Bewerte ehrlich gegen die Unterlagen; keine Aufgaben erfinden, die nicht gestellt wurden."""
+    name = _course_name(course)
+    _, relative = _resolve(path)
+    if relative.split("/", 1)[0] != name:
+        raise ToolError(f"Das Dokument gehört nicht zum Kurs „{name}“")
+    try:
+        answer = reader.record_external(core.APP_DIR / "reader", relative, [r.model_dump() for r in results])
+    except ai.AIError as error:
+        raise ToolError(str(error)) from None
+    core.log(f"MCP: {len(results)} Übungsergebnisse zu {relative} gespeichert")
+    visible = "In StudyHub unter „Meine Fehler“ und im Reader-Verlauf des Dokuments sichtbar."
+    return {**answer, "hinweis": _reader_note() or visible}
 
 
 @mcp.tool(annotations=READ_ONLY)

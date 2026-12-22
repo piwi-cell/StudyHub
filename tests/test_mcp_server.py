@@ -50,12 +50,13 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "save_learning_page", "delete_learning_page", "list_course_links", "add_course_link",
                           "remove_course_link", "read_study_mistakes", "get_exam_layout", "save_exam_layout",
                           "save_exam_draft", "list_past_exams", "save_past_exam", "read_task_pool",
-                          "read_learning_events", "read_course_context", "find_practice_tasks", "save_practice_session"}
+                          "read_learning_events", "read_course_context", "find_practice_tasks", "save_practice_session",
+                          "save_study_result"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
                        "remove_course_link", "save_exam_layout", "save_exam_draft", "save_past_exam",
-                       "save_practice_session"}
+                       "save_practice_session", "save_study_result"}
     assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page",
                                                                                 "remove_course_link"}
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
@@ -75,6 +76,24 @@ def test_study_mistakes_are_readable_per_course():
     assert _call("read_study_mistakes", {"course": "Statistik I", "only_open": False})["gesamt"] == 1
     with pytest.raises(ToolError, match="nicht gefunden"):
         _call("read_study_mistakes", {"course": "Erfunden"})
+
+
+def test_study_results_from_claude_show_up_as_round_and_mistakes():
+    _mirror()
+    from features.reader import logic as reader
+
+    item = {"frage": "Was ist H0?", "seite": 2, "antwort": "H1", "urteil": "falsch", "rueckmeldung": "Nein",
+            "musterantwort": "Die Nullhypothese"}
+    done = _call("save_study_result", {"course": "statistik i", "path": PATH, "results": [
+        item, {**item, "frage": "Was ist H1?", "urteil": "richtig"}]})
+    assert (done["richtig"], done["gesamt"], done["offene_fehler"]) == (1, 2, 1)
+    assert [e["frage"] for e in reader.mistakes(HOME / "reader", PATH)] == ["Was ist H0?"]
+    [entry] = reader.rounds(HOME / "reader", PATH)
+    assert entry["art"] == "claude" and entry["bewertung"]["richtig"] == 1 and entry["antworten"][0] == "H1"
+    _call("save_study_result", {"course": "Statistik I", "path": PATH, "results": [{**item, "urteil": "richtig"}]})
+    assert reader.mistakes(HOME / "reader", PATH)[0]["serie"] == 1  # richtige Wiederholung zählt hoch
+    with pytest.raises(ToolError, match="nicht gefunden"):
+        _call("save_study_result", {"course": "Erfunden", "path": PATH, "results": [item]})
 
 
 def test_exam_layout_mcp_handoff_is_visible_in_studyhub():
