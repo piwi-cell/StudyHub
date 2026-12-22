@@ -24,6 +24,7 @@ from features.reader import (
     exam_layout,
     importer,
     learning,
+    lernstand,
     logic,
     mock_exam,
     past_exams,
@@ -157,6 +158,9 @@ def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
         raise HTTPException(400, str(error)) from None
     logic.save_grade(ctx.data_dir, relative, body.runde, answers, result)
     logic.record_mistakes(ctx.data_dir, relative, entry["fragen"], result["bewertung"], answers)
+    lernstand.record_results(ctx.data_dir, relative.split("/", 1)[0], [
+        {"frage": f["frage"], "urteil": r["urteil"], "herkunft": "app"}
+        for f, r in zip(entry["fragen"], result["bewertung"], strict=False) if r["urteil"] in lernstand.VERDICTS])
     return _answer(ctx, relative, logic.get_round(ctx.data_dir, relative, body.runde))
 
 
@@ -175,6 +179,28 @@ def repeat(ctx: FeatureContext, body: DocumentRequest) -> dict:
 def all_mistakes(ctx: FeatureContext) -> dict:
     """Seite „Meine Fehler“: die Fehlerliste aller Kurse, offene zuerst."""
     return logic.overview(ctx.data_dir)
+
+
+@router.get("/api/reader/lernstand")
+def learning_state(ctx: FeatureContext, kurs: str | None = None) -> dict:
+    """Gemeinsamer Lernstand: ein Kurs (kurs=…) oder alle Kurse mit Daten. Belegt (bewertet) getrennt von gefragt."""
+    names = [deps.require_course(kurs)] if kurs else lernstand.courses(ctx.data_dir)
+    return {"kurse": [lernstand.state(ctx.data_dir, name) for name in names]}
+
+
+class TopicAssignment(BaseModel):
+    kurs: str
+    id: str = Field(max_length=40)  # aus „zuordnen“ der Lernstand-Antwort
+    thema: str = Field(default="", max_length=80)
+
+
+@router.patch("/api/reader/lernstand")
+def correct_learning_state(ctx: FeatureContext, body: TopicAssignment) -> dict:
+    """Vermutete Themenzuordnung korrigieren (leeres Thema = „ohne Zuordnung“)."""
+    try:
+        return lernstand.correct(ctx.data_dir, deps.require_course(body.kurs), body.id, body.thema)
+    except KeyError:
+        raise HTTPException(404, "Eintrag nicht gefunden") from None
 
 
 @router.post("/api/reader/claude")
@@ -477,6 +503,7 @@ def rename_course(ctx: Context, old: str, new: str) -> None:
     exam_layout.rename_course(ctx.data_dir, old, new)
     past_exams.rename_course(ctx.data_dir, old, new)
     task_pool.rename_course(ctx.data_dir, old, new)
+    lernstand.rename_course(ctx.data_dir, old, new)
 
 
 def overview(ctx: Context, course: CourseView) -> dict:

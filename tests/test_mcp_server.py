@@ -51,12 +51,12 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "remove_course_link", "read_study_mistakes", "get_exam_layout", "save_exam_layout",
                           "save_exam_draft", "list_past_exams", "save_past_exam", "read_task_pool",
                           "read_learning_events", "read_course_context", "find_practice_tasks", "save_practice_session",
-                          "save_study_result"}
+                          "save_study_result", "read_learning_state", "record_study_question"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
                        "remove_course_link", "save_exam_layout", "save_exam_draft", "save_past_exam",
-                       "save_practice_session", "save_study_result"}
+                       "save_practice_session", "save_study_result", "record_study_question"}
     assert {n for n, t in tools.items() if t.annotations.destructive_hint} == {"delete_learning_page",
                                                                                 "remove_course_link"}
     assert tools["save_thema"].input_schema["properties"]["formeln"]["maxItems"] == 5
@@ -383,3 +383,24 @@ def test_course_context_is_scoped_and_omits_material():
     assert all(t not in str(result) for t in ("Privat.txt", "Vertraulicher Inhalt", "Anderer Kurs"))
     with pytest.raises(ToolError):
         _call("read_course_context", {"course": "Unbekannt"})
+
+
+def test_shared_learning_state_joins_results_and_questions_from_claude():
+    _mirror()
+    from features.reader import lernstand
+
+    base = {"frage": "Was ist H0?", "seite": 2, "antwort": "H1", "urteil": "falsch"}
+    _call("save_study_result", {"course": "Statistik I", "path": PATH, "results": [
+        {**base, "thema": "Hypothesentests"}, {**base, "frage": "Was ist ein p-Wert?", "urteil": "richtig"}]})
+    noted = _call("record_study_question", {"course": "statistik i", "question": "Warum H0 nie bestätigen?",
+                                           "topic": "hypothesentests", "difficulty": "H0 gegen H1 unklar"})
+    assert noted["zuordnung"] == "gegeben" and noted["thema"] == "Hypothesentests"  # vorhandenes Thema wiederverwendet
+    state = _call("read_learning_state", {"course": "Statistik I"})
+    row = next(r for r in state["themen"] if r["id"] == "Hypothesentests")
+    assert row["belegt"]["falsch"] == 1 and row["fragen"] == 1 and row["einschaetzung"] == "gemischt"
+    assert "H0 gegen H1 unklar" in state["markdown"]
+    assert [t["id"] for t in state["themen"]].count("ohne Zuordnung") == 1  # p-Wert-Frage ohne Thema
+    assert "Hypothesentests" in _call("read_course_context", {"course": "Statistik I"})["lernstand"]
+    assert lernstand.courses(HOME / "reader") == ["Statistik I"]
+    with pytest.raises(ToolError, match="nicht gefunden"):
+        _call("record_study_question", {"course": "Erfunden", "question": "x"})

@@ -656,7 +656,7 @@ def read_course_context(course: str) -> dict:
     Keine Antworten, Aufgaben, Notizen oder Lösungen. Archivhäufigkeit ist keine persönliche Schwäche."""
     from datetime import date
 
-    from features.reader import learning, mock_exam, radar, sessions
+    from features.reader import learning, lernstand, mock_exam, radar, sessions
 
     name = _course_name(course)
     folder = core.APP_DIR / "reader"
@@ -681,6 +681,7 @@ def read_course_context(course: str) -> dict:
                             "gesamt": len(attempt["aufgaben"])} if attempt else None,
         "offene_fehler": len(reader.mistakes(folder, course=name, only_open=True)),
         "lernverlauf": stats,
+        "lernstand": lernstand.state(folder, name)["markdown"],
         "training": sessions.overview(folder, name, archive),
         "archiv": {"klausuren": archive["gesamt"], "mit_themen": archive["erfasst"],
                    "aufgaben": sum(e["aufgaben"] for e in past_exams.listing(folder, name)),
@@ -761,6 +762,8 @@ class StudyResult(BaseModel):
     rueckmeldung: Annotated[str, Field(max_length=1000, description="Ein bis zwei Sätze: was stimmt oder fehlt")] = ""
     musterantwort: Annotated[str, Field(max_length=2000, description="Richtige Antwort, kurz, mit Seitenangabe")] = ""
     quelle: Annotated[str, Field(max_length=300, description="Herkunft der Aufgabe, z. B. Übung 4, Aufgabe 2")] = ""
+    thema: Annotated[str, Field(max_length=80, description="Thema der Aufgabe, bevorzugt aus read_learning_state "
+                                "(alle_themen); leer lassen, wenn unklar")] = ""
 
 
 @mcp.tool(annotations=WRITE)
@@ -781,9 +784,52 @@ def save_study_result(
         answer = reader.record_external(core.APP_DIR / "reader", relative, [r.model_dump() for r in results])
     except ai.AIError as error:
         raise ToolError(str(error)) from None
+    from features.reader import lernstand
+
+    lernstand.record_results(core.APP_DIR / "reader", name, [r.model_dump() for r in results])
     core.log(f"MCP: {len(results)} Übungsergebnisse zu {relative} gespeichert")
     visible = "In StudyHub unter „Meine Fehler“ und im Reader-Verlauf des Dokuments sichtbar."
     return {**answer, "hinweis": _reader_note() or visible}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def read_learning_state(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
+    """Gemeinsamer Lernstand eines Kurses nach Thema: belegt (bewertete Antworten aus StudyHub
+    und aus save_study_result) getrennt von gefragt (normale Fragen aus dem Chat, kein Beleg für Können), mit
+    Einschätzung je Thema und kurzem Markdown. Zuordnungen mit „vermutet“ sind abgeleitet und können falsch sein.
+    alle_themen ist die Themenliste des Kurses: Nutze diese Namen bei save_study_result (thema) und
+    record_study_question, statt neue zu erfinden."""
+    from features.reader import lernstand
+
+    name = _course_name(course)
+    return {**lernstand.state(core.APP_DIR / "reader", name), "hinweis": _reader_note()}
+
+
+@mcp.tool(annotations=WRITE)
+def record_study_question(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    question: Annotated[str, Field(min_length=1, max_length=300, description="Was die Person gefragt hat, knapp")],
+    topic: Annotated[str, Field(max_length=80, description="Thema, bevorzugt aus alle_themen von "
+                                "read_learning_state; leer, wenn unklar")] = "",
+    difficulty: Annotated[str, Field(max_length=300, description="Wobei die Person Schwierigkeiten zeigt, z. B. "
+                                     "„Unterschied A und B unklar“; nur, was die Frage wirklich nahelegt")] = "",
+    path: Annotated[str, Field(description="Dokument wie in list_files, falls die Frage zu einem gehört")] = "",
+    page: Annotated[int | None, Field(ge=1, le=5000)] = None,
+) -> dict:
+    """Merkt eine normale Frage der Person im Lernstand (nur auf Wunsch oder nach vereinbartem Mitführen). Eine Frage
+    ist ein Hinweis, kein Beleg für Nichtkönnen; bewertete Übungsaufgaben gehören in save_study_result."""
+    from features.reader import lernstand
+
+    name = _course_name(course)
+    relative = ""
+    if path:
+        _, relative = _resolve(path)
+        if relative.split("/", 1)[0] != name:
+            raise ToolError(f"Das Dokument gehört nicht zum Kurs „{name}“")
+    hint = lernstand.record_question(core.APP_DIR / "reader", name, question, topic, difficulty, relative, page)
+    core.log(f"MCP: Frage zu {name} im Lernstand vermerkt")
+    return {"thema": hint["thema"] or "ohne Zuordnung", "zuordnung": hint["zuordnung"],
+            "hinweis": _reader_note() or "In StudyHub unter „Meine Fehler“ › Lernstand sichtbar und korrigierbar."}
 
 
 @mcp.tool(annotations=READ_ONLY)
