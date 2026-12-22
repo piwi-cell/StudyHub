@@ -691,3 +691,10 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Startseitenhinweis, manuelle Suche und optionale Installation beim Start.
 - [x] Bei Klausur oder Abgleich verschieben, bei Installationsfehler alten Programmordner zurückholen.
 - [ ] Freigabe mit einem separat eingeladenen Konto prüfen.
+
+### H66 · „Meine Fehler“ und Claude-Anbindung im Reader
+- [x] Seite `#/fehler` „Meine Fehler“: Fehlerliste aller Kurse offen sichtbar, Sprung zur Seite, „Nochmal üben“ für genau diese Frage, „Mit Claude“, Eintrag entfernen, Erledigte ein-/ausblendbar.
+- [x] Reader: Knopf „Mit Claude besprechen“ öffnet Claude Desktop (`claude://claude.ai/new?q=…`) mit Kurs, Dokument und Seite im Eingabefeld.
+- [x] MCP `save_study_result`: Übung aus dem Claude-Chat erscheint als Runde „Mit Claude geübt“ im Reader-Verlauf und (falsch/teilweise) in „Meine Fehler“.
+- [ ] Am Mac prüfen: Link öffnet Claude Desktop mit vorbefülltem Auftrag; Claude ruft `save_study_result` zuverlässig auf.
+

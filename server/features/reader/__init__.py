@@ -15,10 +15,11 @@ from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
 import ai
+import app_platform
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import exam_layout, learning, logic, mock_exam, past_exams, radar, sessions, task_pool
+from features.reader import claude_link, exam_layout, learning, logic, mock_exam, past_exams, radar, sessions, task_pool
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -38,6 +39,13 @@ class ExamRequest(BaseModel):
 
 class DocumentRequest(BaseModel):
     pfad: str
+    ids: list[str] | None = Field(default=None, max_length=20)  # nur diese Fehler wiederholen (Seite „Meine Fehler“)
+
+
+class ClaudeRequest(BaseModel):
+    pfad: str
+    seite: int | None = Field(default=None, ge=1, le=5000)
+    fehler_id: str | None = Field(default=None, max_length=40)
 
 
 class AnswersRequest(BaseModel):
@@ -146,10 +154,28 @@ def repeat(ctx: FeatureContext, body: DocumentRequest) -> dict:
     """Wiederholungsrunde aus den offenen Fehlern des Dokuments (ohne KI-Aufruf)."""
     _, relative = _target(body.pfad)
     try:
-        entry = logic.repeat_round(ctx.data_dir, relative)
+        entry = logic.repeat_round(ctx.data_dir, relative, body.ids)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     return _answer(ctx, relative, entry)
+
+
+@router.get("/api/reader/fehler")
+def all_mistakes(ctx: FeatureContext) -> dict:
+    """Seite „Meine Fehler“: die Fehlerliste aller Kurse, offene zuerst."""
+    return logic.overview(ctx.data_dir)
+
+
+@router.post("/api/reader/claude")
+def discuss_with_claude(ctx: FeatureContext, body: ClaudeRequest) -> dict:
+    """Öffnet Claude Desktop mit einem neuen Chat (Kurs, Dokument, Seite, optional ein Fehler im Eingabefeld).
+    Antwort: der Auftragstext, falls der Link nicht öffnet (die Oberfläche kopiert ihn dann)."""
+    _, relative = _target(body.pfad)
+    course = relative.split("/", 1)[0]
+    mistake = next((e for e in logic.mistakes(ctx.data_dir, relative) if e["id"] == body.fehler_id), None)
+    text = claude_link.prompt(course, relative, body.seite or (mistake or {}).get("seite"), mistake)
+    app_platform.open_url(claude_link.url(text))
+    return {"ok": True, "text": text}
 
 
 @router.delete("/api/reader/fehler")

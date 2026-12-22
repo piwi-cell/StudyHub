@@ -33,6 +33,7 @@ Ergebnisse an.
 | `build_project_package` | Projektpaket des Kurses anlegen/auffrischen: `<Zielordner>/<Kurs>/Projektpaket/` (INHALT.md, STUDYHUB.md, KURS.md, Markdown/) |
 | `list_learning_pages`, `read_learning_page` | Lernseiten eines Kurses (eigene Tabs in StudyHub) mit Blöcken je Typ und offenen Aufgaben bzw. vollständig mit Lernstand |
 | `read_study_mistakes` | Fehlerliste aus dem Reader (nur lesen): falsch oder teilweise richtig beantwortete Fragen eines Kurses mit Seite, letzter Antwort, Rückmeldung, Musterantwort und Wiederholungsstand; Claude übt damit gezielt |
+| `save_study_result` | Übung aus dem Chat zurückmelden (Kurs, Dokument, je Aufgabe Frage, Antwort, Urteil, Rückmeldung, Musterantwort): erscheint als Runde „Mit Claude geübt“ im Reader-Verlauf und, wenn falsch oder teilweise richtig, auf der Seite „Meine Fehler“; eine richtige Antwort auf eine bekannte Fehlerfrage zählt als Wiederholung |
 | `save_learning_page` | legt eine Lernseite an oder überarbeitet sie (`page_id`, gleicher Titel nur mit `overwrite`): Blöcke `abschnitt`, `text`, `formel`, `begriff`, `aufgabe`, `mindmap`, `liste` (Felder `typ`, `titel`, `text`, `formel`, `loesung`, `schwierigkeit`, `punkte`, `quelle`); Lernstand gleichnamiger Aufgaben bleibt |
 | `delete_learning_page` | löscht eine Lernseite (einziges löschendes Werkzeug, als destruktiv markiert) |
 

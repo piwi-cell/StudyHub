@@ -2147,6 +2147,19 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-fehler-eintrag.ist-erledigt { opacity: .6; }
 .reader-fehler-eintrag p { margin: 0 0 2px; }
 
+/* Seite „Meine Fehler“ */
+.fehler-stand { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; color: var(--muted); }
+.fehler-gruppen { display: flex; flex-direction: column; gap: 20px; }
+.fehler-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.fehler-eintrag { position: relative; padding: 14px 0; border-top: 1px solid var(--trenner); }
+.fehler-eintrag:first-child { border-top: 0; }
+.fehler-eintrag.ist-erledigt { opacity: .6; }
+.fehler-eintrag p { margin: 0 0 4px; }
+.fehler-frage { font-weight: 600; color: var(--ink); white-space: pre-wrap; }
+.fehler-eintrag details { margin: 6px 0; }
+.fehler-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.fehler-knoepfe .icon-knopf { margin-left: auto; }
+
 /* Probeklausur: Kopfleiste und eingeklappte Werkzeuge */
 .klausur-leiste { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; padding: 8px 0; }
 .klausur-erweitert { margin-top: 16px; }
