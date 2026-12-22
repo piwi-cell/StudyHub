@@ -2275,3 +2275,16 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .kachel-verwalten > summary { cursor: pointer; color: var(--muted); }
 .kachel-verwalten form { display: flex; gap: 8px; margin: 8px 0; }
 .kachel-verwalten .eingabe { flex: 1; min-width: 0; }
+
+/* Lernplan (js/lernplan.js) */
+.lernplan-karte { padding: 16px 18px; margin-block: 14px; }
+.lernplan-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.lernplan-kopf h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.lernplan-hinweis { margin: 8px 0; font-weight: 600; }
+.lernplan-phasen { list-style: none; padding: 0; margin: 10px 0; display: grid; gap: 8px; }
+.lernplan-phase { padding: 8px 12px; border-radius: 10px; background: rgba(var(--heben), .35); }
+.lernplan-phase.aktuell { outline: 2px solid var(--akzent-flaeche); }
+.lernplan-phase.vergangen { opacity: .6; }
+.lernplan-angaben { list-style: none; padding: 0; display: grid; gap: 6px; }
+.lernplan-einstellungen form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-block: 8px; }
+.lernplan-einstellungen h4 { margin: 14px 0 4px; }

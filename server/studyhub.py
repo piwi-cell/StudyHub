@@ -145,7 +145,7 @@ def move_file(old: str, new: str) -> None:
 
 def rename_folder(old: str, new: str) -> None:
     """Kursordner umbenannt: Lernplan-Status, Ausblendungen und Klausurtermin hängen am Pfad bzw. Kursnamen."""
-    for file in (STATE_FILE, HIDDEN_FILE, EXAM_FILE, RUBRIK_FILE):
+    for file in (STATE_FILE, HIDDEN_FILE, EXAM_FILE, RUBRIK_FILE, core.APP_DIR / "lernplan.json"):
         data = core.load_json(file, {})
         moved = {core.moved_path(key, old, new) or key: value for key, value in data.items()}
         if moved != data:
