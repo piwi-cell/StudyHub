@@ -722,4 +722,5 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Normale Fragen aus dem Chat (`record_study_question`) werden getrennt als „gefragt“ geführt, nie als Beleg für Können.
 - [x] Eine Themenliste je Kurs (Aufgabenpool); Claude bekommt sie mit `read_learning_state` und soll sie wiederverwenden. Aus dem Fragetext vermutete Zuordnungen sind markiert und korrigierbar.
 - [x] Anzeige „Lernstand“ auf „Meine Fehler“, kurzes Markdown für Claude (auch in `read_course_context`).
+- [x] Nachfragen neutral/positiv („neu nachgefragt“), nie Schwäche; Folgeschritt (Wunsch Michael 22.12.): Auffrischen nach 1, 3, 7, 21 Tagen, erneute Nachfrage beginnt von vorn, „Kann ich schon“, höchstens 3 Themen.
 - [ ] Am Mac prüfen: ruft Claude Desktop `save_study_result`/`record_study_question` zuverlässig auf; Themenliste sinnvoll (~15)?

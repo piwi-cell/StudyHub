@@ -2156,6 +2156,10 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .lernstand-name { font-weight: 600; }
 .lernstand-Schwierigkeiten { color: var(--warn-text); }
 .lernstand-sicher { color: var(--gruen-dunkel); }
+.lernstand-auffrischen { margin-bottom: 14px; }
+.lernstand-auffrischen h3 { margin: 0 0 4px; font-size: 1rem; }
+.lernstand-auffrischen ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lernstand-auffrischen li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .lernstand-raten { margin-top: 12px; }
 .lernstand-raten ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .lernstand-raten li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }

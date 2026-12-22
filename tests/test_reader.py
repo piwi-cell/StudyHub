@@ -867,3 +867,70 @@ def test_learning_state_reuses_topics_named_earlier_in_the_same_report():
         {"frage": "Definitheit prüfen", "urteil": "falsch"}])
     row = next(r for r in lernstand.state(folder, "Analysis")["themen"] if r["id"] == "Definitheit")
     assert row["belegt"]["falsch"] == 2 and row["vermutet"] == 1 and row["einschaetzung"] == "Schwierigkeiten"
+
+
+def test_questions_become_due_for_recall_and_advance_with_results(monkeypatch):
+    from features.reader import lernstand, sessions
+
+    folder = core.APP_DIR / "reader"
+    clock = {"now": 1_000_000.0}
+    monkeypatch.setattr(lernstand, "time", lambda: clock["now"])
+    lernstand.record_question(folder, "Analysis", "Was ist ein Sattelpunkt?", "Extrema", "Extremum oder Sattelpunkt",
+                              repeat="sinnvoll", reason="nur kurz nachgefragt")
+    assert lernstand.state(folder, "Analysis")["auffrischen"] == []  # erst morgen
+    clock["now"] += 86400
+    due = lernstand.state(folder, "Analysis")
+    assert [e["thema"] for e in due["auffrischen"]] == ["Extrema"] and "nur kurz nachgefragt" in due["markdown"]
+    row = next(r for r in due["themen"] if r["id"] == "Extrema")
+    assert row["einschaetzung"] == "neu nachgefragt"  # Nachfrage ist keine Schwäche
+    lernstand.record_results(folder, "Analysis", [{"frage": "Sattelpunkt?", "urteil": "richtig", "thema": "Extrema"}])
+    assert lernstand.state(folder, "Analysis")["auffrischen"] == []  # richtig: nächster Abstand (3 Tage)
+    clock["now"] += 3 * 86400
+    assert len(lernstand.state(folder, "Analysis")["auffrischen"]) == 1
+    lernstand.record_question(folder, "Analysis", "Nochmal: Sattelpunkt?", "Extrema")  # erneut gefragt: wieder 1 Tag
+    clock["now"] += 86400
+    entry = lernstand.state(folder, "Analysis")["auffrischen"][0]
+    assert entry["stufe"] == 0
+    lernstand.record_results(folder, "Analysis", [{"frage": "x", "urteil": "falsch", "thema": "Extrema"}])
+    assert core.load_json(folder / lernstand.FILE, {})["Analysis"]["auffrischen"]["Extrema"]["stufe"] == 0
+    for _ in range(len(sessions.DAYS)):  # „Kann ich schon“ bis die Reihe durch ist
+        try:
+            lernstand.mark_known(folder, "Analysis", "Extrema")
+        except KeyError:
+            break
+    assert "Extrema" not in core.load_json(folder / lernstand.FILE, {})["Analysis"]["auffrischen"]
+
+
+def test_recall_endpoint_and_daily_limit(doc):
+    from features.reader import lernstand
+
+    client = TestClient(app)
+    folder = core.APP_DIR / "reader"
+    for topic in ("A-Thema", "B-Thema", "C-Thema", "D-Thema"):
+        lernstand.record_question(folder, "Statistik", f"Frage zu {topic}", topic, repeat="sinnvoll")
+    data = core.load_json(folder / lernstand.FILE, {})
+    for entry in data["Statistik"]["auffrischen"].values():
+        entry["faellig"] = 1.0
+    core.save_json(folder / lernstand.FILE, data)
+    state = client.get("/api/reader/lernstand", params={"kurs": "Statistik"}, headers=AUTH).json()["kurse"][0]
+    assert len(state["auffrischen"]) == lernstand.DAILY_LIMIT
+    ok = client.post("/api/reader/lernstand/gekonnt", json={"kurs": "Statistik", "thema": "A-Thema"}, headers=AUTH)
+    assert ok.status_code == 200
+    gone = client.post("/api/reader/lernstand/gekonnt", json={"kurs": "Statistik", "thema": "B-Thema",
+                                                                "verwerfen": True}, headers=AUTH)
+    assert gone.status_code == 200
+    assert "B-Thema" not in core.load_json(folder / lernstand.FILE, {})["Statistik"]["auffrischen"]
+    missing = client.post("/api/reader/lernstand/gekonnt", json={"kurs": "Statistik", "thema": "Z"}, headers=AUTH)
+    assert missing.status_code == 404
+
+
+def test_question_without_claude_assessment_is_never_scheduled():
+    from features.reader import lernstand
+
+    folder = core.APP_DIR / "reader"
+    lernstand.record_question(folder, "Analysis", "Lange geklärt?", "Extrema", repeat="nicht_noetig",
+                              reason="ausführlich")
+    lernstand.record_question(folder, "Analysis", "Noch eine", "Gradient")
+    assert not core.load_json(folder / lernstand.FILE, {})["Analysis"]["auffrischen"]
+    lernstand.record_question(folder, "Analysis", "Nochmal Extrema?", "Extrema")  # keine Regel ohne Vormerkung
+    assert not core.load_json(folder / lernstand.FILE, {})["Analysis"]["auffrischen"]

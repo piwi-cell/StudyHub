@@ -393,7 +393,9 @@ def test_shared_learning_state_joins_results_and_questions_from_claude():
     _call("save_study_result", {"course": "Statistik I", "path": PATH, "results": [
         {**base, "thema": "Hypothesentests"}, {**base, "frage": "Was ist ein p-Wert?", "urteil": "richtig"}]})
     noted = _call("record_study_question", {"course": "statistik i", "question": "Warum H0 nie bestätigen?",
-                                           "topic": "hypothesentests", "difficulty": "H0 gegen H1 unklar"})
+                                           "topic": "hypothesentests", "difficulty": "H0 gegen H1 unklar",
+                                           "repeat": "sinnvoll", "reason": "nur kurz nachgefragt"})
+    assert noted["auffrischen_vorgemerkt"] is True
     assert noted["zuordnung"] == "gegeben" and noted["thema"] == "Hypothesentests"  # vorhandenes Thema wiederverwendet
     state = _call("read_learning_state", {"course": "Statistik I"})
     row = next(r for r in state["themen"] if r["id"] == "Hypothesentests")
