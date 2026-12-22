@@ -49,9 +49,10 @@ def known_topics(folder: Path, course: str) -> list[str]:
     return topics
 
 
-def resolve(folder: Path, course: str, topic: object = "", context: str = "") -> tuple[str, str]:
+def resolve(folder: Path, course: str, topic: object = "", context: str = "",
+            extra: list[str] | None = None) -> tuple[str, str]:
     """(Thema, Zuordnung). Zuordnung: „gegeben“ (genanntes Thema), „vermutet“ (aus dem Text abgeleitet) oder „offen“."""
-    known = {norm(t): t for t in known_topics(folder, course)}
+    known = {norm(t): t for t in [*known_topics(folder, course), *(extra or [])]}
     label = _label(topic)
     if label and len(norm(label)) >= 3:
         if norm(label) in known:
@@ -69,8 +70,11 @@ def record_results(folder: Path, course: str, items: list[dict]) -> None:
         return
     path = folder / learning.FILE
     rows = []
+    batch = []  # Themen aus dieser Meldung gelten schon für die folgenden Aufgaben derselben Meldung
     for item in items:
-        topic, how = resolve(folder, course, item.get("thema"), str(item.get("frage") or ""))
+        topic, how = resolve(folder, course, item.get("thema"), str(item.get("frage") or ""), batch)
+        if topic and topic not in batch:
+            batch.append(topic)
         rows.append({"zeit": time(), "aufgabe": None, "revision": None, "themen": [topic] if topic else [],
                      "urteil": item["urteil"], "geraten": False, "fehlerart": None, "zuordnung": how,
                      "frage": str(item.get("frage") or "")[:200],
@@ -120,6 +124,8 @@ def _topic_rows(folder: Path, course: str) -> dict:
             row["einschaetzung"] = "Schwierigkeiten"
         elif n >= 3 and b["richtig"] >= 2 * wrong and not row["geraten"]:
             row["einschaetzung"] = "sicher"
+        elif n == 1:
+            row["einschaetzung"] = "erst ein Ergebnis"
         elif n:
             row["einschaetzung"] = "gemischt"
         elif row["fragen"]:
@@ -132,7 +138,7 @@ def _topic_rows(folder: Path, course: str) -> dict:
 def state(folder: Path, course: str) -> dict:
     rows = [r for r in _topic_rows(folder, course).values()
             if r["id"] != UNASSIGNED or r["fragen"] or any(r["belegt"].values())]
-    order = {"Schwierigkeiten": 0, "gemischt": 1, "nur gefragt": 2, "sicher": 3, "offen": 4}
+    order = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "nur gefragt": 3, "sicher": 4, "offen": 5}
     rows.sort(key=lambda r: (order[r["einschaetzung"]], r["id"] == UNASSIGNED, r["name"]))
     events = core.load_json(folder / learning.FILE, {}).get(course, {})
     check = [{"id": f"ereignis:{k}", "art": "Antwort", "text": e.get("frage") or "", "thema": (e["themen"] or [""])[0],
