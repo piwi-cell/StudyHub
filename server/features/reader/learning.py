@@ -33,11 +33,12 @@ def summary(folder, course):
         if event["fehlerart"]:
             kinds[event["fehlerart"]] += 1
         for topic in event["themen"] or ["ohne Zuordnung"]:
-            row = topics.setdefault(topic, {"urteile": Counter(), "aufgaben": set(), "geraten": 0})
+            row = topics.setdefault(topic, {"urteile": Counter(), "aufgaben": set(), "geraten": 0, "vermutet": 0})
             row["urteile"][event["urteil"]] += 1
             if event["aufgabe"] and event["urteil"] != "offen":
                 row["aufgaben"].add(event["aufgabe"])
             row["geraten"] += int(event["geraten"])
+            row["vermutet"] += int(event.get("zuordnung") == "vermutet")
     return {"ereignisse": len(events), "fehlerarten": dict(kinds),
             "themen": {k: {**v, "aufgaben": len(v["aufgaben"])} for k, v in topics.items()}}
 

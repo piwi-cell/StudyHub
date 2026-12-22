@@ -807,3 +807,30 @@ def test_past_exam_uses_verified_keys_and_can_repeat_own_mistakes(doc, fake_ai):
     assert _post(client, f"{prefix}/auswerten" + course, id=repeat["id"], antworten=["1"]).is_success
     assert logic.mistakes(DATA, question_pdf)[0]["serie"] == 1
     assert not fake_ai
+
+
+def test_learning_state_collects_app_answers_with_guessed_topic_and_allows_correction(doc):
+    from features.reader import lernstand
+
+    client = TestClient(app)
+
+    folder = core.APP_DIR / "reader"
+    lernstand.record_question(folder, "Statistik", "Was ist ein p-Wert?", "p-Wert", "Unterschied p-Wert und Alpha")
+    lernstand.record_results(folder, "Statistik", [
+        {"frage": "Erkläre den p-Wert genau", "urteil": "falsch"},
+        {"frage": "Etwas ganz anderes", "urteil": "richtig"}])
+    data = client.get("/api/reader/lernstand", params={"kurs": "Statistik"}, headers=AUTH).json()["kurse"][0]
+    rows = {r["id"]: r for r in data["themen"]}
+    assert rows["p-Wert"]["belegt"]["falsch"] == 1 and rows["p-Wert"]["fragen"] == 1
+    assert rows["p-Wert"]["einschaetzung"] == "gemischt"
+    assert rows["p-Wert"]["vermutet"] == 1  # Thema aus dem Fragetext abgeleitet
+    assert rows["ohne Zuordnung"]["belegt"]["richtig"] == 1
+    [guess] = data["zuordnen"]
+    assert guess["art"] == "Antwort"
+    fixed = client.patch("/api/reader/lernstand", json={"kurs": "Statistik", "id": guess["id"], "thema": "Tests"},
+                         headers=AUTH)
+    assert fixed.status_code == 200
+    again = client.get("/api/reader/lernstand", params={"kurs": "Statistik"}, headers=AUTH).json()["kurse"][0]
+    assert again["zuordnen"] == [] and "Tests" in again["alle_themen"]
+    assert client.patch("/api/reader/lernstand", json={"kurs": "Statistik", "id": "frage:nix"},
+                        headers=AUTH).status_code == 404

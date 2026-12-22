@@ -707,3 +707,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] „Übungsfragen aus Folien“: KI-Fragen mit Zitat-Beleg auf der Folie, abgelegt als Klausur der Art „entwurf“ (Herkunft „folie“), im Archiv als „KI-Übung, keine Klausur“ gekennzeichnet, nicht im Klausur-Radar.
 - [x] Themen der übernommenen Aufgaben als „vorschlag“ (von „ki“), bevorzugt aus bereits vorhandenen Themen-IDs des Kurses.
 - [ ] Am Mac mit echter KI und echten PDFs (Altklausur mit Lösungsblatt, Foliensatz Strategic and International Management) prüfen.
+
+
+### H69 · Gemeinsamer Lernstand je Kurs und Thema
+**Branch:** `claude/project-thread-ioshit` (gestapelt auf H68) · Wunsch Michael 22.12.
+
+- [x] Bewertete Antworten aus der App („Teste mich“) und aus Claude (`save_study_result`, neu mit `thema`) landen in `lernereignisse.json`; Radar, „Heute lernen“ und Wiederholung sehen sie.
+- [x] Normale Fragen aus dem Chat (`record_study_question`) werden getrennt als „gefragt“ geführt, nie als Beleg für Können.
+- [x] Eine Themenliste je Kurs (Aufgabenpool); Claude bekommt sie mit `read_learning_state` und soll sie wiederverwenden. Aus dem Fragetext vermutete Zuordnungen sind markiert und korrigierbar.
+- [x] Anzeige „Lernstand“ auf „Meine Fehler“, kurzes Markdown für Claude (auch in `read_course_context`).
+- [ ] Am Mac prüfen: ruft Claude Desktop `save_study_result`/`record_study_question` zuverlässig auf; Themenliste sinnvoll (~15)?

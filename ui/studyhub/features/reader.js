@@ -439,12 +439,13 @@ async function claudeOeffnen(pfad, seite, fehlerId) {
 // (save_study_result), steht nach dem nächsten Öffnen der Seite hier.
 // =====================================================
 
-const FEHLER = { daten: null, frisch: false, erledigte: false, fehler: "" };
+const FEHLER = { daten: null, lernstand: null, frisch: false, erledigte: false, fehler: "" };
 
 FEHLER.laden = async function () {
   FEHLER.frisch = true;
   try {
     FEHLER.daten = await api("/api/reader/fehler");
+    FEHLER.lernstand = (await api("/api/reader/lernstand")).kurse;
     FEHLER.fehler = "";
   } catch (f) {
     FEHLER.fehler = f.message;
@@ -474,6 +475,26 @@ FEHLER.zeile = function (e) {
     </li>`;
 };
 
+// Gemeinsamer Lernstand je Kurs und Thema (GET/PATCH /api/reader/lernstand): „belegt“ = bewertete Antworten,
+// „gefragt“ = Fragen aus dem Chat (nur Hinweis). Vermutete Zuordnungen stehen darunter und lassen sich ändern.
+FEHLER.lernstandKarte = function (k) {
+  const zeile = (t) => {
+    const b = t.belegt;
+    const beleg = ["richtig", "teilweise", "falsch"].filter((v) => b[v]).map((v) => `${b[v]}× ${v}`).join(", ");
+    return `<li class="lernstand-thema"><span class="lernstand-name">${esc(t.name)}</span>
+      <span class="pille-klein lernstand-${esc(t.einschaetzung.replace(" ", "-"))}">${esc(t.einschaetzung)}</span>
+      <span class="klein">${beleg ? `belegt: ${beleg}` : "nichts bewertet"}${t.fragen ? ` · gefragt: ${t.fragen}×` : ""}${t.vermutet ? " · Zuordnung teils vermutet" : ""}</span></li>`;
+  };
+  const optionen = (aktuell) => ["", ...k.alle_themen].map((t) =>
+    `<option value="${esc(t)}" ${t === aktuell ? "selected" : ""}>${esc(t || "ohne Zuordnung")}</option>`).join("");
+  const raten = k.zuordnen.length ? `<details class="lernstand-raten"><summary>${anzahl(k.zuordnen.length, "vermutete Zuordnung", "vermutete Zuordnungen")} prüfen</summary>
+      <ul>${k.zuordnen.map((z) => `<li><span class="klein">${esc(z.art)}: ${esc(z.text.slice(0, 90))}</span>
+        <select data-aktion="lernstand-zuordnen" data-kurs="${esc(k.kurs)}" data-id="${esc(z.id)}" aria-label="Thema ändern">${optionen(z.thema)}</select></li>`).join("")}</ul></details>` : "";
+  return `<section class="widget glas">
+      <div class="widget-kopf"><h2>Lernstand ${esc(k.kurs)}</h2></div>
+      <ul class="lernstand-liste">${k.themen.map(zeile).join("")}</ul>${raten}</section>`;
+};
+
 function seiteFehler() {
   const kopf = `
     <header class="modul-kopf mit-aura">
@@ -485,6 +506,8 @@ function seiteFehler() {
   if (FEHLER.fehler) return `${kopf}<p class="reader-fehler" role="alert">${esc(FEHLER.fehler)}</p>`;
   if (!FEHLER.daten) return `${kopf}<p class="klein" role="status">Lädt …</p>`;
   const { kurse, offen } = FEHLER.daten;
+  const stand = (FEHLER.lernstand || []).filter((k) => k.themen.length).map(FEHLER.lernstandKarte).join("");
+  if (!kurse.length && stand) return `${kopf}<p class="klein">Keine Fehler erfasst.</p><div class="fehler-gruppen">${stand}</div>`;
   if (!kurse.length) {
     return `${kopf}<div class="platzhalter glas"><h2>Noch keine Fehler</h2>
       <p>Falsche und teilweise richtige Antworten aus dem Reader, aus Probeklausuren und aus Übungen mit Claude Desktop landen hier, offen und mit Sprung zur Aufgabe.</p></div>`;
@@ -499,7 +522,7 @@ function seiteFehler() {
   return `${kopf}
     <p class="fehler-stand" role="status">${offen ? `${anzahl(offen, "offener Fehler", "offene Fehler")} in ${anzahl(kurse.filter((k) => k.offen).length, "Kurs", "Kursen")}` : "Alle Fehler erledigt."}
       ${erledigt ? `<button class="knopf-hell" data-aktion="fehler-erledigte">${FEHLER.erledigte ? "Erledigte ausblenden" : `Erledigte zeigen (${erledigt})`}</button>` : ""}</p>
-    <div class="fehler-gruppen">${gruppen || `<p class="klein">Keine offenen Fehler.</p>`}</div>`;
+    <div class="fehler-gruppen">${gruppen || `<p class="klein">Keine offenen Fehler.</p>`}${stand}</div>`;
 }
 
 window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/fehler")) FEHLER.frisch = false; });
@@ -536,6 +559,18 @@ FEHLER.loeschen = async function (id) {
   }
   neuZeichnen();
 };
+
+document.addEventListener("change", async (e) => {
+  const el = e.target.closest?.('[data-aktion="lernstand-zuordnen"]');
+  if (!el) return;
+  try {
+    await api("/api/reader/lernstand", { method: "PATCH", body: { kurs: el.dataset.kurs, id: el.dataset.id, thema: el.value } });
+    FEHLER.lernstand = (await api("/api/reader/lernstand")).kurse;
+  } catch (f) {
+    zeigeToast(f.message);
+  }
+  neuZeichnen();
+});
 
 FEATURES.register({
   id: "reader",

@@ -2151,6 +2151,14 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Seite „Meine Fehler“ */
 .fehler-stand { display: flex; align-items: center; gap: 12px; margin: 0 0 16px; color: var(--muted); }
+.lernstand-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.lernstand-thema { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
+.lernstand-name { font-weight: 600; }
+.lernstand-Schwierigkeiten { color: var(--warn-text); }
+.lernstand-sicher { color: var(--gruen-dunkel); }
+.lernstand-raten { margin-top: 12px; }
+.lernstand-raten ul { list-style: none; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.lernstand-raten li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; }
 .fehler-gruppen { display: flex; flex-direction: column; gap: 20px; }
 .fehler-liste { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
 .fehler-eintrag { position: relative; padding: 14px 0; border-top: 1px solid var(--trenner); }
