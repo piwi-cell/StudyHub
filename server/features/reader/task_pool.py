@@ -49,7 +49,7 @@ class Source(Format):
 
 class Key(Format):
     richtig: list[int]
-    herkunft: Literal["loesungsblatt", "offiziell", "entwurf"]
+    herkunft: Literal["loesungsblatt", "offiziell", "entwurf", "folie"]
     pruefung: Literal["belegt", "ungeprueft"]
     beleg: Source | None = None
     erklaerung: Text

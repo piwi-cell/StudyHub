@@ -231,6 +231,7 @@ const PROBEKLAUSUR = (() => {
     const laufend = v && !v.bewertung;
     const alt = (stand.altklausuren || []).map((exam) => `<article class="kachel glas">
       <h3>${esc(exam.titel)}</h3>
+      ${exam.ki ? '<p class="klein"><b>KI-Übung, keine Klausur.</b> Fragen von der KI zu Folien, Antwort mit Zitat belegt.</p>' : ""}
       <p class="kachel-info">${exam.aufgaben} ${exam.aufgaben === 1 ? "Aufgabe" : "Aufgaben"} · ${exam.belegt} mit belegter Lösung</p>
       <div class="kachel-fuss"><form data-klausur-sonder="alt" data-archiv="${esc(exam.id)}">
         <button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Altklausur üben</button>

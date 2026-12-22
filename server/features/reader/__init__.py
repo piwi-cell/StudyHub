@@ -19,7 +19,18 @@ import app_platform
 import core
 import deps
 from features.contract import Context, CourseView, Feature, FeatureContext
-from features.reader import claude_link, exam_layout, learning, logic, mock_exam, past_exams, radar, sessions, task_pool
+from features.reader import (
+    claude_link,
+    exam_layout,
+    importer,
+    learning,
+    logic,
+    mock_exam,
+    past_exams,
+    radar,
+    sessions,
+    task_pool,
+)
 
 router = APIRouter(dependencies=[deps.api])
 
@@ -346,6 +357,43 @@ def save_past_exam(ctx: FeatureContext, kurs: str, body: past_exams.PastExam) ->
     course = deps.require_course(kurs)
     try:
         return past_exams.save(ctx.data_dir, course, body, deps.mirror_files())
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+class ImportRequest(BaseModel):
+    pfad: str
+    modus: Literal["aufgaben", "folien"]
+    loesung_pfad: str | None = None  # nur „aufgaben“: separate Lösungs-PDF (sonst gleiche PDF)
+    anzahl: int = Field(default=10, ge=3, le=15)  # nur „folien“
+    von: int | None = Field(default=None, ge=1, le=5000)
+    bis: int | None = Field(default=None, ge=1, le=5000)
+
+
+@router.post("/api/reader/aufgaben-import")
+def import_tasks(ctx: FeatureContext, body: ImportRequest) -> dict:
+    """PDF-Einstieg: Aufgaben aus einer Altklausur oder einem Übungsblatt übernehmen („aufgaben“) oder Übungsfragen zu
+    Folien erzeugen („folien“). Blockiert bis zu einigen Minuten, wie jede KI-Anfrage."""
+    path, relative = _target(body.pfad)
+    course = relative.split("/", 1)[0]
+    provider, model = _ai()
+    try:
+        if body.modus == "folien":
+            return importer.import_slides(ctx.data_dir, course, path, relative, body.anzahl, body.von, body.bis,
+                                          deps.mirror_files(), provider, model)
+        files = deps.mirror_files()
+        solution = None
+        if body.loesung_pfad and body.loesung_pfad != body.pfad:
+            solution_path, solution_relative = _target(body.loesung_pfad)
+            if solution_relative.split("/", 1)[0] != course:
+                raise ai.AIError("Die Lösungs-PDF liegt in einem anderen Kurs")
+            solution = (solution_path, solution_relative)
+        elif not body.loesung_pfad:
+            sibling = importer.find_solution(path, files)  # „Klausur 2024 Lösung.pdf“ neben „Klausur 2024.pdf“
+            if sibling:
+                solution = (sibling, core.nfc(sibling.relative_to(core.MIRROR_DIR.resolve()).as_posix()))
+        result = importer.import_tasks(ctx.data_dir, course, path, relative, solution, files, provider, model)
+        return {**result, "loesung": solution[1] if solution else None}
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 

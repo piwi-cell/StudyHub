@@ -29,7 +29,9 @@ TERMS = {"definitheit": ["definitheit", "positivdefinit", "negativdefinit"],
 
 
 def overview(folder, course):
-    exams = core.load_json(folder / past_exams.FILE_NAME, {}).get(course, {})
+    # KI-Übungen aus Folien sind keine Klausuren und sagen nichts über die Häufigkeit
+    exams = {k: e for k, e in core.load_json(folder / past_exams.FILE_NAME, {}).get(course, {}).items()
+             if e.get("art") != "entwurf"}
     stats = learning.summary(folder, course)["themen"]
     rows = {}
     covered = 0
