@@ -822,7 +822,7 @@ def test_learning_state_collects_app_answers_with_guessed_topic_and_allows_corre
     data = client.get("/api/reader/lernstand", params={"kurs": "Statistik"}, headers=AUTH).json()["kurse"][0]
     rows = {r["id"]: r for r in data["themen"]}
     assert rows["p-Wert"]["belegt"]["falsch"] == 1 and rows["p-Wert"]["fragen"] == 1
-    assert rows["p-Wert"]["einschaetzung"] == "gemischt"
+    assert rows["p-Wert"]["einschaetzung"] == "erst ein Ergebnis"
     assert rows["p-Wert"]["vermutet"] == 1  # Thema aus dem Fragetext abgeleitet
     assert rows["ohne Zuordnung"]["belegt"]["richtig"] == 1
     [guess] = data["zuordnen"]
@@ -856,3 +856,14 @@ def test_draft_can_be_renamed_and_removed(doc, fake_ai):
     assert [d["id"] for d in removed.json()["entwuerfe"]] == [second["id"]]
     assert client.delete(f"{draft_url}&id={first['id']}", headers=AUTH).status_code == 404
     assert client.patch(f"{draft_url}&id=x", headers=AUTH, json={"titel": ""}).status_code == 422
+
+
+def test_learning_state_reuses_topics_named_earlier_in_the_same_report():
+    from features.reader import lernstand
+
+    folder = core.APP_DIR / "reader"
+    lernstand.record_results(folder, "Analysis", [
+        {"frage": "Wann ist A positiv definit?", "urteil": "falsch", "thema": "Definitheit"},
+        {"frage": "Definitheit prüfen", "urteil": "falsch"}])
+    row = next(r for r in lernstand.state(folder, "Analysis")["themen"] if r["id"] == "Definitheit")
+    assert row["belegt"]["falsch"] == 2 and row["vermutet"] == 1 and row["einschaetzung"] == "Schwierigkeiten"

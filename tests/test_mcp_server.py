@@ -397,7 +397,7 @@ def test_shared_learning_state_joins_results_and_questions_from_claude():
     assert noted["zuordnung"] == "gegeben" and noted["thema"] == "Hypothesentests"  # vorhandenes Thema wiederverwendet
     state = _call("read_learning_state", {"course": "Statistik I"})
     row = next(r for r in state["themen"] if r["id"] == "Hypothesentests")
-    assert row["belegt"]["falsch"] == 1 and row["fragen"] == 1 and row["einschaetzung"] == "gemischt"
+    assert row["belegt"]["falsch"] == 1 and row["fragen"] == 1 and row["einschaetzung"] == "erst ein Ergebnis"
     assert "H0 gegen H1 unklar" in state["markdown"]
     assert [t["id"] for t in state["themen"]].count("ohne Zuordnung") == 1  # p-Wert-Frage ohne Thema
     assert "Hypothesentests" in _call("read_course_context", {"course": "Statistik I"})["lernstand"]
