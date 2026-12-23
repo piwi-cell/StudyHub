@@ -483,15 +483,21 @@ FEHLER.lernstandKarte = function (k) {
     const beleg = ["richtig", "teilweise", "falsch"].filter((v) => b[v]).map((v) => `${b[v]}× ${v}`).join(", ");
     return `<li class="lernstand-thema"><span class="lernstand-name">${esc(t.name)}</span>
       <span class="pille-klein lernstand-${esc(t.einschaetzung.replace(" ", "-"))}">${esc(t.einschaetzung)}</span>
-      <span class="klein">${beleg ? `belegt: ${beleg}` : "nichts bewertet"}${t.fragen ? ` · gefragt: ${t.fragen}×` : ""}${t.vermutet ? " · Zuordnung teils vermutet" : ""}</span></li>`;
+      <span class="klein">${beleg ? `belegt: ${beleg}` : "nichts bewertet"}${t.fragen ? ` · nachgefragt: ${t.fragen}×` : ""}${t.vermutet ? " · Zuordnung teils vermutet" : ""}</span></li>`;
   };
   const optionen = (aktuell) => ["", ...k.alle_themen].map((t) =>
     `<option value="${esc(t)}" ${t === aktuell ? "selected" : ""}>${esc(t || "ohne Zuordnung")}</option>`).join("");
   const raten = k.zuordnen.length ? `<details class="lernstand-raten"><summary>${anzahl(k.zuordnen.length, "vermutete Zuordnung", "vermutete Zuordnungen")} prüfen</summary>
       <ul>${k.zuordnen.map((z) => `<li><span class="klein">${esc(z.art)}: ${esc(z.text.slice(0, 90))}</span>
         <select data-aktion="lernstand-zuordnen" data-kurs="${esc(k.kurs)}" data-id="${esc(z.id)}" aria-label="Thema ändern">${optionen(z.thema)}</select></li>`).join("")}</ul></details>` : "";
+  const auffrischen = k.auffrischen.length ? `<div class="lernstand-auffrischen"><h3>Zum Auffrischen</h3>
+      <p class="klein">Vorschläge von Claude, freiwillig. Frag dich kurz selbst ab, oder lass dich von Claude abfragen.</p>
+      <ul>${k.auffrischen.map((a) => `<li><span class="lernstand-name">${esc(a.thema)}</span>
+        <span class="klein">${esc(a.frage.slice(0, 90))}${a.grund ? ` · ${esc(a.grund)}` : ""}</span>
+        <button class="knopf-hell" data-aktion="lernstand-gekonnt" data-kurs="${esc(k.kurs)}" data-thema="${esc(a.thema)}">Kann ich schon</button>
+        <button class="knopf-hell" data-aktion="lernstand-gekonnt" data-verwerfen="1" data-kurs="${esc(k.kurs)}" data-thema="${esc(a.thema)}">Nicht nötig</button></li>`).join("")}</ul></div>` : "";
   return `<section class="widget glas">
-      <div class="widget-kopf"><h2>Lernstand ${esc(k.kurs)}</h2></div>
+      <div class="widget-kopf"><h2>Lernstand ${esc(k.kurs)}</h2></div>${auffrischen}
       <ul class="lernstand-liste">${k.themen.map(zeile).join("")}</ul>${raten}</section>`;
 };
 
@@ -584,6 +590,15 @@ FEATURES.register({
     "fehler-ueben": (ds) => FEHLER.ueben(ds.id),
     "fehler-claude": (ds) => { const e = FEHLER.eintrag(ds.id); if (e) claudeOeffnen(e.pfad, e.seite, e.id); },
     "fehler-loeschen": (ds) => FEHLER.loeschen(ds.id),
+    "lernstand-gekonnt": async (ds) => {
+      try {
+        await api("/api/reader/lernstand/gekonnt", { method: "POST", body: { kurs: ds.kurs, thema: ds.thema, verwerfen: !!ds.verwerfen } });
+        FEHLER.lernstand = (await api("/api/reader/lernstand")).kurse;
+      } catch (f) {
+        zeigeToast(f.message);
+      }
+      neuZeichnen();
+    },
     "fehler-erledigte": () => { FEHLER.erledigte = !FEHLER.erledigte; neuZeichnen(); },
     "reader-claude": () => { READER.antwortenLesen(); claudeOeffnen(READER.pfad, READER.seite); },
     "reader-schliessen": () => READER.schliessen(),

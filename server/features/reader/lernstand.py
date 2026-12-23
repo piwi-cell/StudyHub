@@ -3,8 +3,12 @@
 Zwei Quellen, bewusst getrennt:
 - belegt: bewertete Antworten (Probeklausur, Lerneinheit, „Teste mich“, save_study_result). Sie liegen wie bisher in
   `lernereignisse.json` (learning.py), damit Radar, „Heute lernen“ und Wiederholungstermine sie ohne Umbau sehen.
-- vermutet: normale Fragen, die Claude meldet (record_study_question), in `lernstand.json`. Sie sagen nur, wo jemand
-  nachgefragt hat, nicht, was er kann.
+- nachgefragt: normale Fragen, die Claude meldet (record_study_question), in `lernstand.json`. Sie sagen nur, wo jemand
+  nachgefragt hat, nicht, was er kann. Stark oder schwach folgt nur aus belegten Antworten. Zu einem nachgefragten
+  Thema kann ein kurzes Auffrischen vorgeschlagen werden, aber nur, wenn Claude beim Eintragen „Wiederholung sinnvoll“
+  einschätzt (keine feste Regel: eine lange, gründliche Klärung braucht es nicht). Startwerte der Abstände 1, 3, 7, 21
+  Tage aus sessions.DAYS; eine erneute Nachfrage beginnt von vorn, „Kann ich schon“ oder eine richtige Antwort rückt
+  vor, „Nicht nötig“ streicht den Vorschlag. Höchstens DAILY_LIMIT Themen auf einmal.
 Das Thema einer Meldung ist gegeben (Claude), aus dem Fragetext vermutet oder offen; vermutete Zuordnungen sind als
 solche markiert und lassen sich korrigieren. Themen-IDs sind dieselben wie im Aufgabenpool (eine Liste je Kurs).
 """
@@ -15,12 +19,14 @@ from time import time
 from uuid import uuid4
 
 import core
-from features.reader import importer, learning
+from features.reader import importer, learning, sessions
 
 FILE = "lernstand.json"
 MAX_HINTS = 200  # je Kurs; die ältesten fallen heraus
 MAX_NEW_TOPICS = 30  # neue Themen pro Kurs, die nur aus Meldungen entstehen
 UNASSIGNED = "ohne Zuordnung"
+REPEAT = ("sinnvoll", "nicht_noetig")  # Einschätzung von Claude beim Eintragen einer Frage
+DAILY_LIMIT = 3  # höchstens so viele Themen zum Auffrischen auf einmal
 VERDICTS = ("richtig", "teilweise", "falsch", "offen")
 
 
@@ -64,6 +70,38 @@ def resolve(folder: Path, course: str, topic: object = "", context: str = "",
     return (found[0], "vermutet") if len(found) == 1 else ("", "offen")
 
 
+def _recall(data: dict, course: str) -> dict:
+    return data.setdefault(course, {}).setdefault("auffrischen", {})
+
+
+def _advance(recall: dict, topic: str, good: bool) -> None:
+    """Auffrischen nach einem Ergebnis: gekonnt rückt die Abstände (1, 3, 7, 21 Tage) vor, sonst wieder 1 Tag."""
+    entry = recall.get(topic)
+    if not entry:
+        return
+    stage = entry["stufe"] + 1 if good else 0
+    if stage >= len(sessions.DAYS):
+        del recall[topic]
+        return
+    entry.update(stufe=stage, faellig=time() + sessions.DAYS[stage] * 86400)
+
+
+def mark_known(folder: Path, course: str, topic: str, discard: bool = False) -> dict:
+    """„Kann ich schon“: das Auffrischen rückt eine Stufe weiter; discard („nicht nötig“) streicht den Vorschlag.
+    Beides ist kein Ergebnis und keine Bewertung."""
+    file = folder / FILE
+    with core.locked(file):
+        data = core.load_json(file, {})
+        if topic not in _recall(data, course):
+            raise KeyError(topic)
+        if discard:
+            del data[course]["auffrischen"][topic]
+        else:
+            _advance(data[course]["auffrischen"], topic, True)
+        core.save_json(file, data)
+    return {"ok": True}
+
+
 def record_results(folder: Path, course: str, items: list[dict]) -> None:
     """Bewertete Antworten außerhalb der Probeklausur: items [{frage, urteil, thema?, quelle?}] → belegt."""
     if not items:
@@ -85,20 +123,35 @@ def record_results(folder: Path, course: str, items: list[dict]) -> None:
         for row in rows:
             events[f"ext-{uuid4().hex[:12]}"] = row
         core.save_json(path, data)
+    graded = [(r["themen"][0], r["urteil"]) for r in rows if r["themen"] and r["urteil"] != "offen"]
+    if graded:  # eine bewertete Antwort zählt als Auffrischen des Themas
+        file = folder / FILE
+        with core.locked(file):
+            state_data = core.load_json(file, {})
+            for topic, verdict in graded:
+                _advance(_recall(state_data, course), topic, verdict == "richtig")
+            core.save_json(file, state_data)
 
 
 def record_question(folder: Path, course: str, question: str, topic: str = "", difficulty: str = "",
-                    path: str = "", page: int | None = None) -> dict:
+                    path: str = "", page: int | None = None, repeat: str = "", reason: str = "") -> dict:
     """Eine normale Frage aus dem Chat: Hinweis (vermutet), kein Beleg für Können oder Nichtkönnen."""
     thema, how = resolve(folder, course, topic, f"{question} {difficulty}")
     hint = {"id": uuid4().hex[:12], "zeit": time(), "frage": str(question)[:300], "thema": thema, "zuordnung": how,
-            "schwierigkeit": str(difficulty)[:300], "pfad": path[:300], "seite": page}
+            "schwierigkeit": str(difficulty)[:300], "pfad": path[:300], "seite": page,
+            "wiederholung": repeat if repeat in REPEAT else "", "grund": str(reason)[:200]}
     file = folder / FILE
     with core.locked(file):
         data = core.load_json(file, {})
         hints = data.setdefault(course, {}).setdefault("hinweise", [])
         hints.append(hint)
         del hints[:-MAX_HINTS]
+        recall = _recall(data, course)
+        # Nur ein Vorschlag von Claude („sinnvoll“) oder eine erneute Nachfrage zu einem schon vorgemerkten Thema
+        # macht das Thema zum Auffrischen fällig; keine feste Regel. Die Abstände beginnen dann von vorn.
+        if thema and (hint["wiederholung"] == "sinnvoll" or thema in recall):
+            recall[thema] = {"stufe": 0, "faellig": time() + sessions.DAYS[0] * 86400, "frage": hint["frage"],
+                             "grund": hint["grund"] or recall.get(thema, {}).get("grund", "")}
         core.save_json(file, data)
     return hint
 
@@ -129,7 +182,7 @@ def _topic_rows(folder: Path, course: str) -> dict:
         elif n:
             row["einschaetzung"] = "gemischt"
         elif row["fragen"]:
-            row["einschaetzung"] = "nur gefragt"
+            row["einschaetzung"] = "neu nachgefragt"
         else:
             row["einschaetzung"] = "offen"
     return rows
@@ -138,7 +191,7 @@ def _topic_rows(folder: Path, course: str) -> dict:
 def state(folder: Path, course: str) -> dict:
     rows = [r for r in _topic_rows(folder, course).values()
             if r["id"] != UNASSIGNED or r["fragen"] or any(r["belegt"].values())]
-    order = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "nur gefragt": 3, "sicher": 4, "offen": 5}
+    order = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "neu nachgefragt": 3, "sicher": 4, "offen": 5}
     rows.sort(key=lambda r: (order[r["einschaetzung"]], r["id"] == UNASSIGNED, r["name"]))
     events = core.load_json(folder / learning.FILE, {}).get(course, {})
     check = [{"id": f"ereignis:{k}", "art": "Antwort", "text": e.get("frage") or "", "thema": (e["themen"] or [""])[0],
@@ -146,16 +199,21 @@ def state(folder: Path, course: str) -> dict:
     check += [{"id": f"frage:{h['id']}", "art": "Frage", "text": h["frage"], "thema": h["thema"], "zeit": h["zeit"]}
               for h in _hints(folder, course) if h["zuordnung"] == "vermutet"]
     check.sort(key=lambda c: -c["zeit"])
-    result = {"kurs": course, "themen": rows, "zuordnen": check[:15],
+    due = sorted(({"thema": t, "frage": e["frage"], "grund": e.get("grund", ""), "stufe": e["stufe"],
+                   "faellig": e["faellig"]}
+                  for t, e in core.load_json(folder / FILE, {}).get(course, {}).get("auffrischen", {}).items()
+                  if e["faellig"] <= time()), key=lambda e: e["faellig"])
+    result = {"kurs": course, "themen": rows, "zuordnen": check[:15], "auffrischen": due[:DAILY_LIMIT],
               "alle_themen": [t for t in known_topics(folder, course)]}
     result["markdown"] = markdown(result, _hints(folder, course))
     return result
 
 
 def markdown(data: dict, hints: list[dict]) -> str:
-    """Kurzfassung für Claude und Mensch. „belegt“ = bewertete Antworten, „gefragt“ = nur Hinweis."""
+    """Kurzfassung für Claude und Mensch. „belegt“ = bewertete Antworten, „nachgefragt“ = nur Hinweis."""
     lines = [f"# Lernstand {data['kurs']}", "",
-             "Belegt = bewertete Antworten. Gefragt = Fragen im Chat, kein Beleg für Können. "
+             "Belegt = bewertete Antworten. Nachgefragt = Fragen im Chat: Zeichen von Neugier, kein Beleg für "
+             "Können oder Nichtkönnen. "
              "„(Zuordnung vermutet)“ = Thema aus dem Text abgeleitet."]
     for row in data["themen"]:
         b = row["belegt"]
@@ -165,14 +223,20 @@ def markdown(data: dict, hints: list[dict]) -> str:
         if row["geraten"]:
             parts.append(f"{row['geraten']}× geraten")
         if row["fragen"]:
-            parts.append(f"gefragt: {row['fragen']}×")
+            parts.append(f"nachgefragt: {row['fragen']}×")
         flag = " (Zuordnung teils vermutet)" if row["vermutet"] else ""
         detail = f" ({'; '.join(parts)})" if parts else ""
         lines.append(f"- **{row['name']}** – {row['einschaetzung']}{detail}{flag}")
         for hint in [h for h in hints if (h["thema"] or UNASSIGNED) == row["id"] and h["schwierigkeit"]][-2:]:
-            lines.append(f"  - Schwierigkeit laut Chat: {hint['schwierigkeit']} (Frage: {hint['frage'][:100]})")
+            lines.append(f"  - Zuletzt nachgefragt, noch unklar: {hint['schwierigkeit']} "
+                         f"(Frage: {hint['frage'][:100]})")
     if len(lines) == 3:
         lines.append("- Noch keine Daten.")
+    if data["auffrischen"]:
+        lines += ["", "Zum Auffrischen vorgeschlagen (freiwillig; kurze Selbsttest-Frage, erst die Antwort "
+                      "zählt als Ergebnis):"]
+        lines += [f"- {e['thema']} (nachgefragt: {e['frage'][:80]}){' – ' + e['grund'] if e['grund'] else ''}"
+                  for e in data["auffrischen"]]
     return "\n".join(lines)
 
 

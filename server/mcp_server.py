@@ -796,9 +796,12 @@ def save_study_result(
 def read_learning_state(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
     """Gemeinsamer Lernstand eines Kurses nach Thema: belegt (bewertete Antworten aus StudyHub
     und aus save_study_result) getrennt von gefragt (normale Fragen aus dem Chat, kein Beleg für Können), mit
-    Einschätzung je Thema und kurzem Markdown. Zuordnungen mit „vermutet“ sind abgeleitet und können falsch sein.
-    alle_themen ist die Themenliste des Kurses: Nutze diese Namen bei save_study_result (thema) und
-    record_study_question, statt neue zu erfinden."""
+    Einschätzung je Thema und kurzem Markdown. Stark oder schwach folgt nur aus bewerteten Antworten; Nachfragen sind
+    neutral oder positiv zu behandeln (Neugier, frisch Gelerntes), nie als Schwäche. „auffrischen“ nennt Themen, zu
+    denen du ein Auffrischen vorgeschlagen hast und die jetzt dran sind: stelle bei Gelegenheit eine kurze
+    Selbsttest-Frage und melde die bewertete Antwort mit save_study_result (thema). Erst sie zählt als Ergebnis.
+    Zuordnungen mit „vermutet“ sind abgeleitet und können falsch sein. alle_themen ist die Themenliste des Kurses:
+    Nutze diese Namen bei save_study_result (thema) und record_study_question, statt neue zu erfinden."""
     from features.reader import lernstand
 
     name = _course_name(course)
@@ -811,13 +814,23 @@ def record_study_question(
     question: Annotated[str, Field(min_length=1, max_length=300, description="Was die Person gefragt hat, knapp")],
     topic: Annotated[str, Field(max_length=80, description="Thema, bevorzugt aus alle_themen von "
                                 "read_learning_state; leer, wenn unklar")] = "",
-    difficulty: Annotated[str, Field(max_length=300, description="Wobei die Person Schwierigkeiten zeigt, z. B. "
-                                     "„Unterschied A und B unklar“; nur, was die Frage wirklich nahelegt")] = "",
+    difficulty: Annotated[str, Field(max_length=300, description="Was noch unklar sein könnte, z. B. "
+                                     "„Unterschied A und B“; nur, was die Frage wirklich nahelegt")] = "",
     path: Annotated[str, Field(description="Dokument wie in list_files, falls die Frage zu einem gehört")] = "",
     page: Annotated[int | None, Field(ge=1, le=5000)] = None,
+    repeat: Annotated[Literal["sinnvoll", "nicht_noetig", ""], Field(description=
+                      "Deine Einschätzung aus der Situation: sinnvoll = nur kurz nachgefragt oder erneut gefragt, ein "
+                      "kurzes Auffrischen später hilft; nicht_noetig = ausführlich und gründlich geklärt; leer = "
+                      "unklar (dann wird nichts vorgeschlagen)")] = "",
+    reason: Annotated[str, Field(max_length=200, description="Ein kurzer Grund für repeat, z. B. „nur kurz "
+                                 "nachgefragt“ oder „ausführlich geklärt“")] = "",
 ) -> dict:
-    """Merkt eine normale Frage der Person im Lernstand (nur auf Wunsch oder nach vereinbartem Mitführen). Eine Frage
-    ist ein Hinweis, kein Beleg für Nichtkönnen; bewertete Übungsaufgaben gehören in save_study_result."""
+    """Merkt eine inhaltliche Fachfrage der Person im Lernstand. Trage solche Fragen grundsätzlich ein, ohne jedes Mal
+    zu fragen, außer die Person möchte es nicht; keine organisatorischen Fragen wie Termine oder Bedienung. Eine Frage
+    ist ein Zeichen von Neugier (etwas Neues gelernt), kein Beleg für Nichtkönnen. Ob später ein kurzes Auffrischen
+    sinnvoll ist, schätzt du aus der Situation ein (repeat, reason); StudyHub zeigt es nur als freiwilligen,
+    wegklickbaren Vorschlag, mit Startwerten von 1, 3, 7, 21 Tagen. Bewertete Übungsaufgaben gehören in
+    save_study_result."""
     from features.reader import lernstand
 
     name = _course_name(course)
@@ -826,9 +839,11 @@ def record_study_question(
         _, relative = _resolve(path)
         if relative.split("/", 1)[0] != name:
             raise ToolError(f"Das Dokument gehört nicht zum Kurs „{name}“")
-    hint = lernstand.record_question(core.APP_DIR / "reader", name, question, topic, difficulty, relative, page)
+    hint = lernstand.record_question(core.APP_DIR / "reader", name, question, topic, difficulty, relative, page,
+                                     repeat, reason)
     core.log(f"MCP: Frage zu {name} im Lernstand vermerkt")
     return {"thema": hint["thema"] or "ohne Zuordnung", "zuordnung": hint["zuordnung"],
+            "auffrischen_vorgemerkt": bool(hint["thema"] and hint["wiederholung"] == "sinnvoll"),
             "hinweis": _reader_note() or "In StudyHub unter „Meine Fehler“ › Lernstand sichtbar und korrigierbar."}
 
 

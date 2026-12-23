@@ -205,6 +205,21 @@ def correct_learning_state(ctx: FeatureContext, body: TopicAssignment) -> dict:
         raise HTTPException(404, "Eintrag nicht gefunden") from None
 
 
+class KnownTopic(BaseModel):
+    kurs: str
+    thema: str = Field(max_length=80)
+    verwerfen: bool = False  # „Nicht nötig“: Vorschlag streichen statt vorrücken
+
+
+@router.post("/api/reader/lernstand/gekonnt")
+def topic_known(ctx: FeatureContext, body: KnownTopic) -> dict:
+    """„Kann ich schon“ rückt das vorgeschlagene Auffrischen vor (1, 3, 7, 21 Tage), „Nicht nötig“ streicht es."""
+    try:
+        return lernstand.mark_known(ctx.data_dir, deps.require_course(body.kurs), body.thema, body.verwerfen)
+    except KeyError:
+        raise HTTPException(404, "Nichts zum Auffrischen") from None
+
+
 @router.post("/api/reader/claude")
 def discuss_with_claude(ctx: FeatureContext, body: ClaudeRequest) -> dict:
     """Öffnet Claude Desktop mit einem neuen Chat (Kurs, Dokument, Seite, optional ein Fehler im Eingabefeld).
