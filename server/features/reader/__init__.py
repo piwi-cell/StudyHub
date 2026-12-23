@@ -24,6 +24,7 @@ from features.reader import (
     exam_layout,
     importer,
     learning,
+    lernplan_link,
     lernstand,
     logic,
     mock_exam,
@@ -34,6 +35,7 @@ from features.reader import (
 )
 
 router = APIRouter(dependencies=[deps.api])
+lernplan_link.register()  # Schrittarten und Belege für den Lernplan (server/lernplan.py)
 
 
 class QuestionsRequest(BaseModel):
