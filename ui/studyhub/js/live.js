@@ -463,6 +463,7 @@ async function klausurSpeichern(modulId, datum) {
     await api("/api/studyhub/klausur", { method: "PATCH", body: { kurs: d.kurs, datum: datum || null } });
     LIVE.klausurEdit = null;
     await LIVE.laden();
+    LERNPLAN.neu(d.kurs); // Plan rechnet ab dem neuen Termin
     neuZeichnen();
     zeigeToast(datum ? "Klausurtermin gespeichert" : "Klausurtermin entfernt");
   } catch (fehler) {

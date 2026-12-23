@@ -820,6 +820,7 @@ function tabDokumenteLernplan(m, d) {
             aria-label="Projektpaket im Finder zeigen" title="Projektpaket im Finder zeigen">${icon("ordner", 18)}</button>
         </div>
       </div>
+      ${kacheln ? LERNPLAN.karte(m, d) : ""}
       ${gruppen}${leer}${nurNeu ? "" : ausgeblendet}
       ${zustand.auswahlModus && !kacheln ? auswahlLeiste() : ""}
     </div>`;

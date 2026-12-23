@@ -43,6 +43,7 @@ import features  # noqa: E402
 import goodnotes  # noqa: E402
 import ilias_vpn  # noqa: E402
 import integrations  # noqa: E402
+import lernplan  # noqa: E402
 import library  # noqa: E402
 import markdown_docs  # noqa: E402
 import ordnung  # noqa: E402
@@ -943,6 +944,53 @@ def studyhub_klausur(body: KlausurUpdate) -> dict:
     except ValueError as error:
         raise HTTPException(400, str(error)) from None
     return {"ok": True}
+
+
+class LernplanSettings(BaseModel):
+    kurs: str
+    vorlauf: int | None = None  # Tage; leer = Strategie oder Startwert
+    angaben: list[dict] = Field(default_factory=list, max_length=lernplan.MAX_ANGABEN)
+
+
+class LernplanStrategy(BaseModel):
+    kurs: str
+    pfad: str
+
+
+@app.get("/api/lernplan", dependencies=[api])
+def lernplan_get(kurs: str) -> dict:
+    """Lernplan eines Kurses rückwärts vom Klausurtermin (Strategie, Schritte, Belege)."""
+    return lernplan.plan(_course(kurs), active=features.active_ids())
+
+
+@app.put("/api/lernplan", dependencies=[api])
+def lernplan_put(body: LernplanSettings) -> dict:
+    """Vorlauf und eigene Angaben zur Klausur (mit Status) speichern."""
+    try:
+        lernplan.settings(_course(body.kurs), body.vorlauf, body.angaben)
+    except ValueError as error:
+        raise HTTPException(400, str(error)) from None
+    return lernplan.plan(body.kurs, active=features.active_ids())
+
+
+@app.post("/api/lernplan/strategie", dependencies=[api])
+def lernplan_strategy(body: LernplanStrategy) -> dict:
+    """Aus einer Lernstrategie-Datei (Kurs oder „Allgemein“) die Schritte des Plans ableiten."""
+    config = core.load_config()
+    provider = ai_provider(config)
+    try:
+        lernplan.strategy_from_file(_course(body.kurs), body.pfad, provider, provider_model(config, provider),
+                                    features.active_ids())
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return lernplan.plan(body.kurs, active=features.active_ids())
+
+
+@app.delete("/api/lernplan/strategie", dependencies=[api])
+def lernplan_strategy_remove(kurs: str, alle: bool = False) -> dict:
+    """Abgeleitete Strategie entfernen (zurück zu „alle Kurse“ bzw. zum Startwert)."""
+    lernplan.clear_strategy(lernplan.GLOBAL if alle else _course(kurs))
+    return lernplan.plan(_course(kurs), active=features.active_ids())
 
 
 _course = deps.require_course

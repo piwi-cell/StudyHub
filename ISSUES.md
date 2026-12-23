@@ -724,3 +724,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Anzeige „Lernstand“ auf „Meine Fehler“, kurzes Markdown für Claude (auch in `read_course_context`).
 - [x] Nachfragen neutral/positiv („neu nachgefragt“), nie Schwäche; Folgeschritt (Wunsch Michael 22.12.): Auffrischen nach 1, 3, 7, 21 Tagen, erneute Nachfrage beginnt von vorn, „Kann ich schon“, höchstens 3 Themen.
 - [ ] Am Mac prüfen: ruft Claude Desktop `save_study_result`/`record_study_question` zuverlässig auf; Themenliste sinnvoll (~15)?
+
+
+### H70 · Lernplan ab Klausurtermin (kursunabhängig, aus Lernstrategie)
+**Branch:** `claude/project-thread-3tv9vj` · Wunsch Michael 22.12.
+
+- [x] Engine `server/lernplan.py`: rechnet rückwärts vom Klausurtermin (Startwert 28 Tage Vorlauf, änderbar); Schritte, Anteile und Termin kommen aus einer Strategie, Startwert Stoff → Aufgaben → Altklausuren → Fehler.
+- [x] Lernstrategie hochladen (Kurs oder „Allgemein“) → „Plan daraus erstellen“: nur Schritte mit wörtlichem Zitat aus dem Text, Status „Erfahrungsbericht“, nie „belegt“.
+- [x] Neue Bausteine melden Schrittarten (`register_signal`) und Belege (`register_evidence`), ohne die Engine zu ändern; Reader macht es für Aufgaben, Altklausuren, Fehler.
+- [x] Belegt/Erfahrungsbericht/vermutet/unbekannt je Angabe; ohne belegtes Format oder belegte Schwerpunkte übt der Plan breit.
+- [x] Karte „Lernplan“ im Tab „Dokumente“ der Kurse (nur bei eingetragenem Termin mit Phasen).
+- [ ] Am Mac prüfen: Lernstrategie ablegen → Plan erstellen mit echter KI; Strategic and International Management (06.02.).
