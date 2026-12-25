@@ -5,7 +5,8 @@ Zwei Wege, strikt getrennt gekennzeichnet:
 - `aufgaben`: Eine Altklausur oder ein Übungsblatt enthält die Aufgaben schon. Die KI gibt sie wörtlich wieder, der
   Server prüft jede Aufgabe gegen den PDF-Text der angegebenen Seite (nicht auffindbare werden verworfen). Eine Lösung
   gilt nur als belegt, wenn ihr Zitat auf der genannten Seite der Lösungs-PDF (oder derselben PDF) wörtlich steht.
-  Ohne Beleg bleibt die Aufgabe unbewertet (wie bei jedem Import ohne Schlüssel).
+  Lösungstabellen („1.1 C“) liest der Server selbst, ohne KI. Ohne Beleg bleibt die Aufgabe unbewertet (wie bei jedem
+  Import ohne Schlüssel). Ein gemeinsamer Fall- oder Einleitungstext steht einmal als Gruppe vor seinen Teilfragen.
 - `folien`: Die KI erfindet Übungsfragen zu Vorlesungsfolien. Das ist keine Klausur: Die Aufgaben liegen als Klausur der
   Art „entwurf“ ab, zählen nicht im Klausur-Radar und tragen die Herkunft „folie“. Eine Frage bleibt nur, wenn ihr Zitat
   wörtlich auf der genannten Folie steht.
@@ -25,6 +26,9 @@ import markdown_docs
 from features.reader import logic, past_exams
 
 CHUNK_CHARS = 8000  # Eingabe je Anfrage beim Übernehmen: Die Ausgabe gibt den Text wörtlich wieder
+BEFORE_CHARS = 6000  # so viel Text davor geht als Kontext mit: Der Falltext steht oft Seiten vor der Teilfrage
+CONTEXT_LIMIT = 5000  # Zeichen eines gemeinsamen Vorspanns (task_pool.Group)
+MIN_TABLE_ROWS = 3  # ab so vielen Zeilen „1.1 C“ auf einer Seite gilt sie als Lösungstabelle
 FOLIEN_CHARS = 40_000  # Material für eine Fragerunde zu Folien
 MIN_QUOTE = 20  # so viele Zeichen (ohne Sonderzeichen) braucht ein Zitat mindestens
 QUESTION_COVER = 0.7  # Anteil der Aufgabe, der auf der Seite stehen muss (PDF-Text weicht bei Formeln ab)
@@ -36,13 +40,19 @@ SYSTEM = (
 )
 TASKS_SCHEMA = {
     "type": "object",
-    "properties": {"aufgaben": {"type": "array", "items": {
-        "type": "object",
-        "properties": {"nummer": {"type": "string"}, "seite": {"type": "integer"}, "frage": {"type": "string"},
-                       "optionen": {"type": "array", "items": {"type": "string"}}, "punkte": {"type": "number"},
-                       "thema": {"type": "string"}},
-        "required": ["nummer", "seite", "frage", "optionen", "punkte", "thema"], "additionalProperties": False}}},
-    "required": ["aufgaben"],
+    "properties": {
+        "vorspanne": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"kennung": {"type": "string"}, "seite": {"type": "integer"}, "text": {"type": "string"}},
+            "required": ["kennung", "seite", "text"], "additionalProperties": False}},
+        "aufgaben": {"type": "array", "items": {
+            "type": "object",
+            "properties": {"nummer": {"type": "string"}, "seite": {"type": "integer"}, "vorspann": {"type": "string"},
+                           "frage": {"type": "string"}, "optionen": {"type": "array", "items": {"type": "string"}},
+                           "punkte": {"type": "number"}, "thema": {"type": "string"}},
+            "required": ["nummer", "seite", "vorspann", "frage", "optionen", "punkte", "thema"],
+            "additionalProperties": False}}},
+    "required": ["vorspanne", "aufgaben"],
     "additionalProperties": False,
 }
 KEYS_SCHEMA = {
@@ -101,7 +111,8 @@ def read_pages(path: Path, relative: str) -> dict[int, str]:
 
 
 def chunks(pages: dict[int, str]) -> list[tuple[list[int], str]]:
-    """Seitengruppen bis CHUNK_CHARS; die nächste Seite hängt als reiner Kontext an (Aufgaben über Seitenwechsel)."""
+    """Seitengruppen bis CHUNK_CHARS; Seiten davor (bis BEFORE_CHARS) und die nächste hängen als reiner Kontext an
+    (Falltext vor der Teilfrage, Aufgaben über Seitenwechsel)."""
     numbers = sorted(pages)
     groups, current, size = [], [], 0
     for number in numbers:
@@ -115,6 +126,12 @@ def chunks(pages: dict[int, str]) -> list[tuple[list[int], str]]:
     result = []
     for group in groups:
         blocks = [f"<seite n=\"{n}\">\n{pages[n]}\n</seite>" for n in group]
+        size = 0
+        for n in reversed([n for n in numbers if n < group[0]]):
+            size += len(pages[n])
+            if size > BEFORE_CHARS:
+                break
+            blocks.insert(0, f"<seite n=\"{n}\" nur_kontext=\"ja\">\n{pages[n]}\n</seite>")
         after = next((n for n in numbers if n > group[-1]), None)
         if after:
             blocks.append(f"<seite n=\"{after}\" nur_kontext=\"ja\">\n{pages[after]}\n</seite>")
@@ -162,8 +179,11 @@ def extract_tasks(pages: dict[int, str], known_topics: list[str], provider: str,
     for group, material in chunks(pages):
         prompts.append(
             f"{material}\n\nGib alle Aufgaben wieder, die auf den Seiten {group[0]} bis {group[-1]} BEGINNEN (nicht "
-            f"auf Seiten mit nur_kontext). Jede Teilfrage ist eine eigene Aufgabe (z. B. 3.1, 3.2); steht ein "
-            f"gemeinsamer Vorspann davor, hänge ihn wörtlich an jede Teilfrage an. „frage“ ist der Aufgabentext "
+            f"auf Seiten mit nur_kontext). Jede Teilfrage ist eine eigene Aufgabe (z. B. 3.1, 3.2). Gilt ein "
+            f"Fall- oder Einleitungstext für mehrere Teilfragen, steht er genau einmal in „vorspanne“: „kennung“ frei "
+            f"gewählt, „seite“ ist die Seite, auf der er beginnt (auch eine mit nur_kontext), „text“ wörtlich und "
+            f"vollständig samt Tabellen. Die Teilfragen nennen die Kennung in „vorspann“ (sonst leer) und wiederholen "
+            f"den Text nicht. „frage“ ist der Aufgabentext der Teilfrage "
             f"wörtlich und vollständig (Formeln und Tabellen als Text), ohne die Antwortmöglichkeiten. „optionen“: "
             f"die Antwortmöglichkeiten wörtlich ohne Buchstaben vorneweg, in Reihenfolge, bei offenen Aufgaben eine "
             f"leere Liste. „seite“: Seite, auf der die Aufgabe beginnt. „punkte“: Punkte laut Text, sonst 0. "
@@ -172,6 +192,8 @@ def extract_tasks(pages: dict[int, str], known_topics: list[str], provider: str,
     found, dropped = [], 0
     index = {number: grams(text) for number, text in pages.items()}
     for group_output, (group, _) in zip(_parallel(prompts, TASKS_SCHEMA, provider, model), chunks(pages), strict=True):
+        intros = {item["kennung"]: item for item in group_output.get("vorspanne") or []
+                  if isinstance(item, dict) and isinstance(item.get("kennung"), str)}
         for item in group_output.get("aufgaben") or []:
             if not isinstance(item, dict):
                 dropped += 1
@@ -187,11 +209,53 @@ def extract_tasks(pages: dict[int, str], known_topics: list[str], provider: str,
                     or coverage(whole, source) < QUESTION_COVER):
                 dropped += 1
                 continue
+            intro = None
+            if item.get("vorspann"):
+                intro = _intro(intros.get(item["vorspann"]), page, index)
+                if not intro:  # ohne belegten Falltext ist die Teilfrage nicht lösbar
+                    dropped += 1
+                    continue
             points = item.get("punkte")
-            found.append({"nummer": number, "seite": page, "frage": question, "optionen": options,
+            found.append({"vorspann": intro, "nummer": number, "seite": page, "frage": question, "optionen": options,
                           "punkte": float(points) if isinstance(points, (int, float)) and points > 0 else None,
                           "thema": _topic(item.get("thema"))})
     return unique(found), dropped
+
+
+def _intro(item: dict | None, page: int, index: dict[int, set[str]]) -> dict | None:
+    """Gemeinsamer Vorspann einer Teilfrage, wenn er zwischen seiner Seite und der Teilfrage im PDF-Text steht."""
+    start = item.get("seite") if item else None
+    text = _text(item.get("text"), 20_000) if item else ""
+    if not isinstance(start, int) or start not in index or start > page or not text:
+        return None
+    own, covered, used, best = grams(text), set(), [], 0.0
+    for number in range(start, page + 1):
+        covered |= index.get(number, set())
+        share = len(own & covered) / len(own) if own else 0.0
+        if not used or share > best + 0.05:  # Seiten ohne eigenen Beitrag gehören nicht zum Vorspann
+            used.append(number)
+            best = share
+    if best < QUESTION_COVER:
+        return None
+    if len(text) > CONTEXT_LIMIT:
+        text = text[:CONTEXT_LIMIT - 40].rstrip() + " … (gekürzt, siehe PDF)"
+    return {"text": text, "seiten": used}
+
+
+def group_intros(tasks: list[dict]) -> list[dict]:
+    """Gleiche Vorspanne zu Gruppen (past_exams.gruppen) zusammenfassen; setzt „gruppe_id“ an den Aufgaben."""
+    groups = []
+    for task in tasks:
+        intro = task.get("vorspann")
+        if not intro:
+            continue
+        same = next((g for g in groups if g["seiten"][0] == intro["seiten"][0]
+                     and coverage(intro["text"], grams(g["kontext"])) >= 0.9), None)
+        if not same:
+            same = {"id": f"v{len(groups) + 1}", "kontext": intro["text"], "seiten": intro["seiten"]}
+            groups.append(same)
+        task["gruppe_id"] = same["id"]
+    return groups
 
 
 def unique(tasks: list[dict]) -> list[dict]:
@@ -208,11 +272,56 @@ def unique(tasks: list[dict]) -> list[dict]:
     return result[:past_exams.MAX_TASKS]
 
 
-def extract_keys(tasks: list[dict], pages: dict[int, str], provider: str, model: str | None) -> dict[str, dict]:
-    """Nummer → belegte Lösung. Ein Zitat muss wörtlich auf der genannten Seite stehen."""
-    choice = [t for t in tasks if t["optionen"]]
+ROW = re.compile(r"\s*(?:aufgabe\s+)?(\d+(?:\.\d+)*[a-z]?)[.):]?\s+([A-J](?:\s+[A-J])*)\s*", re.I)
+VERSION = re.compile(r"(?:version|variante|gruppe)\s+([A-J])\b", re.I)
+FILE_VERSION = re.compile(r"(?:^|[\s_-])(?:version|variante|gruppe)?[\s_-]?([A-J])$", re.I)
+
+
+def _number(value: str) -> str:
+    return re.sub(r"^aufgabe|[^a-z0-9.]", "", value.casefold()).strip(".")
+
+
+def table_keys(tasks: list[dict], pages: dict[int, str], name: str = "") -> dict[str, dict]:
+    """Lösungen aus einer Tabelle wie „1.1 C“ oder „1.1 C B“ (eine Spalte je Klausurversion). Weichen die Spalten
+    voneinander ab, zählt nur die Spalte der Version im Dateinamen der Klausur; sonst bleibt die Aufgabe offen."""
+    file_version = FILE_VERSION.search(name)
+    choice = {_number(t["nummer"]): t for t in tasks if t["optionen"]}
+    found, conflicts = {}, set()
+    for page, text in pages.items():
+        rows, versions = [], []
+        for line in text.splitlines():
+            if match := ROW.fullmatch(line):
+                rows.append((_number(match[1]), match[2].upper().split(), versions))
+            elif len(columns := [v.upper() for v in VERSION.findall(line)]) > 1:
+                versions = columns
+        if len(rows) < MIN_TABLE_ROWS:
+            continue
+        for number, letters, columns in rows:
+            task = choice.get(number)
+            if len(set(letters)) == 1:
+                letter = letters[0]
+            elif file_version and len(columns) == len(letters) and columns.count(file_version[1].upper()) == 1:
+                letter = letters[columns.index(file_version[1].upper())]
+            else:
+                continue
+            position = ord(letter) - ord("A")
+            if not task or position >= len(task["optionen"]):
+                continue
+            key = {"richtig": [position], "loesungsweg": f"Laut Lösungstabelle (Seite {page}): Antwort {letter}.",
+                   "seite": page, "erklaerung_von": "quelle"}
+            if found.setdefault(task["nummer"], key)["richtig"] != key["richtig"]:
+                conflicts.add(task["nummer"])  # zwei Tabellen widersprechen sich: lieber ohne Lösung
+    return {number: key for number, key in found.items() if number not in conflicts}
+
+
+def extract_keys(tasks: list[dict], pages: dict[int, str], provider: str, model: str | None,
+                 name: str = "") -> dict[str, dict]:
+    """Nummer → belegte Lösung: zuerst aus Lösungstabellen, den Rest sucht die KI. Deren Zitat muss wörtlich auf der
+    genannten Seite stehen. name: Dateiname der Klausur ohne Endung (für die Version)."""
+    keys = table_keys(tasks, pages, name)
+    choice = [t for t in tasks if t["optionen"] and t["nummer"] not in keys]
     if not choice:
-        return {}
+        return keys
     listing = "\n".join(
         f"- {t['nummer']}: {t['frage'][:240]} | " + " ; ".join(f"{i}) {o[:80]}" for i, o in enumerate(t["optionen"]))
         for t in choice)
@@ -226,7 +335,6 @@ def extract_keys(tasks: list[dict], pages: dict[int, str], provider: str, model:
         for _, material in chunks(pages)]
     index = {number: grams(text) for number, text in pages.items()}
     by_number = {t["nummer"]: t for t in choice}
-    keys = {}
     for output in _parallel(prompts, KEYS_SCHEMA, provider, model):
         for item in output.get("loesungen") or []:
             task = by_number.get(item.get("nummer")) if isinstance(item, dict) else None
@@ -283,12 +391,13 @@ def import_tasks(data_dir: Path, course: str, path: Path, relative: str, solutio
                          "Ist es ein Foliensatz, hilft „Übungsfragen aus Folien“.")
     solution_path, solution_relative = solution or (path, relative)
     key_pages = pages if solution is None else read_pages(solution_path, solution_relative)
-    keys = extract_keys(tasks, key_pages, provider, model)
+    keys = extract_keys(tasks, key_pages, provider, model, Path(relative).stem)
+    groups = group_intros(tasks)
     questions = []
     for task in tasks:
         key = keys.get(task["nummer"])
         question = {"nummer": task["nummer"], "seite": task["seite"], "frage": task["frage"],
-                    "optionen": task["optionen"], "punkte": task["punkte"]}
+                    "optionen": task["optionen"], "punkte": task["punkte"], "gruppe_id": task.get("gruppe_id")}
         if task["thema"]:
             question["themen"] = [{"thema_id": task["thema"], "von": "ki", "status": "vorschlag"}]
         if key:
@@ -296,7 +405,8 @@ def import_tasks(data_dir: Path, course: str, path: Path, relative: str, solutio
                                    **key}
         questions.append(question)
     exam = past_exams.PastExam.model_validate(
-        {"id": exam_id, "titel": Path(relative).stem[:200], "pfad": relative, "aufgaben": questions})
+        {"id": exam_id, "titel": Path(relative).stem[:200], "pfad": relative, "gruppen": groups,
+         "aufgaben": questions})
     past_exams.save(data_dir, course, exam, files)
     return {"id": exam_id, "titel": exam.titel, "aufgaben": len(tasks), "belegt": len(keys), "verworfen": dropped,
             "altklausuren": past_exams.listing(data_dir, course)}
