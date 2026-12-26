@@ -813,7 +813,8 @@ def record_study_question(
     course: Annotated[str, Field(description="Kursname wie in list_courses")],
     question: Annotated[str, Field(min_length=1, max_length=300, description="Was die Person gefragt hat, knapp")],
     topic: Annotated[str, Field(max_length=80, description="Thema, bevorzugt aus alle_themen von "
-                                "read_learning_state; leer, wenn unklar")] = "",
+                                "read_learning_state; passt keins, ein kurzes neues Fachthema (1 bis 4 "
+                                "Wörter). Bei repeat=sinnvoll nötig, sonst leer, wenn unklar")] = "",
     difficulty: Annotated[str, Field(max_length=300, description="Was noch unklar sein könnte, z. B. "
                                      "„Unterschied A und B“; nur, was die Frage wirklich nahelegt")] = "",
     path: Annotated[str, Field(description="Dokument wie in list_files, falls die Frage zu einem gehört")] = "",
@@ -839,7 +840,13 @@ def record_study_question(
         _, relative = _resolve(path)
         if relative.split("/", 1)[0] != name:
             raise ToolError(f"Das Dokument gehört nicht zum Kurs „{name}“")
-    hint = lernstand.record_question(core.APP_DIR / "reader", name, question, topic, difficulty, relative, page,
+    folder = core.APP_DIR / "reader"
+    if repeat == "sinnvoll" and not topic.strip() and not lernstand.resolve(folder, name, "",
+                                                                            f"{question} {difficulty}")[0]:
+        raise ToolError("Für ein Auffrischen fehlt das Thema, die Frage ist noch nicht eingetragen. Bitte noch einmal "
+                        "mit topic aufrufen: ein Name aus alle_themen (read_learning_state) oder ein kurzes neues "
+                        "Fachthema.")
+    hint = lernstand.record_question(folder, name, question, topic, difficulty, relative, page,
                                      repeat, reason)
     core.log(f"MCP: Frage zu {name} im Lernstand vermerkt")
     return {"thema": hint["thema"] or "ohne Zuordnung", "zuordnung": hint["zuordnung"],

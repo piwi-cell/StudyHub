@@ -392,6 +392,8 @@ def test_shared_learning_state_joins_results_and_questions_from_claude():
     base = {"frage": "Was ist H0?", "seite": 2, "antwort": "H1", "urteil": "falsch"}
     _call("save_study_result", {"course": "Statistik I", "path": PATH, "results": [
         {**base, "thema": "Hypothesentests"}, {**base, "frage": "Was ist ein p-Wert?", "urteil": "richtig"}]})
+    with pytest.raises(ToolError, match="fehlt das Thema"):  # sonst ginge der Vorschlag still verloren
+        _call("record_study_question", {"course": "statistik i", "question": "Was heißt das?", "repeat": "sinnvoll"})
     noted = _call("record_study_question", {"course": "statistik i", "question": "Warum H0 nie bestätigen?",
                                            "topic": "hypothesentests", "difficulty": "H0 gegen H1 unklar",
                                            "repeat": "sinnvoll", "reason": "nur kurz nachgefragt"})

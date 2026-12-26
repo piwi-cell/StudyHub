@@ -735,3 +735,11 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Belegt/Erfahrungsbericht/vermutet/unbekannt je Angabe; ohne belegtes Format oder belegte Schwerpunkte übt der Plan breit.
 - [x] Karte „Lernplan“ im Tab „Dokumente“ der Kurse (nur bei eingetragenem Termin mit Phasen).
 - [ ] Am Mac prüfen: Lernstrategie ablegen → Plan erstellen mit echter KI; Strategic and International Management (06.02.).
+
+
+### H71 · Altklausur-Import und Auffrischen nach dem Mac-Test nachbessern
+**Branch:** `claude/altklausur-import-fixes` · Befunde aus dem Mac-Test zu H68 und H69 (22. bis 25.12.)
+
+- [x] Lösungstabellen („1.1 C“, je Version eine Spalte) liest der Server ohne KI. Weichen die Versionen ab, zählt nur die Version im Dateinamen; ist sie unklar, bleibt die Aufgabe ohne Lösung.
+- [x] Fall- und Einleitungstexte, die Seiten vor der Teilfrage stehen, werden gegen ihre eigene Seite geprüft und als Gruppe gespeichert. Vorher verwarf der Import solche Teilfragen.
+- [x] `record_study_question` mit `repeat=sinnvoll`, aber ohne erkennbares Thema, fordert Claude zum erneuten Aufruf mit Thema auf. Vorher ging der Vorschlag zum Auffrischen still verloren.

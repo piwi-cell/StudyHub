@@ -151,3 +151,60 @@ def test_coverage_tolerates_symbol_noise():
     source = importer.grams("Sei X ~ N(μ, σ²). Berechnen Sie P(X > 3) für μ = 2.")
     assert importer.coverage("Sei X ~ N(μ,σ²).  Berechnen Sie\nP(X>3) für μ=2", source) > 0.95
     assert importer.coverage("Etwas völlig anderes über Bilanzen", source) < 0.3
+
+
+def test_answer_table_gives_keys_without_ai(monkeypatch):
+    tasks = [{"nummer": n, "optionen": ["w", "x", "y", "z"], "frage": "f"} for n in ("1.1", "1.2", "1.3", "1.4")]
+    table = {1: "– Musterlösung –\nAufgabe Version A Version B\n1.1 C C\n1.2 B D\n1.3 Gestrichen Gestrichen\n"
+                "2.1 3 5\n1.4 A A"}
+    monkeypatch.setattr(ai, "complete", lambda *a, **k: {"loesungen": []})
+    keys = importer.extract_keys(tasks, table, "claude", None, "Klausur_2021_T1_A")
+    assert {n: k["richtig"] for n, k in keys.items()} == {"1.1": [2], "1.2": [1], "1.4": [0]}
+    assert keys["1.1"]["erklaerung_von"] == "quelle" and keys["1.1"]["seite"] == 1
+    assert importer.table_keys(tasks, table, "Klausur_2021_T1_B")["1.2"]["richtig"] == [3]
+    assert "1.2" not in importer.table_keys(tasks, table, "Klausur_2021_T1")  # Version unbekannt: nicht raten
+
+
+def test_answer_table_needs_rows_and_no_contradiction():
+    tasks = [{"nummer": n, "optionen": ["w", "x"], "frage": "f"} for n in ("1", "2", "3")]
+    assert importer.table_keys(tasks, {1: "1 A\n2 B"}) == {}  # zwei Zeilen sind noch keine Tabelle
+    assert set(importer.table_keys(tasks, {1: "1 A\n2 B\n3 A", 2: "1 B\n2 B\n3 A"})) == {"2", "3"}
+    assert "3" not in importer.table_keys(tasks, {1: "1 A\n2 B\n3 D"})  # Option D gibt es nicht
+
+
+CASE = ("Die Firma Muster produziert Fahrräder in drei Werken und möchte ihre Fertigung prüfen, weil die "
+        "Ausschussquote zuletzt gestiegen ist.")
+PARTS = {1: "Aufgabe 4\n" + CASE, 2: "4.1 Nennen Sie zwei mögliche Ursachen für den Ausschuss.",
+         3: "4.2 Beurteilen Sie eine Schließung des kleinsten Werks."}
+
+
+def part(number, page, text, intro="F"):
+    return {"nummer": number, "seite": page, "vorspann": intro, "frage": text, "optionen": [], "punkte": 0, "thema": ""}
+
+
+def test_shared_case_text_from_an_earlier_page_becomes_a_group(monkeypatch):
+    monkeypatch.setitem(TEXT, EXAM, PARTS)
+    with (core.MIRROR_DIR / EXAM).open("wb") as file:
+        writer = PdfWriter()
+        for _ in range(3):
+            writer.add_blank_page(width=200, height=200)
+        writer.write(file)
+    tasks = [part("4.1", 2, PARTS[2][4:]), part("4.2", 3, PARTS[3][4:]), part("4.3", 3, PARTS[3][4:], "erfunden")]
+    monkeypatch.setattr(ai, "complete", lambda p, s, prompt, schema=None, model=None: {
+        "vorspanne": [{"kennung": "F", "seite": 1, "text": CASE},
+                      {"kennung": "erfunden", "seite": 1, "text": "Ein Text, der nirgends in der Klausur steht."}],
+        "aufgaben": tasks})
+    result = post(pfad=EXAM, modus="aufgaben").json()
+    assert (result["aufgaben"], result["verworfen"]) == (2, 1)
+    exam = past_exams.get(DATA, "Statistik", result["id"])
+    assert len(exam["gruppen"]) == 1 and exam["gruppen"][0]["seiten"] == [1]
+    shown = past_exams.questions(exam)[1]
+    assert shown["frage"].startswith(CASE) and "Schließung" in shown["frage"] and shown["seiten"] == [1, 3]
+
+
+def test_later_chunks_see_the_pages_before(monkeypatch):
+    monkeypatch.setattr(importer, "CHUNK_CHARS", 60)
+    group, material = importer.chunks(PARTS)[-1]
+    assert group == [3] and '<seite n="1" nur_kontext="ja">' in material
+    monkeypatch.setattr(importer, "BEFORE_CHARS", 10)
+    assert '<seite n="1"' not in importer.chunks(PARTS)[-1][1]
