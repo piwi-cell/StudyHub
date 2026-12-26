@@ -220,6 +220,24 @@ LIVE.eintragGeaendert = function (eintrag, nurNotiz = false) {
 
 // ---------- Aktionen ----------
 
+// Uni-VPN über den Cisco-Client verbinden; ein pausierter Abgleich läuft danach gleich weiter
+LIVE.vpnVerbinden = async function () {
+  if (LIVE.vpnLaeuft) return false;
+  LIVE.vpnLaeuft = true;
+  zeigeToast("Uni-VPN wird verbunden …");
+  try {
+    const r = await api("/api/vpn/connect", { method: "POST" });
+    zeigeToast("Uni-VPN ist verbunden");
+    if (r.pausiert) LIVE.synchronisieren();
+    return true;
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+    return false;
+  } finally {
+    LIVE.vpnLaeuft = false;
+  }
+};
+
 // Abgleich starten und verfolgen; laeuftSchon: nur verfolgen (z. B. Hintergrund-Job beim Öffnen der App)
 LIVE.synchronisieren = async function (laeuftSchon = false) {
   if (LIVE.abgleich) return;
@@ -297,6 +315,10 @@ LIVE.klick = async function (ds) {
       $("#sync-text").textContent = "Verbinde mit der App …";
       route();
       LIVE.start();
+      break;
+
+    case "live-vpn-verbinden":
+      await LIVE.vpnVerbinden();
       break;
 
     case "live-dokument":

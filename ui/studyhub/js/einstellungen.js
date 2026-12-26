@@ -201,6 +201,17 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Automatisch im Hintergrund", s.demo ? "im Demo-Modus nicht verfügbar" : "auch wenn die App zu ist", schalter("schedule_active", s.schedule_active, "Automatisch abgleichen", s.demo))}`,
     "Wohin die Dateien aus ILIAS kopiert werden.");
 
+    const vpn = !s.vpn_client ? "" : karte("Uni-VPN", "sync", `
+      ${s.vpn_fehler ? `<p class="klein" role="status"><b>${esc(s.vpn_fehler)}</b></p>` : ""}
+      ${zeile("Automatisch verbinden", "wenn ILIAS beim Abgleich nur mit VPN erreichbar ist; die Verbindung bleibt danach bestehen",
+        schalter("vpn_auto", s.vpn_auto, "Uni-VPN automatisch verbinden"))}
+      ${zeile("Jetzt verbinden", "schließt vorher das Fenster des Cisco-Clients",
+        `<button class="knopf-hell" data-aktion="live-e-vpn" ${busy("vpn") ? "disabled" : ""}>${busy("vpn") ? "Verbinde …" : "Verbinden"}</button>`)}
+      ${zeile("Eigenes VPN-Passwort", s.has_vpn_password ? "wird statt des ILIAS-Passworts benutzt" : "nur nötig, wenn du bei der Uni ein WLAN-/VPN-Passwort gesetzt hast",
+        s.has_vpn_password ? `<button class="knopf-hell" data-aktion="live-e-vpn-passwort-weg">Entfernen</button>` : "")}
+      ${geheim("vpn_password", s.has_vpn_password, "WLAN-/VPN-Passwort")}`,
+    "Verbindet über den Cisco Secure Client mit deiner Uni-ID (Gruppe WebVPN-Split, nur Uni-Verkehr). Lehnt die Uni die Anmeldung ab, schaltet sich die Automatik aus, damit dein Konto nicht gesperrt wird.");
+
     const modelle = (anbieter) => Object.fromEntries(Object.entries(p[anbieter].models || {}).map(([id, name]) => [id, name.split(" (")[0]]));
     const ki = karte("KI", "funken", `
       ${zeile("Anbieter", "für Zusammenfassungen, Karteikarten und Lernseiten", auswahl("ai_provider", s.ai_provider, KI_NAMEN))}
@@ -265,7 +276,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
         '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}`);
 
-    return `<div class="einst-raster">${zugang}${abgleich}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}</div>`;
+    return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}</div>`;
   });
 };
 
@@ -565,6 +576,17 @@ EINSTELLUNGEN.klick = async function (ds) {
       await speichern({ [ds.name]: zahl ? Number(ds.wert) : ds.wert });
       break;
     }
+    case "live-e-vpn":
+      EINSTELLUNGEN.busy = "vpn";
+      neuZeichnen();
+      await LIVE.vpnVerbinden();
+      EINSTELLUNGEN.settings = await api("/api/settings").catch(() => EINSTELLUNGEN.settings);
+      EINSTELLUNGEN.busy = "";
+      neuZeichnen();
+      break;
+    case "live-e-vpn-passwort-weg":
+      await speichern({ vpn_password: "" }, "VPN-Passwort entfernt");
+      break;
     case "live-e-ordner":
       await speichern({ target_dir: ds.pfad }, "Zielordner gespeichert");
       break;
@@ -713,7 +735,7 @@ document.addEventListener("submit", async (e) => {
       break;
     case "einst-geheim":
       if (!wert.trim()) return;
-      await speichern({ [form.dataset.name]: wert.trim() }, "Key im Schlüsselbund gespeichert");
+      await speichern({ [form.dataset.name]: wert.trim() }, form.dataset.name === "vpn_password" ? "Passwort im Schlüsselbund gespeichert" : "Key im Schlüsselbund gespeichert");
       break;
     case "einst-text":
       await speichern({ [form.dataset.name]: wert });

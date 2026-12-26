@@ -53,6 +53,11 @@ def open_path(path: Path) -> None:
     backend.open_path(Path(path))
 
 
+def quit_program(executable: str) -> None:
+    """Läuft dieses Programm (voller Pfad), beenden und kurz darauf warten."""
+    backend.quit_program(executable)
+
+
 def play_video(path: Path) -> None:
     """Video im Player des Systems öffnen (macOS: QuickTime Player, sonst die Standard-App)."""
     backend.play_video(Path(path))

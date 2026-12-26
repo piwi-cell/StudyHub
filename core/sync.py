@@ -22,6 +22,7 @@ import goodnotes
 import ilias_vpn
 import library
 import notion_todo
+import uni_vpn
 from core import APP_DIR, MIRROR_DIR, PFERD_LOG, log, nfc
 from notify import clear_once_a_day, notify, notify_once_a_day
 
@@ -112,6 +113,8 @@ def run_pferd(config: dict, list_only: bool = False) -> dict:
     """
     if not list_only:
         access = ilias_vpn.probe()
+        if access == "vpn" and uni_vpn.connect_automatically(config):
+            access = ilias_vpn.probe()
         if access == "vpn" or (access == "unknown" and core.load_state().get("vpn_pending")):
             raise VPNRequired()
     discovered = APP_DIR / "kurse-gefunden.json"

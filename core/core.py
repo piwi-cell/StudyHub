@@ -32,7 +32,7 @@ MIRROR_DIR = APP_DIR / "Spiegel"
 LOG_DIR = APP_DIR / "Logs" if _HOME else Path.home() / "Library/Logs"
 LOG_FILE = LOG_DIR / "ILIAS-Sync.log"
 PFERD_LOG = LOG_DIR / "ILIAS-Sync-pferd.log"
-KEYCHAIN_SERVICE = "ILIAS-Sync"  # Konten: <Uni-ID>, "Notion", "Telegram-Token", "Telegram-Chat"
+KEYCHAIN_SERVICE = "ILIAS-Sync"  # Konten: <Uni-ID>, "Uni-VPN", "Notion", "Telegram-Token", "Telegram-Chat"
 ILIAS_URL = "https://ilias.uni-mannheim.de"
 COURSES_URL = f"{ILIAS_URL}/ilias.php?baseClass=ilmembershipoverviewgui"
 
@@ -46,6 +46,8 @@ DEFAULT_CONFIG = {
     "goodnotes": False,
     "telegram": False,
     "notion": {},  # database_id, data_source_id, url, open_view, course_views
+    "vpn_auto": False,  # Uni-VPN bei gesperrtem ILIAS selbst verbinden (uni_vpn.py)
+    "vpn_fehler": "",
 }
 DEFAULT_STATE = {
     "published": {},  # relativer Pfad -> Änderungszeit der kopierten Fassung
