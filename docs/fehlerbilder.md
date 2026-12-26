@@ -358,3 +358,8 @@ im Konto widerrufen. Den Anmeldedienst aus tools/updates_worker.mjs als _worker.
 Cloudflare Pages bereitstellen. Die verschlüsselte Variable STUDYHUB_UPDATES enthält
 client und picker. Keine Token oder Schlüssel ins Repository schreiben. Bei Fehler 1010
 die Clientkennung der HTTP-Anfrage prüfen.
+
+### F49 · Aufgabenpool fehlt oder eigene Aufgabe wird nicht geteilt
+- **Erkennung:** `steht fast wörtlich in`
+- **Ursache:** Der Tab erscheint nur bei aktivem Reader und eingetragener Dienstadresse. Zurückgehaltene Aufgaben stimmen zu mindestens 70 % mit einer Seite der Kursunterlagen überein.
+- **Lösung:** Reader einschalten bzw. den Dienst nach `docs/aufgabenpool.md` einrichten. Abgeschriebene Aufgaben bleiben absichtlich lokal; nur eigenständige Aufgaben teilen.

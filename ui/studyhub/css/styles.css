@@ -2292,3 +2292,15 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .lernplan-angaben { list-style: none; padding: 0; display: grid; gap: 6px; }
 .lernplan-einstellungen form { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-block: 8px; }
 .lernplan-einstellungen h4 { margin: 14px 0 4px; }
+
+/* Gemeinsamer Aufgabenpool (features/aufgabenpool.js) */
+.pool-wege { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 14px; margin-top: 12px; }
+.pool-wege > * { display: grid; gap: 12px; align-content: start; justify-items: start; }
+.pool .klausur-erweitert > :not(summary) { margin-top: 12px; }
+.pool [data-pool-teilen] { display: grid; gap: 12px; justify-items: start; }
+.pool [data-pool-teilen] fieldset { width: 100%; }
+.pool .klausur-erweitert { width: 100%; }
+.pool-aufgabe { display: grid; gap: 10px; }
+.pool-aufgabe, .pool-wege, .pool [data-pool-teilen] { text-align: left; }
+.pool-zusage { display: flex; align-items: baseline; gap: 10px; }
+.pool-code { font-size: var(--gr-titel); letter-spacing: .06em; user-select: all; }

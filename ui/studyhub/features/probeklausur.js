@@ -622,5 +622,8 @@ const PROBEKLAUSUR = (() => {
     entwurfAendern(kurs, () => api(entwurfUrl(kurs, knopf.dataset.klausurLoeschen), { method: "DELETE" }));
   });
 
-  return { zeichnen };
+  // Ein anderer Tab hat einen Versuch gestartet: beim nächsten Zeichnen frisch laden
+  const vergessen = (kurs) => kurse.delete(kurs);
+
+  return { zeichnen, vergessen };
 })();

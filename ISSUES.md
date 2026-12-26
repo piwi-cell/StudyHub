@@ -743,3 +743,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Lösungstabellen („1.1 C“, je Version eine Spalte) liest der Server ohne KI. Weichen die Versionen ab, zählt nur die Version im Dateinamen; ist sie unklar, bleibt die Aufgabe ohne Lösung.
 - [x] Fall- und Einleitungstexte, die Seiten vor der Teilfrage stehen, werden gegen ihre eigene Seite geprüft und als Gruppe gespeichert. Vorher verwarf der Import solche Teilfragen.
 - [x] `record_study_question` mit `repeat=sinnvoll`, aber ohne erkennbares Thema, fordert Claude zum erneuten Aufruf mit Thema auf. Vorher ging der Vorschlag zum Auffrischen still verloren.
+
+
+### H73 · Gemeinsamer Aufgabenpool
+**Branch:** `claude/project-thread-vly4gf` · Wunsch Michael 26.12.
+
+- [x] Kurs-Tab „Aufgabenpool“: Pool anlegen oder mit Kurscode beitreten, Aufgaben laden, nach Thema filtern und üben (noch nicht Geübtes zuerst).
+- [x] Einzelne eigene Aufgaben teilen; Vergleich mit den Kursunterlagen hält fast wörtliche Originale zurück, importierte Altklausuren werden nie angeboten.
+- [x] Pool-Dienst für Cloudflare mit Kurscode, Mengenbegrenzung, Entfernen eigener und Melden fremder Aufgaben; lokal geprüft.
+- [x] Paketformat mit Versionsnummer, damit Fälle mit Unterfragen später dazukommen können.
+- [ ] Dienst bei Cloudflare einrichten, Adresse eintragen, Datenschutzseite ergänzen (docs/aufgabenpool.md).
+- [ ] Am Mac mit zwei Installationen prüfen.

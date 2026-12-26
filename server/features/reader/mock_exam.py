@@ -1,5 +1,6 @@
 """Probeklausuren pro Kurs. Die Frist gilt serverseitig auch nach einem Neustart."""
 
+import html
 import random
 import time
 from pathlib import Path
@@ -55,6 +56,11 @@ def start_past_exam(data_dir: Path, course: str, exam_id: str) -> dict:
     exam = past_exams.get(data_dir, course, exam_id)
     draft = {"id": f"alt:{exam_id}", "titel": exam["titel"]}
     return _start_attempt(data_dir, course, 0, past_exams.questions(exam), draft=draft, mode="sofort")
+
+
+def start_tasks(data_dir: Path, course: str, tasks: list[dict], title: str) -> dict:
+    """Übung aus fertigen Aufgaben (z. B. dem gemeinsamen Aufgabenpool), ohne Zeitlimit."""
+    return _start_attempt(data_dir, course, 0, tasks, draft={"id": "pool", "titel": title}, mode="sofort")
 
 
 def retry_mistakes(data_dir: Path, course: str, attempt_id: str) -> dict:
@@ -265,9 +271,13 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
                 if answer.strip() and not task.get("optionen") and not task.get("original")]
     results = []
     if answered:
+        def text(task, field):  # Aufgaben anderer Nutzer dürfen den Aufbau der Anfrage nicht verändern
+            value = task.get(field, "")
+            return html.escape(value, quote=False) if task.get("geteilt") else value
+
         prompt = "\n\n".join(
-            f"<aufgabe>{task['frage']}</aufgabe>\n<antwort>{answer}</antwort>\n"
-            f"<erwartung>{task.get('loesung', '')}</erwartung>" for task, answer in answered
+            f"<aufgabe>{text(task, 'frage')}</aufgabe>\n<antwort>{answer}</antwort>\n"
+            f"<erwartung>{text(task, 'loesung')}</erwartung>" for task, answer in answered
         )
         prompt += ("\n\nBewerte jede Antwort in der gegebenen Reihenfolge als richtig, teilweise oder falsch. "
                    "Gib eine kurze Rückmeldung und Musterantwort. "
