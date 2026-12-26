@@ -23,6 +23,8 @@ Die KI bewertet erst nach Abgabe oder Ablauf der Zeit. Falsche und teilweise ric
 beim Quelldokument in der Fehlerliste des Readers. Die native Probeklausur verwendet das belegte Kurslayout in
 `reader/klausurlayouts.json`. KI-Clients lesen und schreiben es über `get_exam_layout`,
 `save_exam_layout` und `save_exam_draft` (mehrere Entwürfe je Kurs in `reader/klausurlayouts.json` unter `entwuerfe`; Ergebnisse je Versuch in `reader/probeklausur-verlauf.json`). Laufende Versuche behalten Layout-Revision und Feedbackmodus.
+Vor einem neuen Entwurf `get_exam_profile` lesen (Verfahren und Kursprofil). Fälle, Punkteschema und nachgerechnete
+Musterlösungen beschreibt `docs/mcp.md`. Meldet die Kachel „Musterlösung unsicher“, hilft `read_exam_check`.
 Im Übungsmodus erscheinen Fehler nach der Einzelprüfung, im Klausurmodus nach der Abgabe.
 
 Originalklausuren liegen in `reader/altklausuren.json`. Über `list_past_exams` und `save_past_exam`

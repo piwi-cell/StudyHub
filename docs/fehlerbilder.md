@@ -358,3 +358,11 @@ im Konto widerrufen. Den Anmeldedienst aus tools/updates_worker.mjs als _worker.
 Cloudflare Pages bereitstellen. Die verschlüsselte Variable STUDYHUB_UPDATES enthält
 client und picker. Keine Token oder Schlüssel ins Repository schreiben. Bei Fehler 1010
 die Clientkennung der HTTP-Anfrage prüfen.
+
+### Probeklausur-Entwurf wird abgelehnt oder gilt als unsicher (H72)
+
+„Die Musterlösung geht rechnerisch nicht auf“: Ausdruck und angegebener Wert in `rechnungen` oder beide Seiten einer
+Kontrollgleichung passen nicht zusammen. Rechnung korrigieren, nicht die Toleranz erhöhen. Erlaubt sind Zahlen, frühere
+Namen desselben Falls, + - * / ** und einfache Funktionen, `^` nicht. „Musterlösung unsicher“ auf der Kachel: Die
+Zweitlösung weicht ab. Mit `read_exam_check` ansehen, nachrechnen und mit `ersetzt` korrigieren. Danach ist der
+Entwurf wieder ungeprüft.

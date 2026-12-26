@@ -4,6 +4,9 @@ Stand H46, H60 und H61. Das interne Modell ist Task in task_pool.py. Das Importf
 
 ## Kleinste Einheit
 
+Fälle in Entwürfen (H72) heißen ebenfalls Gruppe, haben aber keine PDF-Seiten. Im Versuch trägt jede Unterfrage
+ihre `gruppe` als Objekt, unabhängig von der Herkunft.
+
 Eine einzeln beantwortbare Teilaufgabe bekommt eine dauerhafte ID. Eine Klausur ordnet Aufgaben, eine Gruppe liefert gemeinsamen Kontext (Fall, Tabelle, Formel oder Abbildung). Eine Aufgabe darf mehrere Themen haben. Die Reihenfolge im Dokument bestimmt weder Thema noch Identität.
 
 ### Beispiel mit künstlichen Daten

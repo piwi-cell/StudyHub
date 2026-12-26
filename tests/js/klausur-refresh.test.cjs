@@ -95,3 +95,28 @@ test("Startseite bietet nur Kurse mit geeigneten Aufgaben an", () => {
   assert.match(render(), /#\/modul\/a\/probeklausur/);
   assert.doesNotMatch(render(), /#\/modul\/b\/probeklausur/);
 });
+
+test("Falltext steht einmal über seinen Unterfragen, Prüfstand und Punkte je Schritt sind sichtbar", async () => {
+  const target = { addEventListener() {} };
+  const gruppe = { id: "g", titel: "Nova", kontext: "Falltext", tabellen: [{ spalten: ["A"], zeilen: [["7"]] }] };
+  const aufgabe = (nummer) => ({ nummer, frage: "Frage " + nummer, gruppe, optionen: [], punkte: 2.5 });
+  const note = { urteil: "teilweise", punkte: 1.5, max_punkte: 2.5, fehlerart: "Format", fehlerart_von: "ki",
+    schritte: [{ schritt: "Ansatz", punkte: 1.5, max_punkte: 2.5, folgefehler: true, grund: "" }] };
+  const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
+    document: target, window: target, performance, esc: String, icon: () => "",
+    aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
+    MODUL_DETAILS: { test: { kurs: "Test" } }, neuZeichnen() {}, setInterval() {},
+    async api() {
+      return { versuch: { modus: "sofort", titel: "T", aufgaben: [aufgabe("1a"), aufgabe("1b")], antworten: ["x", ""],
+        abgegeben: false, bewertung: null, sofortfeedback: { 0: note } }, vorlage: {}, kacheln: [] };
+    },
+  });
+  app.zeichnen(null, { kurs: "Test" });
+  await new Promise(setImmediate);
+  const html = app.zeichnen(null, { kurs: "Test" });
+  assert.equal(html.split('klausur-fall"').length - 1, 1);
+  assert.match(html, /<td>7<\/td>/);
+  assert.match(html, /1,5\/2,5/);
+  assert.match(html, /Folgefehler, Punkte zählen/);
+  assert.match(html, /Vorschlag der KI/);
+});
