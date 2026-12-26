@@ -359,7 +359,7 @@ Cloudflare Pages bereitstellen. Die verschlüsselte Variable STUDYHUB_UPDATES en
 client und picker. Keine Token oder Schlüssel ins Repository schreiben. Bei Fehler 1010
 die Clientkennung der HTTP-Anfrage prüfen.
 
-### Probeklausur-Entwurf wird abgelehnt oder gilt als unsicher (H72)
+### Probeklausur-Entwurf wird abgelehnt oder gilt als unsicher (H74)
 
 „Die Musterlösung geht rechnerisch nicht auf“: Ausdruck und angegebener Wert in `rechnungen` oder beide Seiten einer
 Kontrollgleichung passen nicht zusammen. Rechnung korrigieren, nicht die Toleranz erhöhen. Erlaubt sind Zahlen, frühere

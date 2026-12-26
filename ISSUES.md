@@ -737,7 +737,7 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Am Mac prüfen: Lernstrategie ablegen → Plan erstellen mit echter KI; Strategic and International Management (06.02.).
 
 
-### H72 · Klausurtrainer: Fälle, Punkteschema, geprüfte Musterlösungen, Kursprofile
+### H74 · Klausurtrainer: Fälle, Punkteschema, geprüfte Musterlösungen, Kursprofile
 **Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 26.12., Verfahren nach Julians MockExam-Tool
 
 - [x] Aufgaben mit Falltext, Tabellen und Unterfragen mit eigenen Punkten; gleiche Struktur wie Gruppen importierter Altklausuren; ältere Layouts und Entwürfe laufen unverändert.

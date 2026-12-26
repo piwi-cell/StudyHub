@@ -204,7 +204,7 @@ BASE_FIELDS = {"abschnitt", "frage", "optionen", "richtig", "loesung"}
 
 
 def _dump_task(task: Task) -> dict:
-    """Nur belegte Zusatzfelder speichern: Einfache Aufgaben sehen aus wie vor H72."""
+    """Nur belegte Zusatzfelder speichern: Einfache Aufgaben sehen aus wie vor H74."""
     return {k: v for k, v in task.model_dump(mode="json").items() if k in BASE_FIELDS or v not in (None, [])}
 
 

@@ -1,4 +1,4 @@
-"""Probeklausuren mit Fällen, Punkteschema, Zweitlösung und Kursprofilen (H72). Kein echter KI-Aufruf."""
+"""Probeklausuren mit Fällen, Punkteschema, Zweitlösung und Kursprofilen (H74). Kein echter KI-Aufruf."""
 
 import asyncio
 import copy

@@ -184,7 +184,7 @@ nennen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt er nach.
    Entwurf bleibt verwendbar. Bei geänderten Formaten oder Anzahlen wird ein passender Entwurf benötigt.
    Layout und Entwurf lassen sich auch als JSON importieren. Das Layout lässt sich exportieren.
 
-### Fälle, Punkteschema und geprüfte Musterlösungen (H72)
+### Fälle, Punkteschema und geprüfte Musterlösungen (H74)
 
 Vor dem Erstellen `get_exam_profile(course)` lesen. Es liefert das allgemeine Verfahren und, falls vorhanden, ein
 Kursprofil mit üblichem Aufbau, Stil und Bewertungsregeln. Profile sind übernommen und nicht belegt. Das Layout
