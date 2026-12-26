@@ -375,3 +375,6 @@ Kontrollgleichung passen nicht zusammen. Rechnung korrigieren, nicht die Toleran
 Namen desselben Falls, + - * / ** und einfache Funktionen, `^` nicht. „Musterlösung unsicher“ auf der Kachel: Die
 Zweitlösung weicht ab. Mit `read_exam_check` ansehen, nachrechnen und mit `ersetzt` korrigieren. Danach ist der
 Entwurf wieder ungeprüft.
+
+Bricht „Auswerten“ oder „Lösungen prüfen“ am Nutzungslimit der KI ab, bleiben fertige Teilantworten in
+`reader/ki-zwischenstand.json`. Nach der Rücksetzzeit denselben Knopf erneut drücken, es wird nur Fehlendes angefragt.

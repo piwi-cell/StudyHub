@@ -13,6 +13,7 @@ from pathlib import Path
 import ai
 from features.reader import exam_layout
 from features.reader.grading import WORKERS, case_text, grouped
+from features.reader.resume import Resume
 
 CHUNK = 4
 RELATIVE = 0.005  # Rundungsspielraum zwischen zwei unabhängigen Rechenwegen
@@ -68,11 +69,14 @@ def _list(output: object, key: str, count: int) -> list[dict]:
     return items
 
 
-def _check_group(tasks: list[dict], group: list[int], provider: str, model: str | None) -> list[dict]:
+def _check_group(tasks: list[dict], group: list[int], provider: str, model: str | None,
+                 resume: Resume | None = None) -> list[dict]:
+    resume = resume or Resume(None)
     case = tasks[group[0]].get("gruppe")
     context = f"<fall>\n{case_text(case)}\n</fall>\n\n" if case else ""
     prompt = context + "\n".join(_question(tasks[i], i) for i in group) + "\n\n" + SOLVE_RULES
-    solved = _list(ai.complete(provider, SOLVE_SYSTEM, prompt, SOLVE_SCHEMA, model), "loesungen", len(group))
+    solved = resume.ask(provider, SOLVE_SYSTEM, prompt, SOLVE_SCHEMA, model,
+                        lambda output: _list(output, "loesungen", len(group)))
     found, texts = [], []
 
     def add(i, art, grund, erwartet="", erhalten=""):
@@ -101,7 +105,8 @@ def _check_group(tasks: list[dict], group: list[int], provider: str, model: str 
         prompt = (context + "\n".join(blocks) + "\n\nVergleiche je Aufgabe die Lösungen a und b, ein Eintrag je "
                   "Aufgabe. „widerspruch“ nur, wenn beide fachlich nicht gleichzeitig richtig sein können. Andere "
                   "Beispiele, Gliederung oder Ausführlichkeit sind kein Widerspruch. „grund“: ein Satz, sonst leer.")
-        verdicts = _list(ai.complete(provider, SOLVE_SYSTEM, prompt, COMPARE_SCHEMA, model), "vergleich", len(texts))
+        verdicts = resume.ask(provider, SOLVE_SYSTEM, prompt, COMPARE_SCHEMA, model,
+                              lambda output: _list(output, "vergleich", len(texts)))
         for (i, answer), verdict in zip(texts, verdicts, strict=True):
             if verdict.get("widerspruch"):
                 add(i, "text", verdict.get("grund", ""), tasks[i]["loesung"], answer.get("antwort", ""))
@@ -117,14 +122,16 @@ def run(data_dir: Path, course: str, draft_id: str, provider: str, model: str | 
     if not config.get("layout"):
         raise ai.AIError("Es fehlt ein Klausurlayout")
     tasks = exam_layout.tasks_of(config, draft)
+    resume = Resume(data_dir)
     groups = grouped(tasks, list(range(len(tasks))), CHUNK)
     workers = 1 if provider == "gemma" else min(WORKERS, len(groups))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        parts = list(pool.map(lambda group: _check_group(tasks, group, provider, model), groups))
+        parts = list(pool.map(lambda group: _check_group(tasks, group, provider, model, resume), groups))
     points = [point for part in parts for point in part]
     stand = "abweichung" if any(p["art"] != "unklar" for p in points) else "bestanden"
     exam_layout.save_check(data_dir, course, draft, {"stand": stand, "zeit": time.time(), "anbieter": provider,
                                                      "modell": model, "punkte": points})
+    resume.done()
     return exam_layout.public(data_dir, course)
 
 

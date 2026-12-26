@@ -10,6 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import ai
 from features.reader import learning
+from features.reader.resume import Resume
 
 CHUNK = 6  # so viele Antworten je Anfrage, sonst wird die Ausgabe zu lang
 WORKERS = 3
@@ -115,16 +116,18 @@ def grouped(tasks: list[dict], numbers: list[int], size: int) -> list[list[int]]
 
 
 def rubric_grades(tasks: list[dict], answers: list[str], numbers: list[int], known: dict[int, dict],
-                  provider: str, model: str | None, rules: list[str]) -> dict[int, dict]:
+                  provider: str, model: str | None, rules: list[str],
+                  resume: Resume | None = None) -> dict[int, dict]:
     """Bewertet die Aufgaben `numbers` nach Punkteschema. Je Fall eine Anfrage, damit Folgefehler erkennbar sind.
     `known` enthält schon vorhandene Bewertungen (Sofortfeedback, Multiple Choice, Zahlen) als Kontext."""
     groups = grouped(tasks, numbers, CHUNK)
+    resume = resume or Resume(None)
 
     def run(group: list[int]) -> dict[int, dict]:
         done: dict[int, dict] = {}
         for start in range(0, len(group), CHUNK):
             part = group[start:start + CHUNK]
-            done |= _ask(tasks, answers, part, {**known, **done}, provider, model, rules)
+            done |= _ask(tasks, answers, part, {**known, **done}, provider, model, rules, resume)
         return done
 
     workers = 1 if provider == "gemma" else min(WORKERS, len(groups))
@@ -142,7 +145,7 @@ def _name(task: dict, number: int) -> str:
     return str(task.get("nummer") or number + 1)
 
 
-def _ask(tasks, answers, part, known, provider, model, rules) -> dict[int, dict]:
+def _ask(tasks, answers, part, known, provider, model, rules, resume) -> dict[int, dict]:
     case = tasks[part[0]].get("gruppe")
     blocks = [f"<fall>\n{case_text(case)}\n</fall>"] if case else []
     for i in _earlier(tasks, part[0], known):
@@ -159,16 +162,19 @@ def _ask(tasks, answers, part, known, provider, model, rules) -> dict[int, dict]
     blocks.append(RULES)
     if rules:
         blocks.append("Zusätzliche Regeln dieses Kurses:\n" + "\n".join(f"- {rule}" for rule in rules))
-    output = ai.complete(provider, SYSTEM, "\n\n".join(blocks), SCHEMA, model)
-    rated = output.get("bewertung") if isinstance(output, dict) else None
-    if not isinstance(rated, list) or len(rated) != len(part):
-        raise ai.AIFormatError("Die KI hat die Auswertung nicht vollständig geliefert. Erneut versuchen.")
-    done: dict[int, dict] = {}
-    for i, item in zip(part, rated, strict=True):
-        before = {**known, **done}
-        wrong_before = any(before[n]["urteil"] != "richtig" for n in _earlier(tasks, i, before))
-        done[i] = _settle(tasks[i], item, wrong_before)
-    return done
+
+    def parse(output: object) -> dict[int, dict]:
+        rated = output.get("bewertung") if isinstance(output, dict) else None
+        if not isinstance(rated, list) or len(rated) != len(part):
+            raise ai.AIFormatError("Die KI hat die Auswertung nicht vollständig geliefert. Erneut versuchen.")
+        done: dict[int, dict] = {}
+        for i, item in zip(part, rated, strict=True):
+            before = {**known, **done}
+            wrong_before = any(before[n]["urteil"] != "richtig" for n in _earlier(tasks, i, before))
+            done[i] = _settle(tasks[i], item, wrong_before)
+        return done
+
+    return resume.ask(provider, SYSTEM, "\n\n".join(blocks), SCHEMA, model, parse)
 
 
 def _shown(task: dict, answer: str) -> str:

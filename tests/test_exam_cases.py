@@ -284,3 +284,39 @@ def test_profile_reaches_client_and_course_page(client):
     assert result["kursprofil"]["aufbau"] and result["verfahren"]["ablauf"]
     page = client.get(_url("probeklausur"), headers=AUTH).json()
     assert page["vorlage"]["profil"]["stand"] == "HWS 2026"
+
+
+def test_check_and_evaluation_continue_after_a_usage_limit(client, monkeypatch):
+    draft_id = _save(client).json()["entwuerfe"][0]["id"]
+    solve, calls, blocked = _solver([1200, 400, 40]), [], [True]
+
+    def complete(provider, system, prompt, schema=None, model=None):
+        calls.append(prompt)
+        if "Compute profit." in prompt and blocked[0]:
+            raise ai.AIError("Limit erreicht")
+        return solve(provider, system, prompt, schema, model)
+
+    monkeypatch.setattr(ai, "complete", complete)
+    monkeypatch.setattr(solution_check, "WORKERS", 1)
+    url = _url("klausurentwurf/pruefen", id=draft_id)
+    assert client.post(url, headers=AUTH).status_code == 400
+    blocked[0] = False
+    assert client.post(url, headers=AUTH).status_code == 200
+    assert ["Compute profit." in prompt for prompt in calls] == [False, True, True]  # das Quiz nur einmal
+    assert core.load_json(DATA / "ki-zwischenstand.json", {}) == {}
+    client.post(url, headers=AUTH)
+    assert len(calls) == 5  # ein neuer Lauf nach Erfolg fragt wieder alles
+
+
+def test_invalid_answers_are_not_kept_for_the_next_attempt(tmp_path, monkeypatch):
+    from features.reader.resume import Resume
+
+    answers = iter([{"loesungen": []}, {"loesungen": [{}]}])
+    monkeypatch.setattr(ai, "complete", lambda *args: next(answers))
+
+    def ask():
+        return Resume(tmp_path).ask("claude", "s", "p", {}, None, lambda o: solution_check._list(o, "loesungen", 1))
+
+    with pytest.raises(ai.AIFormatError):
+        ask()
+    assert ask() == [{}]

@@ -8,6 +8,7 @@ from uuid import uuid4
 import ai
 import core
 from features.reader import exam_layout, grading, learning, logic, past_exams, profiles, task_pool
+from features.reader.resume import Resume
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
@@ -146,7 +147,9 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
             core.save_json(file, courses)
         checked = attempt.get("sofortfeedback", {})
         pending = [i for i in range(len(attempt["aufgaben"])) if str(i) not in checked]
-        remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course))
+        resume = Resume(data_dir)  # nach einem Abbruch nur Fehlendes nachfragen
+        remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course),
+                           resume=resume)
         results = iter(remainder)
         rated = [checked[str(i)] if str(i) in checked else next(results) for i in range(len(attempt["aufgaben"]))]
         with core.locked(file):
@@ -158,6 +161,7 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
             attempt["bewertung"] = rated
             core.save_json(file, courses)
             _record_history(data_dir, current_course, attempt)
+            resume.done()
             return attempt
 
 
@@ -260,7 +264,7 @@ def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dic
 
 
 def _grade(attempt: dict, provider: str, model: str | None, *, numbers: list[int] | None = None,
-           rules: list[str] | None = None) -> list[dict]:
+           rules: list[str] | None = None, resume: Resume | None = None) -> list[dict]:
     """Bewertet die Aufgaben `numbers` (sonst alle). Schon geprüfte Unterfragen dienen als Kontext für Folgefehler."""
     tasks, answers = attempt["aufgaben"], attempt["antworten"]
     numbers = list(range(len(tasks))) if numbers is None else numbers
@@ -269,7 +273,7 @@ def _grade(attempt: dict, provider: str, model: str | None, *, numbers: list[int
     done = dict(zip(simple, _grade_simple([(tasks[i], answers[i]) for i in simple], provider, model), strict=True))
     if rubric:
         known = {int(i): grade for i, grade in attempt.get("sofortfeedback", {}).items()} | done
-        done |= grading.rubric_grades(tasks, answers, rubric, known, provider, model, rules or [])
+        done |= grading.rubric_grades(tasks, answers, rubric, known, provider, model, rules or [], resume)
     return [done[i] for i in numbers]
 
 
