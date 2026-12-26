@@ -11,7 +11,7 @@ DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über M
 import time
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Query, Response
 from pydantic import BaseModel, Field
 
 import ai
@@ -31,6 +31,7 @@ from features.reader import (
     past_exams,
     radar,
     sessions,
+    shared_pool,
     task_pool,
 )
 
@@ -513,6 +514,95 @@ def review_answer(ctx: FeatureContext, kurs: str, body: ReviewRequest) -> dict:
         raise HTTPException(400, str(error)) from None
 
 
+# --- Gemeinsamer Aufgabenpool (shared_pool.py) ---------------------------------------------
+
+
+class PoolJoin(BaseModel):
+    code: str | None = Field(default=None, min_length=1, max_length=40)  # leer: neuen Pool anlegen
+
+
+class PoolShare(BaseModel):
+    ids: list[Annotated[str, Field(pattern=r"^[0-9a-f]{16}$")]] = Field(min_length=1, max_length=shared_pool.MAX_SHARE)
+    thema: str = Field(default="", max_length=80)
+    eigenstaendig: Literal[True]  # Bestätigung: selbst oder mit KI erstellt, nicht abgeschrieben
+
+
+class PoolPractice(BaseModel):
+    anzahl: int = Field(default=10, ge=1, le=exam_layout.MAX_TASKS)
+    thema: str = Field(default="", max_length=80)
+
+
+class PoolReport(BaseModel):
+    id: str = Field(pattern=r"^[0-9a-f]{32}$")
+    grund: shared_pool.Reason
+
+
+def _pool(action, *args):
+    try:
+        return action(*args)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.get("/api/reader/pool")
+def pool_overview(ctx: FeatureContext, kurs: str) -> dict:
+    """Geladene Aufgaben ohne Lösungen und eigene Aufgaben, die sich teilen lassen. Ohne Netzabruf."""
+    return shared_pool.overview(ctx.data_dir, deps.require_course(kurs))
+
+
+@router.post("/api/reader/pool")
+def pool_connect(ctx: FeatureContext, kurs: str, body: PoolJoin) -> dict:
+    course = deps.require_course(kurs)
+    _pool(shared_pool.connect, ctx.data_dir, course, body.code)
+    return shared_pool.overview(ctx.data_dir, course)
+
+
+@router.delete("/api/reader/pool")
+def pool_disconnect(ctx: FeatureContext, kurs: str) -> dict:
+    course = deps.require_course(kurs)
+    shared_pool.disconnect(ctx.data_dir, course)
+    return shared_pool.overview(ctx.data_dir, course)
+
+
+@router.post("/api/reader/pool/aktualisieren")
+def pool_refresh(ctx: FeatureContext, kurs: str) -> dict:
+    course = deps.require_course(kurs)
+    _pool(shared_pool.refresh, ctx.data_dir, course)
+    return shared_pool.overview(ctx.data_dir, course)
+
+
+@router.post("/api/reader/pool/code")
+def pool_code(ctx: FeatureContext, kurs: str) -> dict:
+    """Kurscode zum Einladen, nur auf ausdrücklichen Klick (er steht in keiner anderen Antwort)."""
+    return {"code": _pool(shared_pool.invite_code, ctx.data_dir, deps.require_course(kurs))}
+
+
+@router.post("/api/reader/pool/teilen")
+def pool_share(ctx: FeatureContext, kurs: str, body: PoolShare) -> dict:
+    course = deps.require_course(kurs)
+    result = _pool(shared_pool.share, ctx.data_dir, course, body.ids, body.thema, deps.mirror_files())
+    return {**result, "pool": shared_pool.overview(ctx.data_dir, course)}
+
+
+@router.post("/api/reader/pool/ueben")
+def pool_practice(ctx: FeatureContext, kurs: str, body: PoolPractice) -> dict:
+    return _exam_response(_pool(shared_pool.start, ctx.data_dir, deps.require_course(kurs), body.anzahl, body.thema))
+
+
+@router.post("/api/reader/pool/melden")
+def pool_report(ctx: FeatureContext, kurs: str, body: PoolReport) -> dict:
+    course = deps.require_course(kurs)
+    _pool(shared_pool.report, ctx.data_dir, course, body.id, body.grund)
+    return shared_pool.overview(ctx.data_dir, course)
+
+
+@router.delete("/api/reader/pool/aufgabe")
+def pool_remove(ctx: FeatureContext, kurs: str, id: Annotated[str, Query(pattern=r"^[0-9a-f]{32}$")]) -> dict:
+    course = deps.require_course(kurs)
+    _pool(shared_pool.remove, ctx.data_dir, course, id)
+    return shared_pool.overview(ctx.data_dir, course)
+
+
 def rename_course(ctx: Context, old: str, new: str) -> None:
     logic.rename_folder(ctx.data_dir, old, new)
     sessions.rename_course(ctx.data_dir, old, new)
@@ -528,6 +618,8 @@ def overview(ctx: Context, course: CourseView) -> dict:
     result = {"stand": logic.course_stats(ctx.data_dir, course.name)}
     if sessions.available(ctx.data_dir, course.name):
         result["training"] = True
+    if shared_pool.address():
+        result["pool"] = True  # Tab „Aufgabenpool“ erst zeigen, wenn der Dienst eingerichtet ist
     return result
 
 
@@ -538,7 +630,7 @@ FEATURE = Feature(
     description="Dokumente im Vollbild lesen, passende Aufgaben üben und zeitgesteuerte Probeklausuren bearbeiten.",
     data_version=1,
     router=router,
-    ui=("probeklausur.js", "reader.js"),
+    ui=("probeklausur.js", "aufgabenpool.js", "reader.js"),
     overview=overview,
     on_course_renamed=rename_course,
 )

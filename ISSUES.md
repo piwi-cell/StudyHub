@@ -735,3 +735,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Belegt/Erfahrungsbericht/vermutet/unbekannt je Angabe; ohne belegtes Format oder belegte Schwerpunkte übt der Plan breit.
 - [x] Karte „Lernplan“ im Tab „Dokumente“ der Kurse (nur bei eingetragenem Termin mit Phasen).
 - [ ] Am Mac prüfen: Lernstrategie ablegen → Plan erstellen mit echter KI; Strategic and International Management (06.02.).
+
+
+### H73 · Gemeinsamer Aufgabenpool
+**Branch:** `claude/project-thread-vly4gf` · Wunsch Michael 26.12.
+
+- [x] Kurs-Tab „Aufgabenpool“: Pool anlegen oder mit Kurscode beitreten, Aufgaben laden, nach Thema filtern und üben (noch nicht Geübtes zuerst).
+- [x] Einzelne eigene Aufgaben teilen; Vergleich mit den Kursunterlagen hält fast wörtliche Originale zurück, importierte Altklausuren werden nie angeboten.
+- [x] Pool-Dienst für Cloudflare mit Kurscode, Mengenbegrenzung, Entfernen eigener und Melden fremder Aufgaben; lokal geprüft.
+- [x] Paketformat mit Versionsnummer, damit Fälle mit Unterfragen später dazukommen können.
+- [ ] Dienst bei Cloudflare einrichten, Adresse eintragen, Datenschutzseite ergänzen (docs/aufgabenpool.md).
+- [ ] Am Mac mit zwei Installationen prüfen.

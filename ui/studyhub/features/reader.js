@@ -583,6 +583,9 @@ FEATURES.register({
   kursTabs: [{
     id: "probeklausur", name: "Probeklausur", icon: "probeklausur", gruppe: "Lernen", rang: 40,
     nurLive: true, zeichnen: PROBEKLAUSUR.zeichnen,
+  }, {
+    id: "aufgabenpool", name: "Aufgabenpool", icon: "karten", gruppe: "Lernen", rang: 41,
+    nurLive: true, fuer: (d) => Boolean(d?.features?.reader?.pool), zeichnen: AUFGABENPOOL.zeichnen,
   }],
   seiten: [{ id: "fehler", name: "Meine Fehler", icon: "funken", zeichnen: seiteFehler }],
   aktionen: {
