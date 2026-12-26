@@ -677,7 +677,8 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 
 - [x] VPN-Hinweis vor Anmeldung erkennen, lokale Dateien und Anmeldedaten bei erkannter Sperre behalten.
 - [x] Automatischen Wiederanlauf und zeitlich begrenzten Hinweis auf der Startseite sowie Startguide ergänzen.
-- [ ] Mit tatsächlich geschalteter Hinweisseite am Mac prüfen.
+- [x] Mit tatsächlich geschalteter Hinweisseite am Mac prüfen (Erkennung am 25.12.2026).
+- [x] Offenen Zugang im Uni-VPN erkennen (HARICA-Zertifikat, Sitzungscookies), sonst bleibt der Abgleich pausiert.
 
 ### H64 · Lokale Lernwege und Startguide für Mitwirkende
 

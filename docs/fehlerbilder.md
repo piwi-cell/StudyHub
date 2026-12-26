@@ -336,6 +336,8 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 
 Bei einem erkannten Hinweis bleibt der Abgleich als `vpn_pending` vorgemerkt. Im Uni-VPN oder Campusnetz StudyHub geöffnet lassen. Die App prüft alle zwei Minuten, der reguläre Hintergrundjob zu seinen üblichen Zeiten. Eine unbekannte Antwort nach erkannter Sperre löst keine Anmeldung aus. Falls der Browser ILIAS öffnet und die Pause bleibt, die Seitenmerkmale in `core/ilias_vpn.py` mit künstlichen Testdaten überprüfen. Das Datum allein sperrt keinen Zugriff.
 
+Bleibt die Pause trotz verbundenem VPN bestehen, meldet `ilias_vpn.probe()` vermutlich `unknown`. So war es am 26.12.2026: Der Anmeldeserver `idp.uni-mannheim.de` nutzt ein HARICA-Zertifikat, dessen Wurzel in `/etc/ssl/cert.pem` von macOS 14 fehlt, und antwortet ohne Sitzungscookies mit HTTP 500. Seitdem prüft die Abfrage zusätzlich gegen `certifi` und behält Cookies für die Dauer der Abfrage im Speicher.
+
 ### Heute lernen fehlt oder eine Einheit ist veraltet
 
 Reader und aktuelles Semester prüfen. Die Startseite berücksichtigt Kurse mit indexierten

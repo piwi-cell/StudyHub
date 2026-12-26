@@ -1,4 +1,6 @@
+import io
 from datetime import datetime
+from urllib.request import HTTPCookieProcessor, HTTPSHandler
 
 import pytest
 
@@ -21,6 +23,43 @@ def test_notice():
     assert ilias_vpn.classify("https://uni-mannheim.de.example.org", notice) == "unknown"
     assert ilias_vpn.classify(core.ILIAS_URL, "VPN instructions <a href='login.php'>") == "open"
     assert ilias_vpn.classify(core.ILIAS_URL, "Maintenance") == "unknown"
+
+
+def test_probe_reaches_login_server(monkeypatch):
+    """Im VPN endet die Weiterleitung am Anmeldeserver: braucht certifi (HARICA) und Sitzungscookies."""
+    handlers = []
+
+    class Response(io.BytesIO):
+        status = 200
+        url = "https://idp.uni-mannheim.de/idp/profile/SAML2/Redirect/SSO"
+
+    class Opener:
+        def open(self, url, timeout):
+            assert url == core.ILIAS_URL
+            return Response(b'<input name="j_username">')
+
+    def fake_build(*args):
+        handlers.extend(args)
+        return Opener()
+
+    loaded = []
+    original = ilias_vpn.ssl.SSLContext.load_verify_locations
+
+    def load(self, cafile=None, capath=None, cadata=None):
+        loaded.append(cafile)
+        return original(self, cafile, capath, cadata)
+
+    monkeypatch.setattr(ilias_vpn.ssl.SSLContext, "load_verify_locations", load)
+    monkeypatch.setattr(ilias_vpn, "build_opener", fake_build)
+    assert ilias_vpn.probe() == "open"
+    assert any(isinstance(handler, HTTPCookieProcessor) for handler in handlers)
+    assert any(isinstance(handler, HTTPSHandler) for handler in handlers)
+    assert ilias_vpn.certifi.where() in loaded
+
+
+def test_tls_context_still_verifies():
+    context = ilias_vpn._tls_context()
+    assert context.check_hostname and context.verify_mode == ilias_vpn.ssl.CERT_REQUIRED
 
 
 def test_pause_retry(monkeypatch, tmp_path):
