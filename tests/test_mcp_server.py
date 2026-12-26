@@ -369,6 +369,7 @@ def test_guide_status_diagnose_profile_and_changes_over_mcp():
     _call("log_change", {"title": "Karten größer", "description": "Schrift", "undo": "git apply -R x.patch"})
     assert "Karten größer" in asyncio.run(mcp_server.mcp.call_tool("studyhub_guide", {})).content[0].text
     assert "studyhub_guide" in mcp_server.mcp.instructions and "read_learning_profile" in mcp_server.coach_prompt()
+    assert "record_study_question" in mcp_server.mcp.instructions  # Lernstand ohne Zuruf der Person
 
 
 def test_course_context_is_scoped_and_omits_material():

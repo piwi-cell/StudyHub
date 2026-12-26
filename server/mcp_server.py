@@ -80,7 +80,10 @@ mcp = MCPServer(
         "des Dokuments, schreibe auf Deutsch (Fachbegriffe "
         "eines englischen Dokuments englisch lassen) und nenne Seitenzahlen. Gespeicherte Ergebnisse "
         "erscheinen sofort in StudyHub. Will die Person lernen oder Stoff verstehen, arbeite als Lerncoach "
-        "(Prompt lerncoach): eine Frage auf einmal, erst Hinweis, dann Lösung."
+        "(Prompt lerncoach): eine Frage auf einmal, erst Hinweis, dann Lösung. "
+        "Lernstand: Ohne dass die Person es sagen muss, trägst du inhaltliche Fachfragen zu einem Kurs mit "
+        "record_study_question ein (nicht Organisatorisches) und bewertete Übungsaufgaben mit save_study_result; "
+        "rufe vorher read_learning_state auf, um Themennamen wiederzuverwenden. Fragen sind Neugier, keine Schwäche."
     ),
 )
 
@@ -176,6 +179,9 @@ def coach_prompt(course: str | None = None) -> str:
         "- Was wir erarbeiten, darfst du nach kurzer Rückfrage speichern: Lernthemen mit save_thema, "
         "Lernkarten mit save_flashcards. "
         "Es erscheint dann sofort in StudyHub.",
+        "- Lernstand: Meine inhaltlichen Fachfragen trägst du ohne Rückfrage mit record_study_question ein, "
+        "bewertete Abfragen mit save_study_result (Themennamen vorher mit read_learning_state holen). Fragen "
+        "sind Neugier, keine Schwäche.",
         f"- Findest du den MCP-Server „{MCP_NAME}“ nicht, sag es mir sofort, statt zu raten. Klemmt etwas in "
         "StudyHub, prüfe es mit studyhub_diagnose; wie StudyHub aufgebaut ist, erklärt studyhub_guide.",
         "",
