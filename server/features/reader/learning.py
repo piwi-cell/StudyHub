@@ -7,7 +7,7 @@ import ai
 import core
 
 FILE = "lernereignisse.json"
-KINDS = ("Rechenfehler", "Verständnis", "Flüchtigkeit", "Wissenslücke", "Unklar")
+KINDS = ("Rechenfehler", "Verständnis", "Anwendung", "Flüchtigkeit", "Format", "Wissenslücke", "Unklar")
 
 
 def record(folder: Path, course, attempt, i, grade):
@@ -21,6 +21,8 @@ def record(folder: Path, course, attempt, i, grade):
             "themen": [t["thema_id"] for t in task.get("themen", [])],
             "urteil": grade["urteil"], "geraten": i in attempt.get("geraten", []),
             "fehlerart": grade.get("fehlerart"),
+            **{key: grade[key] for key in ("fehlerart_von", "punkte", "max_punkte", "folgefehler_punkte")
+               if key in grade},
         })
         core.save_json(path, data)
 
@@ -59,12 +61,12 @@ def correct(folder, course, ident, i, kind):
             raise ai.AIError("Keine bewertete Fehlantwort")
         for grade in grades:
             if grade:
-                grade["fehlerart"] = kind
+                grade.update(fehlerart=kind, fehlerart_von="manuell")
                 record(folder, course, a, i, grade)
         path = folder / FILE
         with core.locked(path):
             events = core.load_json(path, {})
-            events[course][f"{ident}-{i}"]["fehlerart"] = kind
+            events[course][f"{ident}-{i}"].update(fehlerart=kind, fehlerart_von="manuell")
             core.save_json(path, events)
         core.save_json(file, data)
     return {"fehlerart": kind}

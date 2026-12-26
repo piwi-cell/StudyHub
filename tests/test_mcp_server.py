@@ -51,7 +51,8 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "remove_course_link", "read_study_mistakes", "get_exam_layout", "save_exam_layout",
                           "save_exam_draft", "list_past_exams", "save_past_exam", "read_task_pool",
                           "read_learning_events", "read_course_context", "find_practice_tasks", "save_practice_session",
-                          "save_study_result", "read_learning_state", "record_study_question"}
+                          "save_study_result", "read_learning_state", "record_study_question",
+                          "get_exam_profile", "read_exam_check"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",

@@ -156,7 +156,7 @@ def questions(exam: dict) -> list[dict]:
         if question.get("ausschnitt"):
             original["ausschnitt"] = question["ausschnitt"]
         if entry["gruppe"]:
-            original["frage"] = entry["gruppe"]["kontext"] + "\n\n" + original["frage"]
+            original["gruppe"] = {"id": f"{exam['id']}:{entry['gruppe']['id']}", "kontext": entry["gruppe"]["kontext"]}
         if entry["gruppe"] or question.get("weitere_seiten"):
             original["seiten"] = list(dict.fromkeys([
                 *(entry["gruppe"] or {}).get("seiten", []), *entry["quelle"]["seiten"]]))
