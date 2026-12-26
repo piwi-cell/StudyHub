@@ -745,4 +745,5 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Passwort nur aus dem Schlüsselbund (ILIAS-Passwort oder eigenes VPN-Passwort), nie in Protokoll, Argumenten oder Dateien.
 - [x] Höchstens ein Passwortversuch je Verbindung; nach einer Ablehnung oder unbekannten Rückfrage schaltet sich die Automatik aus und nennt den Grund.
 - [x] Knopf „Uni-VPN verbinden“ auf der Startseite, solange der Abgleich pausiert.
-- [ ] Am Mac mit dem echten Client prüfen: verbinden, Abgleich, Verhalten bei offenem Cisco-Fenster.
+- [x] Am Mac mit dem echten Client geprüft (26.12.): verbinden über StudyHub bei zuvor offenem Cisco-Client, danach Abgleich.
+- [ ] Automatik mit dem echten Client beobachten: Der Abgleich verbindet bei der nächsten Sperre selbst.
