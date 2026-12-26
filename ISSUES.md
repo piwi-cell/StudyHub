@@ -738,7 +738,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Am Mac prüfen: Lernstrategie ablegen → Plan erstellen mit echter KI; Strategic and International Management (06.02.).
 
 
-### H71 · Uni-VPN automatisch verbinden
+### H71 · Altklausur-Import und Auffrischen nach dem Mac-Test nachbessern
+**Branch:** `claude/altklausur-import-fixes` · Befunde aus dem Mac-Test zu H68 und H69 (22. bis 25.12.)
+
+- [x] Lösungstabellen („1.1 C“, je Version eine Spalte) liest der Server ohne KI. Weichen die Versionen ab, zählt nur die Version im Dateinamen; ist sie unklar, bleibt die Aufgabe ohne Lösung.
+- [x] Fall- und Einleitungstexte, die Seiten vor der Teilfrage stehen, werden gegen ihre eigene Seite geprüft und als Gruppe gespeichert. Vorher verwarf der Import solche Teilfragen.
+- [x] `record_study_question` mit `repeat=sinnvoll`, aber ohne erkennbares Thema, fordert Claude zum erneuten Aufruf mit Thema auf. Vorher ging der Vorschlag zum Auffrischen still verloren.
+
+### H72 · Uni-VPN automatisch verbinden
 **Branch:** `core/vpn-automatisch` (baut auf H63 auf) · Wunsch Michael 26.12.
 
 - [x] Bei erkannter Sperre verbindet der Abgleich den Uni-VPN über den Cisco Secure Client (Gruppe WebVPN-Split) und läuft weiter; ab Werk aus, Schalter unter Einstellungen › Uni-VPN.
