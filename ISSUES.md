@@ -736,3 +736,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Belegt/Erfahrungsbericht/vermutet/unbekannt je Angabe; ohne belegtes Format oder belegte Schwerpunkte übt der Plan breit.
 - [x] Karte „Lernplan“ im Tab „Dokumente“ der Kurse (nur bei eingetragenem Termin mit Phasen).
 - [ ] Am Mac prüfen: Lernstrategie ablegen → Plan erstellen mit echter KI; Strategic and International Management (06.02.).
+
+
+### H71 · Uni-VPN automatisch verbinden
+**Branch:** `core/vpn-automatisch` (baut auf H63 auf) · Wunsch Michael 26.12.
+
+- [x] Bei erkannter Sperre verbindet der Abgleich den Uni-VPN über den Cisco Secure Client (Gruppe WebVPN-Split) und läuft weiter; ab Werk aus, Schalter unter Einstellungen › Uni-VPN.
+- [x] Passwort nur aus dem Schlüsselbund (ILIAS-Passwort oder eigenes VPN-Passwort), nie in Protokoll, Argumenten oder Dateien.
+- [x] Höchstens ein Passwortversuch je Verbindung; nach einer Ablehnung oder unbekannten Rückfrage schaltet sich die Automatik aus und nennt den Grund.
+- [x] Knopf „Uni-VPN verbinden“ auf der Startseite, solange der Abgleich pausiert.
+- [ ] Am Mac mit dem echten Client prüfen: verbinden, Abgleich, Verhalten bei offenem Cisco-Fenster.

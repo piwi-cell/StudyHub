@@ -1,7 +1,9 @@
 """macOS: das bisherige Verhalten der App, unverändert hierher verschoben (open, osascript, flock, launchd)."""
 
 import os
+import re
 import subprocess
+import time
 from pathlib import Path
 
 from . import _launchd
@@ -17,6 +19,16 @@ def _osascript(lines: list[str], *argv: str, capture: bool = False) -> subproces
 
 def open_path(path: Path) -> None:
     subprocess.run(["open", str(path)], check=False)
+
+
+def quit_program(executable: str) -> None:
+    pattern = f"^{re.escape(executable)}"
+    if subprocess.run(["pkill", "-f", pattern], check=False).returncode != 0:
+        return  # läuft nicht
+    for _ in range(20):
+        if subprocess.run(["pgrep", "-f", pattern], stdout=subprocess.DEVNULL, check=False).returncode != 0:
+            return
+        time.sleep(0.25)
 
 
 def play_video(path: Path) -> None:

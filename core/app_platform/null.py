@@ -21,6 +21,10 @@ def open_path(path: Path) -> None:
     CALLS.append(("open_path", str(path)))
 
 
+def quit_program(executable: str) -> None:
+    CALLS.append(("quit_program", executable))
+
+
 def play_video(path: Path) -> None:
     CALLS.append(("play_video", str(path)))
 
