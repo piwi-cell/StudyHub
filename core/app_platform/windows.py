@@ -27,6 +27,10 @@ def open_path(path: Path) -> None:
     _todo("open_path")
 
 
+def quit_program(executable: str) -> None:
+    _todo("quit_program")
+
+
 def play_video(path: Path) -> None:
     _todo("play_video")
 
