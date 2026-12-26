@@ -1,12 +1,15 @@
-"""Erkennt den Zugangshinweis der Uni ohne Cookies oder Anmeldedaten."""
+"""Erkennt den Zugangshinweis der Uni ohne gespeicherte Cookies oder Anmeldedaten."""
 import html
 import re
+import ssl
 from datetime import datetime
 from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, build_opener
+from urllib.request import HTTPCookieProcessor, HTTPRedirectHandler, HTTPSHandler, build_opener
 from zoneinfo import ZoneInfo
+
+import certifi
 
 import core
 
@@ -48,10 +51,24 @@ def classify(url, body):
     return "unknown"
 
 
+def _tls_context():
+    """Wurzelzertifikate des Systems und von certifi (kommt mit PFERD).
+
+    Der Anmeldeserver idp.uni-mannheim.de nutzt HARICA. Diese Wurzel fehlt in /etc/ssl/cert.pem
+    älterer macOS-Versionen, der offene Zugang im VPN bliebe sonst unerkannt.
+    """
+    context = ssl.create_default_context()
+    context.load_verify_locations(cafile=certifi.where())
+    return context
+
+
 def probe():
     try:
         try:
-            response = build_opener(UniversityOnly()).open(core.ILIAS_URL, timeout=6)
+            # Ohne die Sitzungscookies der Weiterleitungen antwortet der Anmeldeserver mit HTTP 500.
+            # Sie liegen nur für diese eine Abfrage im Speicher.
+            opener = build_opener(UniversityOnly(), HTTPCookieProcessor(), HTTPSHandler(context=_tls_context()))
+            response = opener.open(core.ILIAS_URL, timeout=6)
         except HTTPError as error:
             response = error
         with response:

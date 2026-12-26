@@ -53,6 +53,7 @@ import search_index  # noqa: E402
 import studyhub  # noqa: E402
 import sync  # noqa: E402
 import telegram_bot  # noqa: E402
+import uni_vpn  # noqa: E402
 import uploads  # noqa: E402
 from core import APP_DIR, KEYCHAIN_SERVICE, MIRROR_DIR  # noqa: E402
 from deps import (  # noqa: E402  (für Bausteine ausgelagert, hier unter den alten Namen)
@@ -595,6 +596,10 @@ def settings() -> dict:
         "target_dir": config["target_dir"],
         "interval": config["interval_minutes"],
         "schedule_active": schedule.is_active() if not DEMO else False,
+        "vpn_client": not DEMO and uni_vpn.available(),
+        "vpn_auto": bool(config.get("vpn_auto")),
+        "vpn_fehler": config.get("vpn_fehler", ""),
+        "has_vpn_password": bool(keyring.get_password(KEYCHAIN_SERVICE, uni_vpn.PASSWORD_ACCOUNT)),
         "telegram": config["telegram"],
         "goodnotes": config["goodnotes"],
         "goodnotes_available": goodnotes.find_app() is not None,
@@ -673,6 +678,8 @@ class SettingsUpdate(BaseModel):
     interval: int | None = None
     schedule_active: bool | None = None
     goodnotes: bool | None = None
+    vpn_auto: bool | None = None
+    vpn_password: Annotated[str, Field(max_length=300)] | None = None  # leer: wieder das ILIAS-Passwort
     theme: Literal["system", "hell", "dunkel"] | None = None
     oberflaeche: Literal["fenster", "menueleiste"] | None = None
     tour_gesehen: bool | None = None
@@ -710,6 +717,17 @@ def update_settings(body: SettingsUpdate) -> dict:
             config["interval_minutes"] = body.interval
         if body.goodnotes is not None:
             config["goodnotes"] = body.goodnotes and goodnotes.find_app() is not None
+        if body.vpn_auto is not None:
+            if body.vpn_auto and (DEMO or not uni_vpn.available()):
+                raise HTTPException(400, "Dafür muss der Cisco Secure Client installiert sein")
+            config["vpn_auto"], config["vpn_fehler"] = body.vpn_auto, ""
+            uni_vpn.ATTEMPT_FILE.unlink(missing_ok=True)
+        if body.vpn_password is not None:
+            if body.vpn_password:
+                keyring.set_password(KEYCHAIN_SERVICE, uni_vpn.PASSWORD_ACCOUNT, body.vpn_password)
+            else:
+                cli._forget_password(uni_vpn.PASSWORD_ACCOUNT)
+            config["vpn_fehler"] = ""
         if body.theme is not None:
             config["theme"] = body.theme
         if body.oberflaeche is not None:
@@ -747,6 +765,20 @@ def update_settings(body: SettingsUpdate) -> dict:
         else:
             raise HTTPException(400, "Erst Uni-Zugang und Zielordner einrichten")
     return settings()
+
+
+@app.post("/api/vpn/connect", dependencies=[api])
+def vpn_connect() -> dict:
+    """Uni-VPN jetzt verbinden (Knopf auf der Startseite und in den Einstellungen)."""
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus nicht verfügbar")
+    try:
+        uni_vpn.connect(core.load_config())
+    except uni_vpn.VPNError as error:
+        uni_vpn.remember_result(error)
+        raise HTTPException(503, str(error)) from None
+    uni_vpn.remember_result(None)
+    return {"ok": True, "pausiert": bool(core.load_state().get("vpn_pending"))}
 
 
 class TelegramConnect(BaseModel):
@@ -825,6 +857,8 @@ def studyhub_data() -> dict:
         "configured": bool(config["uni_id"] and config["target_dir"]), "demo": DEMO, "running": sync_running(),
         "vpn": not DEMO and bool(status.get("vpn_pending")),
         "vpn_zeitraum": not DEMO and ilias_vpn.holiday(),
+        "vpn_client": not DEMO and uni_vpn.available(),
+        "vpn_auto": bool(config.get("vpn_auto")),
         "letzter": cli.last_sync_line(), "fehler": status["crawl_failures"],
     }
     data["features"] = features.active_ids()  # eingeschaltete Bausteine; die UI blendet die übrigen aus

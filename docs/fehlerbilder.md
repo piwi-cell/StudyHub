@@ -336,6 +336,15 @@ in einer textlesbaren Übungsdatei desselben Kurses. Wähle eine passende Vorles
 
 Bei einem erkannten Hinweis bleibt der Abgleich als `vpn_pending` vorgemerkt. Im Uni-VPN oder Campusnetz StudyHub geöffnet lassen. Die App prüft alle zwei Minuten, der reguläre Hintergrundjob zu seinen üblichen Zeiten. Eine unbekannte Antwort nach erkannter Sperre löst keine Anmeldung aus. Falls der Browser ILIAS öffnet und die Pause bleibt, die Seitenmerkmale in `core/ilias_vpn.py` mit künstlichen Testdaten überprüfen. Das Datum allein sperrt keinen Zugriff.
 
+Bleibt die Pause trotz verbundenem VPN bestehen, meldet `ilias_vpn.probe()` vermutlich `unknown`. So war es am 26.12.2026: Der Anmeldeserver `idp.uni-mannheim.de` nutzt ein HARICA-Zertifikat, dessen Wurzel in `/etc/ssl/cert.pem` von macOS 14 fehlt, und antwortet ohne Sitzungscookies mit HTTP 500. Seitdem prüft die Abfrage zusätzlich gegen `certifi` und behält Cookies für die Dauer der Abfrage im Speicher.
+
+### Uni-VPN verbindet sich nicht automatisch (H72)
+
+- **Voraussetzung:** Cisco Secure Client installiert, Einstellungen › Uni-VPN › „Automatisch verbinden“ an. Verbunden wird nur, wenn der Abgleich die Sperrseite erkennt, höchstens alle 10 Minuten.
+- **„Die Uni hat die VPN-Anmeldung abgelehnt“:** Das Passwort wird je Versuch nur einmal gesendet, danach ist die Automatik aus. Bei eigenem WLAN-/VPN-Passwort dieses in der Karte „Uni-VPN“ speichern, sonst den ILIAS-Zugang prüfen, dann wieder einschalten.
+- **„Der Cisco-Client hat eine Rückfrage“:** Einmal selbst im Cisco-Client verbinden. StudyHub bestätigt keine Zertifikate oder Hinweise.
+- **Texte des Clients geändert:** Muster `STATE`, `PROMPT`, `CHOICE` in `core/uni_vpn.py` mit dem Ersatzprogramm in `tests/test_uni_vpn.py` anpassen. Die Ausgabe des Clients nie protokollieren.
+
 ### Heute lernen fehlt oder eine Einheit ist veraltet
 
 Reader und aktuelles Semester prüfen. Die Startseite berücksichtigt Kurse mit indexierten
