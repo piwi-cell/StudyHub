@@ -424,7 +424,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     const vorher = stand.versuch.bewertung[i].punkte;
     const alt = stand.versuch.bewertung;
     knopf.disabled = true;
-    knopf.textContent = "Wird neu bewertet …";
+    knopf.textContent = "Wird neu bewertet, bis zu 20 Sekunden …";
     $("kf-einspruch-fehler").textContent = "";
     try {
       const neu = await senden("/einspruch", { aufgabe: i, antwort, grund: $("kf-einspruch-grund").value });

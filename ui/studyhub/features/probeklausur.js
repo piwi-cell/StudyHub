@@ -454,7 +454,7 @@ const PROBEKLAUSUR = (() => {
     const stand = kurse.get(kurs);
     const knopf = form.querySelector("button");
     knopf.disabled = true;
-    knopf.textContent = "Wird neu bewertet …";
+    knopf.textContent = "Wird neu bewertet, bis zu 20 Sekunden …";
     try {
       await api(`/api/reader/klausurbogen/einspruch?kurs=${encodeURIComponent(kurs)}`, { method: "POST",
         body: { id: stand.versuch.id, aufgabe: Number(form.dataset.klausurEinspruch), grund: form.elements.grund.value } });
