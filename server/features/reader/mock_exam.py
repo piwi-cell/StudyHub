@@ -148,8 +148,13 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
         checked = attempt.get("sofortfeedback", {})
         pending = [i for i in range(len(attempt["aufgaben"])) if str(i) not in checked]
         resume = Resume(data_dir)  # nach einem Abbruch nur Fehlendes nachfragen
-        remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course),
-                           resume=resume)
+        try:
+            remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course),
+                               resume=resume)
+        except ai.AIError:
+            if attempt.get("papier"):  # Abschrift bleibt korrigierbar, bis eine Bewertung vorliegt
+                _reopen(file, course, attempt_id)
+            raise
         results = iter(remainder)
         rated = [checked[str(i)] if str(i) in checked else next(results) for i in range(len(attempt["aufgaben"]))]
         with core.locked(file):
@@ -159,10 +164,19 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
                 if _record_feedback(data_dir, current_course, attempt, i, rated[i]):
                     rated[i]["fehlerpool"] = True
             attempt["bewertung"] = rated
+            if attempt.get("modus") != "sofort":
+                attempt["verdeckt"] = True  # erst auspacken, vorher nennt die Oberfläche kein Ergebnis
             core.save_json(file, courses)
             _record_history(data_dir, current_course, attempt)
             resume.done()
             return attempt
+
+
+def _reopen(file: Path, course: str, attempt_id: str) -> None:
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        _find_attempt(courses, course, attempt_id)[1]["abgegeben"] = False
+        core.save_json(file, courses)
 
 
 def _expired(attempt: dict) -> bool:
@@ -221,11 +235,40 @@ def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, gr
     logic.record_mistakes(data_dir, path, [item], [verdict], [answer], attempt_id=attempt["id"])
     return True
 
-def percent(attempt: dict) -> int:
+
+def percent(attempt: dict, follow_up: bool = True) -> int:
+    """Ergebnis in Prozent. follow_up=False zieht Punkte ab, die es nur als Folgefehler gab."""
     rated = attempt["bewertung"]
     if attempt.get("gesamtpunkte"):
-        return round(100 * sum(item.get("punkte", 0) for item in rated) / attempt["gesamtpunkte"])
+        return round(100 * points(attempt, follow_up) / attempt["gesamtpunkte"])
     return round(100 * sum(item["urteil"] == "richtig" for item in rated) / max(1, len(rated)))
+
+
+def points(attempt: dict, follow_up: bool = True) -> float:
+    return sum(max(0, item.get("punkte", 0) - (0 if follow_up else item.get("folgefehler_punkte", 0)))
+               for item in attempt["bewertung"])
+
+
+def reveal(data_dir: Path, course: str, attempt_id: str) -> dict:
+    """Ergebnis auspacken."""
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        attempt = _attempt(courses, course, attempt_id)
+        if attempt["bewertung"] is None:
+            raise ai.AIError("Diese Probeklausur ist noch nicht ausgewertet")
+        attempt["verdeckt"] = False
+        core.save_json(file, courses)
+        return attempt
+
+
+def ranking(data_dir: Path, course: str) -> list[dict]:
+    """Eigene Klausuren dieses Kurses, älteste zuerst. Ohne Übungen und ohne ein noch verdecktes Ergebnis."""
+    attempt = current(data_dir, course)
+    hidden = attempt["id"] if attempt and attempt.get("verdeckt") else None
+    rows = core.load_json(data_dir / HISTORY_FILE, {}).get(course, [])
+    return [{"prozent_ohne": row["prozent"], **row} for row in rows if row.get("modus") != "sofort"
+            and row["id"] != hidden]
 
 
 def _record_history(data_dir: Path, course: str, attempt: dict) -> None:
@@ -235,17 +278,18 @@ def _record_history(data_dir: Path, course: str, attempt: dict) -> None:
         history = core.load_json(file, {})
         rows = [row for row in history.get(course, []) if row["id"] != attempt["id"]]
         rows.append({"id": attempt["id"], "entwurf_id": attempt.get("entwurf_id"), "zeit": time.time(),
-                     "prozent": percent(attempt), "modus": attempt.get("modus", "klausur")})
+                     "prozent": percent(attempt), "prozent_ohne": percent(attempt, follow_up=False),
+                     "titel": attempt.get("titel"), "modus": attempt.get("modus", "klausur")})
         history[course] = rows[-MAX_HISTORY:]
         core.save_json(file, history)
 
 
 def overview(data_dir: Path, course: str, drafts: list[dict], attempt: dict | None) -> list[dict]:
     """Eine Kachel je Entwurf: Versuche, bestes und letztes Ergebnis, laufender Versuch."""
-    rows = core.load_json(data_dir / HISTORY_FILE, {}).get(course, [])
+    rows = ranking(data_dir, course)
     tiles = []
     for draft in drafts:
-        own = [row for row in rows if row["entwurf_id"] == draft["id"] and row.get("modus") != "sofort"]
+        own = [row for row in rows if row["entwurf_id"] == draft["id"]]
         running = bool(attempt and attempt.get("entwurf_id") == draft["id"] and attempt["bewertung"] is None)
         answered = sum(bool(answer.strip()) for answer in attempt["antworten"]) if running else 0
         tiles.append({**draft, "versuche": len(own), "letzter": own[-1]["prozent"] if own else None,

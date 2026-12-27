@@ -38,10 +38,11 @@ class Resume:
         self.used: set[str] = set()
 
     def ask[T](self, provider: str, system: str, prompt: str, schema: dict, model: str | None,
-            parse: Callable[[object], T]) -> T:
+               parse: Callable[[object], T], images: list[Path] | None = None) -> T:
         """Antwort holen und mit `parse` prüfen, bei ungültiger einmal neu fragen. Nur Gültiges wird aufgehoben."""
         def request() -> tuple[object, T]:
-            output = ai.complete(provider, system, prompt, schema, model)
+            output = (ai.look(provider, system, prompt, images, schema, model) if images
+                      else ai.complete(provider, system, prompt, schema, model))
             return output, parse(output)
 
         def twice() -> tuple[object, T]:
@@ -52,7 +53,8 @@ class Resume:
 
         if not self.file:
             return twice()[1]
-        parts = json.dumps([provider, model, system, prompt, schema], ensure_ascii=False)
+        pictures = [ai.file_hash(image) for image in images or []]
+        parts = json.dumps([provider, model, system, prompt, schema, *pictures], ensure_ascii=False)
         key = hashlib.sha256(parts.encode("utf-8")).hexdigest()
         self.used.add(key)
         stored = core.load_json(self.file, {}).get(key)

@@ -55,7 +55,8 @@ def active_exam():
     if any(app_platform.is_locked(lock) for lock in file.parent.glob(".auswertung-*.lock")):
         return True
     attempts = json.loads(file.read_text(encoding="utf-8"))
-    return any(not a.get("abgegeben") and (a.get("ende") or 0) > time.time() for a in attempts.values())
+    return any(not a.get("abgegeben") and ((a.get("ende") or 0) > time.time() or (a.get("papier") or {}).get("start"))
+               for a in attempts.values())
 
 
 def verify(meta):

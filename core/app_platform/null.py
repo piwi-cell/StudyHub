@@ -67,6 +67,10 @@ def downloads_dir() -> Path:
     return Path.home() / "Downloads"
 
 
+def cloud_dir() -> Path | None:
+    return None
+
+
 def capabilities() -> Capabilities:
     return Capabilities(background_jobs=True)  # Jobs werden nur simuliert; kein GoodNotes, keine Seitenbilder
 

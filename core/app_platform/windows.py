@@ -71,6 +71,10 @@ def downloads_dir() -> Path:
     return Path.home() / "Downloads"
 
 
+def cloud_dir() -> Path | None:
+    return None
+
+
 def capabilities() -> Capabilities:
     return Capabilities()  # noch nichts; die Aufgabenplanung kommt mit Phase 2
 

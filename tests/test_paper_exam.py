@@ -1,0 +1,256 @@
+"""Probeklausur auf Papier oder Tablet: Bogen, Abgabe, Abschrift, Auspacken, Rangliste (H75).
+
+Kein echter KI-Aufruf, kein Chrome.
+"""
+
+import copy
+import io
+
+import pytest
+from test_exam_cases import AUTH, COURSE, DATA, DRAFT, _rated, _save, _url, client  # noqa: F401
+
+import ai
+import app_platform
+import html_pdf
+import page_images
+from features.reader import paper, profiles
+
+BOGEN = "klausurbogen"
+FIELDS = [{"aufgabe": 2, "blatt": 2, "x": .1, "y": .2, "b": .8, "h": .3}]
+
+
+@pytest.fixture
+def desk(client, monkeypatch):  # noqa: F811
+    """Client mit Entwurf; Druck und Seitenbilder sind nachgestellt."""
+    def render(source, target, result="null"):
+        target.write_bytes(b"%PDF " + source.name.encode())
+        return FIELDS
+
+    monkeypatch.setattr(html_pdf, "render", render)
+    monkeypatch.setattr(page_images, "pdf_pages", lambda file, start, count, edge=0: (2, [b"eins", b"zwei"]))
+    monkeypatch.setattr(page_images, "photo", lambda file: b"foto")
+    assert _save(client).status_code == 200
+    return client
+
+
+def _do(client, action, status=200, **body):  # noqa: F811
+    response = client.post(_url(f"{BOGEN}/{action}"), headers=AUTH, json=body)
+    assert response.status_code == status, response.text
+    return response.json()
+
+
+def _start(client):  # noqa: F811
+    return _do(client, "start", layout_revision=1)["versuch"]
+
+
+def _hand_in(client, attempt, name="klausur.pdf"):  # noqa: F811
+    return client.post(_url(f"{BOGEN}/abgeben", id=attempt["id"]), headers=AUTH,
+                       files=[("files", (name, io.BytesIO(b"x"), "application/octet-stream"))])
+
+
+def _answer(nr, text="", **extra):
+    return {"nr": nr, "text": text, "auswahl": [], "bilder": [2], "unsicher": [], "gestrichen": False,
+            "ausrufezeichen": False, **extra}
+
+
+def _reading(*answers, code=""):
+    return {"seiten": [{"bild": 1, "blatt": 1, "kennung": code}, {"bild": 2, "blatt": 2, "kennung": ""}],
+            "antworten": list(answers)}
+
+
+READING = _reading(_answer(1, auswahl=[0, 9]), _answer(2, "1200", ausrufezeichen=True),
+                   _answer(3, "1000 - [?]", unsicher=["Zahl nach dem Minus"]), _answer(4, "40 %", bilder=[2, 7]))
+
+
+def _grade_all(monkeypatch, first, second):
+    monkeypatch.setattr(ai, "complete", lambda *a, **k: {"bewertung": [_rated(first, nr=1), _rated(second, nr=2)]})
+
+
+def _finish(client, attempt):  # noqa: F811
+    state = client.get(_url(BOGEN), headers=AUTH).json()["versuch"]
+    done = client.post(_url("probeklausur/auswerten"), headers=AUTH,
+                       json={"id": attempt["id"], "antworten": state["antworten"], "geraten": state["geraten"]})
+    assert done.status_code == 200, done.text
+    return done.json()
+
+
+def test_sheet_shows_tasks_but_never_solutions(desk):
+    attempt = _start(desk)
+    html = desk.get(_url(f"{BOGEN}/bogen", id=attempt["id"]), headers=AUTH).text
+    assert "Nova sells lamps." in html and "Compute profit." in html and attempt["papier"]["code"] in html
+    assert "@@" not in html
+    for secret in ("Subtract costs", "Result 400", "solide", "1200", "10 * 120"):
+        assert secret not in html
+    assert attempt["ende"] is None and attempt["papier"]["start"] is None  # Uhr startet erst auf Klick
+
+
+@pytest.mark.parametrize(("course", "question", "field"), [
+    ("Introduction to Financial Accounting", "Prepare the journal entries.", "journal"),
+    ("Introduction to Financial Accounting", "Post to the T-accounts.", "t-konten"),
+    ("Töpfern", "Beschreibe den Brennvorgang.", profiles.sheet("Töpfern").standard),
+])
+def test_answer_field_follows_course_profile(course, question, field):
+    task = {"frage": question, "punkte": 6}
+    chosen = paper.answer_field(task, profiles.sheet(course))
+    assert chosen["art"] == field and chosen["umfang"] > 0
+    own = {**task, "antwortfeld": {"art": "koordinaten", "umfang": 2}}
+    assert paper.answer_field(own, profiles.sheet(course)) == {"art": "koordinaten", "umfang": 2, "spalten": []}
+
+
+def test_clock_can_pause_and_stops_on_submission(desk, monkeypatch):
+    now = [1000.0]
+    monkeypatch.setattr(paper.time, "time", lambda: now[0])
+    attempt = _start(desk)
+    _do(desk, "uhr", id=attempt["id"], laeuft=True)
+    now[0] += 60
+    assert _do(desk, "uhr", id=attempt["id"], laeuft=False)["versuch"]["papier"]["summe"] == 60
+    now[0] += 600
+    _do(desk, "uhr", id=attempt["id"], laeuft=True)
+    now[0] += 30
+    handed_in = _hand_in(desk, attempt).json()["versuch"]["papier"]
+    assert handed_in["summe"] == 90 and handed_in["start"] is None
+    _do(desk, "uhr", status=400, id=attempt["id"], laeuft=True)
+
+
+def test_reading_is_checked_before_grading_and_result_stays_hidden(desk, monkeypatch):
+    prompts = []
+
+    def look(provider, system, prompt, images, schema, model=None):
+        prompts.append(prompt)
+        assert [image.read_bytes() for image in images] == [b"eins", b"zwei"]
+        return copy.deepcopy(READING)
+
+    monkeypatch.setattr(ai, "look", look)
+    attempt = _start(desk)
+    _do(desk, "lesen", status=400, id=attempt["id"])  # erst abgeben
+    assert _hand_in(desk, attempt).status_code == 200
+    read = _do(desk, "lesen", id=attempt["id"])["versuch"]
+    assert "Subtract costs" not in prompts[0] and "solide" not in prompts[0]
+    assert read["antworten"] == ["0", "1200", "1000 - [?]", "40 %"] and read["geraten"] == [1]
+    answers = read["papier"]["lesung"]["antworten"]
+    assert answers[2]["unsicher"] == ["Zahl nach dem Minus"] and answers[3]["bilder"] == [2]
+    assert read["bewertung"] is None and not read["papier"]["lesung"]["fremd"]
+
+    # Schritt 1 falsch, die folgenden Punkte gibt es nur als Folgefehler
+    _grade_all(monkeypatch, [(0, False), (2, True)], [(4, True), (2, False)])
+    _finish(desk, attempt)
+    hidden = desk.get(_url(BOGEN), headers=AUTH).json()
+    assert hidden["versuch"]["bewertung"] == [] and "prozent" not in str(hidden)
+    overview = desk.get(_url("probeklausur"), headers=AUTH).json()
+    assert overview["ergebnis"] == {"verdeckt": True, "titel": "Mock A"}
+    assert overview["kacheln"][0]["bester"] is None
+    assert desk.get(_url(f"{BOGEN}/korrektur", id=attempt["id"]), headers=AUTH).status_code == 400
+
+    result = _do(desk, "auspacken", id=attempt["id"])["ergebnis"]
+    assert (result["punkte"], result["punkte_ohne"], result["max_punkte"]) == (13, 7, 15)
+    assert (result["prozent"], result["prozent_ohne"], result["folgefehler"]) == (87, 47, True)
+    assert result["spruch"] and result["rang"]["platz"] == 1 and result["rang"]["von"] == 1
+
+    page = desk.get(_url(f"{BOGEN}/korrektur", id=attempt["id"], t="test-token")).text
+    assert "87 %" in page and "Ohne Folgefehler 47 %" in page and "class='rahmen teilweise'" in page
+    _do(desk, "korrektur", id=attempt["id"])
+    assert (paper.folder(DATA, attempt["id"]) / "korrektur.pdf").exists()
+
+
+def test_ranking_compares_own_exams_with_and_without_carried_errors(desk, monkeypatch):
+    monkeypatch.setattr(ai, "look", lambda *a, **k: copy.deepcopy(READING))
+    ranks = []
+    for first, second in ([(0, False), (2, True)], [(4, True), (2, False)]), ([(1, False), (2, False)],
+                                                                             [(4, False), (0, False)]):
+        attempt = _start(desk)
+        _hand_in(desk, attempt)
+        _do(desk, "lesen", id=attempt["id"])
+        _grade_all(monkeypatch, first, second)
+        _finish(desk, attempt)
+        ranks.append(_do(desk, "auspacken", id=attempt["id"])["ergebnis"])
+    assert [r["prozent"] for r in ranks] == [87, 80] and [r["prozent_ohne"] for r in ranks] == [47, 80]
+    assert (ranks[1]["rang"]["platz"], ranks[1]["rang"]["platz_ohne"], ranks[1]["rang"]["von"]) == (2, 1, 2)
+    assert ranks[1]["rang"]["vorher"] == 87
+
+
+def test_failed_grading_keeps_transcript_editable(desk, monkeypatch):
+    monkeypatch.setattr(ai, "look", lambda *a, **k: copy.deepcopy(READING))
+    attempt = _start(desk)
+    _hand_in(desk, attempt)
+    _do(desk, "lesen", id=attempt["id"])
+
+    def broken(*args, **kwargs):
+        raise ai.AIError("Nicht erreichbar")
+
+    monkeypatch.setattr(ai, "complete", broken)
+    failed = desk.post(_url("probeklausur/auswerten"), headers=AUTH,
+                       json={"id": attempt["id"], "antworten": ["0", "1200", "a", "b"], "geraten": []})
+    assert failed.status_code == 400
+    changed = desk.patch(_url("probeklausur"), headers=AUTH,
+                         json={"id": attempt["id"], "antworten": ["0", "1200", "korrigiert", "b"]})
+    assert changed.status_code == 200
+    assert desk.get(_url(BOGEN), headers=AUTH).json()["versuch"]["antworten"][2] == "korrigiert"
+
+
+def test_crossed_out_answers_do_not_count_and_foreign_sheets_are_flagged(desk, monkeypatch):
+    rows = copy.deepcopy(READING["antworten"])
+    rows[3]["gestrichen"] = True
+    monkeypatch.setattr(ai, "look", lambda *a, **k: _reading(*rows, code="SH-FREMD1"))
+    attempt = _start(desk)
+    _hand_in(desk, attempt)
+    read = _do(desk, "lesen", id=attempt["id"])["versuch"]
+    assert read["antworten"][3] == "" and read["papier"]["lesung"]["fremd"]
+
+
+def test_submission_accepts_photos_and_rejects_other_files(desk):
+    attempt = _start(desk)
+    assert _hand_in(desk, attempt, "antwort.docx").status_code == 400
+    state = _hand_in(desk, attempt, "foto.HEIC").json()["versuch"]["papier"]["abgabe"]
+    assert state["seiten"] == 1
+    assert desk.get(_url(f"{BOGEN}/seite", id=attempt["id"], nr=1), headers=AUTH).content == b"foto"
+    assert desk.get(_url(f"{BOGEN}/seite", id=attempt["id"], nr=2), headers=AUTH).status_code == 404
+
+
+def test_written_copy_in_exchange_folder_is_found_and_never_overwritten(desk, monkeypatch, tmp_path):
+    monkeypatch.setattr(app_platform, "cloud_dir", lambda: tmp_path)
+    attempt = _start(desk)
+    assert _do(desk, "weg", id=attempt["id"], weg="tablet")["gefunden"] is None  # nur der leere Bogen
+    copy_file, = (tmp_path / "StudyHub Klausuren").glob("*.pdf")
+    assert attempt["papier"]["code"] in copy_file.name
+    copy_file.write_bytes(b"%PDF beschrieben")
+    state = _do(desk, "weg", id=attempt["id"], weg="tablet")
+    assert state["gefunden"] and copy_file.read_bytes() == b"%PDF beschrieben"
+    assert _do(desk, "abgeben-lokal", id=attempt["id"], pfade=[])["versuch"]["papier"]["abgabe"]["seiten"] == 2
+
+
+def test_discard_removes_files_but_keeps_graded_exams(desk, monkeypatch):
+    attempt = _start(desk)
+    target = paper.folder(DATA, attempt["id"])
+    assert target.exists()
+    assert desk.delete(_url(BOGEN, id=attempt["id"]), headers=AUTH).status_code == 200
+    assert not target.exists() and desk.get(_url(BOGEN), headers=AUTH).json()["versuch"] is None
+
+    monkeypatch.setattr(ai, "look", lambda *a, **k: copy.deepcopy(READING))
+    attempt = _start(desk)
+    _hand_in(desk, attempt)
+    _do(desk, "lesen", id=attempt["id"])
+    _grade_all(monkeypatch, [(2, False), (2, False)], [(4, False), (2, False)])
+    _finish(desk, attempt)
+    assert desk.delete(_url(BOGEN, id=attempt["id"]), headers=AUTH).status_code == 400
+
+
+def test_failed_print_leaves_no_attempt_behind(desk, monkeypatch):
+    def broken(*args):
+        raise html_pdf.PdfError("Chrome fehlt")
+
+    monkeypatch.setattr(html_pdf, "render", broken)
+    assert "Chrome fehlt" in _do(desk, "start", status=400, layout_revision=1)["detail"]
+    assert desk.get(_url(BOGEN), headers=AUTH).json()["versuch"] is None
+
+
+def test_running_clock_blocks_app_update(desk):
+    import app_updates
+    attempt = _start(desk)
+    before = app_updates.active_exam()
+    _do(desk, "uhr", id=attempt["id"], laeuft=True)
+    assert not before and app_updates.active_exam()
+
+
+def test_every_course_profile_offers_a_sheet():
+    names = {COURSE, "Management", "Volkswirtschaftslehre", "Irgendein Kurs"}
+    assert all(profiles.sheet(name).sprache in paper.TEXTS and profiles.saying(name, 100) for name in names)

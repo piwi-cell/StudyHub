@@ -43,6 +43,7 @@ import claude_cli  # noqa: E402
 import core  # noqa: E402
 import features  # noqa: E402
 import ki_kontext  # noqa: E402
+import page_images  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 from features.artefakte import logic as artefakte  # noqa: E402
@@ -56,7 +57,6 @@ MAX_CHARS = 150_000  # pro read_file-Aufruf, danach mit start_page weiterlesen
 MAX_ENTRIES = 200  # Lernplan-Einträge pro Kurs in studyhub_overview
 MAX_SUMMARY = 30_000  # Zeichen einer Markdown-Zusammenfassung (save_summary)
 MAX_VIEW_PAGES = 4  # Seitenbilder pro view_pages-Aufruf (Bilder belegen viel Kontext)
-PAGE_EDGE = 1568  # längste Kante eines Seitenbilds in Pixeln; größere Bilder verkleinert Claude ohnehin
 
 READ_ONLY = ToolAnnotations(read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
 WRITE = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False)
@@ -255,44 +255,10 @@ def read_file(
 
 
 def render_pdf_pages(file: Path, start: int, count: int) -> tuple[int, list[bytes]]:
-    """PDF-Seiten als JPEG, wie sie auf dem Bildschirm aussehen: auch Bilder, Grafiken und Text ohne
-    Textebene. Nutzt Quartz (CoreGraphics) von macOS, das mit pywebview installiert ist.
-    Liefert (Seitenzahl der PDF, Bilder ab Seite start)."""
     try:
-        import Quartz
-        from Foundation import NSURL, NSMutableData
-    except ImportError:
-        raise ToolError("Seiten als Bild gibt es nur in der Mac-App") from None
-    document = Quartz.CGPDFDocumentCreateWithURL(NSURL.fileURLWithPath_(str(file)))
-    if document is None:
-        raise ToolError("PDF nicht lesbar")
-    total = Quartz.CGPDFDocumentGetNumberOfPages(document)
-    images = []
-    for number in range(start, min(total, start + count - 1) + 1):
-        page = Quartz.CGPDFDocumentGetPage(document, number)
-        box = Quartz.CGPDFPageGetBoxRect(page, Quartz.kCGPDFCropBox)
-        width, height = box.size.width, box.size.height
-        if Quartz.CGPDFPageGetRotationAngle(page) % 180:  # Querformat durch /Rotate
-            width, height = height, width
-        scale = PAGE_EDGE / max(width, height)
-        pixels = (round(width * scale), round(height * scale))
-        context = Quartz.CGBitmapContextCreate(None, *pixels, 8, 0, Quartz.CGColorSpaceCreateDeviceRGB(),
-                                               Quartz.kCGImageAlphaNoneSkipLast)
-        Quartz.CGContextSetRGBFillColor(context, 1, 1, 1, 1)  # weißer Hintergrund statt transparent
-        Quartz.CGContextFillRect(context, Quartz.CGRectMake(0, 0, *pixels))
-        Quartz.CGContextScaleCTM(context, scale, scale)
-        # Drehung und Seitenrand übernimmt Quartz; das Ziel ist so groß wie die Seite (Faktor 1)
-        Quartz.CGContextConcatCTM(context, Quartz.CGPDFPageGetDrawingTransform(
-            page, Quartz.kCGPDFCropBox, Quartz.CGRectMake(0, 0, width, height), 0, True))
-        Quartz.CGContextDrawPDFPage(context, page)
-        data = NSMutableData.data()
-        destination = Quartz.CGImageDestinationCreateWithData(data, "public.jpeg", 1, None)
-        Quartz.CGImageDestinationAddImage(destination, Quartz.CGBitmapContextCreateImage(context),
-                                          {Quartz.kCGImageDestinationLossyCompressionQuality: 0.85})
-        if not Quartz.CGImageDestinationFinalize(destination):
-            raise ToolError(f"Seite {number} ließ sich nicht als Bild speichern")
-        images.append(bytes(data))
-    return total, images
+        return page_images.pdf_pages(file, start, count)
+    except page_images.PageImageError as error:
+        raise ToolError(str(error)) from None
 
 
 @mcp.tool(annotations=READ_ONLY)

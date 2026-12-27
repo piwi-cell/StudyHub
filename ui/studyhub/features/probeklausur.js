@@ -10,6 +10,7 @@ const PROBEKLAUSUR = (() => {
     ? Infinity : Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
   function uebernehmen(stand, antwort) {
     stand.versuch = antwort.versuch;
+    if ("ergebnis" in antwort) stand.ergebnis = antwort.ergebnis;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
     if (antwort.kacheln) stand.kacheln = antwort.kacheln;
     if (antwort.training) stand.training = antwort.training;
@@ -67,6 +68,7 @@ const PROBEKLAUSUR = (() => {
   async function laden(kurs, stand) {
     try {
       uebernehmen(stand, await api(url(kurs)));
+      stand.modus ??= stand.vorlage?.papier ? "papier" : "klausur";
     } catch (error) {
       stand.fehler = error.message;
     } finally {
@@ -78,7 +80,7 @@ const PROBEKLAUSUR = (() => {
   function zeichnen(_modul, details) {
     const kurs = details.kurs;
     if (!kurse.has(kurs)) {
-      const stand = { laden: true, versuch: null, fehler: "", beschaeftigt: false, modus: "klausur",
+      const stand = { laden: true, versuch: null, fehler: "", beschaeftigt: false, modus: null,
         entwurf: Promise.resolve() };
       kurse.set(kurs, stand);
       laden(kurs, stand);
@@ -89,6 +91,11 @@ const PROBEKLAUSUR = (() => {
     if (stand.laden) return '<div class="platzhalter glas"><p>Probeklausur lädt …</p></div>';
     const ansicht = stand.ansicht ?? (v && !v.bewertung ? "versuch" : "uebersicht");
     if (!v || ansicht === "uebersicht") return uebersicht(kurs, stand, fehler);
+    if (v.papier && !v.bewertung) return papierLaeuft(kurs, v, fehler);
+    if (v.bewertung && stand.ergebnis?.verdeckt) {
+      return `<section class="tab-inhalt klausur" data-klausur-kurs="${esc(kurs)}">
+        <p><button class="knopf-hell" data-klausur-zurueck>← Übersicht</button></p>${AUSPACKEN.karte(stand.ergebnis, v.id)}${fehler}</section>`;
+    }
     const rest = sekunden(stand);
     const abgelaufen = rest === 0;
     const sofort = v.modus === "sofort";
@@ -157,6 +164,8 @@ const PROBEKLAUSUR = (() => {
         <button class="knopf-hell" data-klausur-zurueck title="${sofort ? "Antworten bleiben gespeichert" : "Die Zeit läuft weiter"}">← Übersicht</button>
         <h2>${icon("probeklausur", 22)} ${esc(v.titel || (sofort ? "Sofortfeedback" : "Probeklausur"))}</h2><span class="badge">${status}</span>
       </header>
+      ${fertig && stand.ergebnis ? AUSPACKEN.karte(stand.ergebnis, v.id) : ""}
+      ${fertig && v.papier ? `<p><button class="knopf-hell" data-klausur-fenster>Korrigierte Klausur ansehen</button></p>` : ""}
       <ol class="klausur-aufgaben">${aufgaben}</ol>
       ${fehler}<p role="status" data-klausur-speicher></p>
       ${fertig
@@ -170,6 +179,21 @@ const PROBEKLAUSUR = (() => {
           ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : sofort ? "Übung abschließen" : "Abgeben und auswerten"}
         </button></form>`}
     </section>`;
+  }
+
+  // Papier-Klausuren laufen im eigenen Fenster (klausur.html)
+  function papierLaeuft(kurs, v, fehler) {
+    const p = v.papier;
+    const stufe = p.lesung ? "Deine Handschrift ist gelesen. Kontrolliere sie, dann wird bewertet."
+      : p.abgabe ? "Abgegeben, aber noch nicht gelesen." : p.start ? "Die Uhr läuft." : "Bereit. Die Uhr startet erst, wenn du sie startest.";
+    return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>${esc(v.titel || "Probeklausur")}</h2>
+      <p>${stufe}</p><p><button class="pille" data-klausur-fenster>Klausurfenster öffnen</button></p>
+      <p><button class="knopf-hell" data-klausur-zurueck>← Übersicht</button></p>${fehler}</section>`;
+  }
+  function fensterOeffnen(kurs) {
+    if (window.pywebview?.api?.open_exam) return window.pywebview.api.open_exam(kurs);
+    const query = new URLSearchParams({ t: LIVE.token, kurs, theme: window.erscheinungsbild?.wahl || "system" });
+    window.open(`klausur.html?${query}`, "studyhub-klausur");
   }
 
   function pruefStand(pruefung) {
@@ -199,7 +223,7 @@ const PROBEKLAUSUR = (() => {
       ? '<button class="knopf-hell" data-klausur-zeigen>Fortsetzen</button>'
       : `<form data-klausur-start data-kurs="${esc(kurs)}" data-entwurf="${esc(k.id)}">
           <button class="knopf-hell" ${grund || stand.beschaeftigt ? "disabled" : ""} ${grund ? `title="${esc(grund)}"` : ""}>
-            ${k.versuche ? "Nochmal" : "Starten"}</button></form>`;
+            ${stand.beschaeftigt && stand.modus === "papier" ? "Bogen wird erstellt …" : k.versuche ? "Nochmal" : "Starten"}</button></form>`;
     return `<article class="kachel glas" data-klausur-kurs="${esc(kurs)}">
       <h3>${esc(k.titel)}</h3>
       <p class="kachel-info">${k.aufgaben} ${k.aufgaben === 1 ? "Aufgabe" : "Aufgaben"}</p>
@@ -289,12 +313,14 @@ const PROBEKLAUSUR = (() => {
       <p class="kachel-info">${exam.aufgaben} ${exam.aufgaben === 1 ? "Aufgabe" : "Aufgaben"} · ${exam.belegt} mit belegter Lösung</p>
       <div class="kachel-fuss"><form data-klausur-sonder="alt" data-archiv="${esc(exam.id)}">
         <button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Altklausur üben</button>
-      </form></div></article>`).join("");
+      </form>${exam.ki ? "" : `<form data-klausur-papier="${esc(exam.id)}"><button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Auf Papier</button></form>`}</div></article>`).join("");
     const gesperrt = laufend || stand.beschaeftigt ? "disabled" : "";
     const fremdLaufend = laufend && !kacheln.some((k) => k.laufend);
     const zeile = fremdLaufend
       ? `<p><b>${v.modus === "sofort" ? "Eine Übung" : "Eine Probeklausur"} läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
          <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button>`
+      : v?.bewertung && stand.ergebnis?.verdeckt ? `<p>Dein Ergebnis liegt bereit.</p>
+         <button class="pille" data-klausur-zeigen>Auspacken</button>`
       : v?.bewertung ? `<p>${v.modus === "sofort" ? "Letzte Übung" : "Letzte Probeklausur"}: ${esc(ergebnis(v))}</p>
          <button class="knopf-hell" data-klausur-zeigen>Ergebnis ansehen</button>` : "";
     return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>Probeklausur</h2>
@@ -305,10 +331,11 @@ const PROBEKLAUSUR = (() => {
       ${layout && !kacheln.length ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern. Jeder Entwurf erscheint hier als eigene Probeklausur.</p>' : ""}
       ${!laufend && kacheln.length ? `<div class="klausur-modus">
         <div class="segment" role="group" aria-label="Übungsmodus">
-          <button type="button" class="segment-knopf" data-klausur-modus="klausur" aria-pressed="${stand.modus === "klausur"}">Klausurmodus</button>
+          <button type="button" class="segment-knopf" data-klausur-modus="papier" aria-pressed="${stand.modus === "papier"}">Papier und iPad</button>
+          <button type="button" class="segment-knopf" data-klausur-modus="klausur" aria-pressed="${stand.modus === "klausur"}">Am Mac tippen</button>
           <button type="button" class="segment-knopf" data-klausur-modus="sofort" aria-pressed="${stand.modus === "sofort"}">Sofortfeedback</button>
         </div>
-        <p class="klein">${stand.modus === "sofort" ? "Ohne Zeitlimit. Lösungswege nach jeder geprüften Antwort." : "Mit Timer. Lösungswege und Punkte nach Abgabe."}</p>
+        <p class="klein">${stand.modus === "papier" ? "Bogen drucken oder auf dem Tablet beschreiben, abgeben, bewerten lassen. Öffnet ein eigenes Fenster." : stand.modus === "sofort" ? "Ohne Zeitlimit. Lösungswege nach jeder geprüften Antwort." : "Mit Timer. Lösungswege und Punkte nach Abgabe."}</p>
       </div>` : ""}
       ${zeile}${fehler}
       ${kacheln.length ? `<div class="kachel-raster">${kacheln.map((k) => kachel(kurs, stand, k, laufend)).join("")}</div>` : ""}
@@ -398,6 +425,47 @@ const PROBEKLAUSUR = (() => {
     for (const [kurs, stand] of kurse) speichern(kurs, stand);
   });
 
+  async function papierStarten(kurs, stand, body) {
+    uebernehmen(stand, await api(`/api/reader/klausurbogen/start?kurs=${encodeURIComponent(kurs)}`, { method: "POST", body }));
+    stand.ansicht = "versuch";
+    fensterOeffnen(kurs);
+  }
+  // Das Klausurfenster ist zu oder die App wieder vorn: Stand neu holen
+  function abgleichen() {
+    for (const [kurs, stand] of kurse) if (stand.versuch?.papier && !stand.beschaeftigt && aktiv(kurs)) laden(kurs, stand);
+  }
+  window.klausurAbgleichen = abgleichen;
+  window.addEventListener("focus", abgleichen);
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-klausur-papier]");
+    if (!form) return;
+    event.preventDefault();
+    const kurs = form.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (stand.beschaeftigt) return;
+    Object.assign(stand, { beschaeftigt: true, fehler: "" });
+    zeichneNeu(kurs);
+    try { await papierStarten(kurs, stand, { altklausur: form.dataset.klausurPapier }); }
+    catch (error) { stand.fehler = error.message; }
+    finally { stand.beschaeftigt = false; zeichneNeu(kurs); }
+  });
+  document.addEventListener("click", async (event) => {
+    const el = event.target.closest("[data-klausur-fenster], .klausur [data-ausp-oeffnen], .klausur [data-ausp-wertung]");
+    if (!el) return;
+    const kurs = el.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (el.hasAttribute("data-klausur-fenster")) return fensterOeffnen(kurs);
+    if (el.dataset.auspWertung) return AUSPACKEN.umschalten(el, () => stand.ergebnis);
+    try {
+      await AUSPACKEN.oeffnen(el, async (id) => {
+        await api(`/api/reader/klausurbogen/auspacken?kurs=${encodeURIComponent(kurs)}`, { method: "POST", body: { id } });
+        uebernehmen(stand, await api(url(kurs)));
+        return stand.ergebnis;
+      }, () => setTimeout(() => zeichneNeu(kurs), 1500)); // danach stehen Aufgaben und Lösungen darunter
+    } catch (error) { zeigeToast(error.message); }
+  });
+
   document.addEventListener("submit", async (event) => {
     const form = event.target.closest("[data-klausur-start], [data-klausur-auswerten]");
     if (!form) return;
@@ -417,8 +485,13 @@ const PROBEKLAUSUR = (() => {
         if (!stand.vorlage.entwurf) throw new Error("Für das aktuelle Layout fehlt ein passender Entwurf.");
         body.layout_revision = stand.vorlage.revision;
         if (form.dataset.entwurf) body.entwurf_id = form.dataset.entwurf;
+        if (body.modus === "papier") {
+          await papierStarten(kurs, stand, { layout_revision: body.layout_revision, entwurf_id: body.entwurf_id });
+          return;
+        }
       }
       uebernehmen(stand, await api(url(kurs, start ? "" : "/auswerten"), { method: "POST", body }));
+      if (!start) uebernehmen(stand, await api(url(kurs)));
       stand.ansicht = "versuch";
     } catch (error) {
       stand.fehler = error.message;

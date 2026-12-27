@@ -115,6 +115,11 @@ def downloads_dir() -> Path:
     return backend.downloads_dir()
 
 
+def cloud_dir() -> Path | None:
+    """Ordner, den auch Tablet und Telefon sehen (macOS: iCloud Drive); None, wenn es ihn nicht gibt."""
+    return backend.cloud_dir()
+
+
 def capabilities() -> Capabilities:
     """Was diese Plattform kann (Bausteine: requires; Oberfläche: Funktionen ausblenden)."""
     return backend.capabilities()

@@ -200,6 +200,7 @@ Zusätzliche, optionale Felder eines Entwurfs:
 | `aufgaben[].zahl` | Zahlenantwort mit `wert`, `toleranz`, `einheit`. Wird ohne KI verglichen, keine Teilpunkte |
 | `aufgaben[].rechnungen` | `name`, `bezeichnung`, `ausdruck`, `wert`, optional `toleranz`, `einheit`, `ergebnis`. Unterfragen eines Falls dürfen frühere Namen verwenden |
 | `aufgaben[].pruefungen` | Kontrollgleichungen mit `links` und `rechts`, z. B. Bilanzsumme |
+| `aufgaben[].antwortfeld` | Schreibraum auf dem Papierbogen: `art` (`kariert`, `liniert`, `leer`, `journal`, `t-konten`, `tabelle`, `koordinaten`), optional `umfang` (Zeilen, bei Konten und Koordinaten Anzahl) und `spalten`. Ohne Angabe nach Kursprofil und Punkten |
 | `ersetzt` | ID eines Entwurfs, der an Ort und Stelle korrigiert wird |
 
 Beim Speichern rechnet StudyHub `rechnungen` und `pruefungen` nach und lehnt den Entwurf bei Abweichungen ab. Der Knopf
@@ -213,7 +214,8 @@ Folgefehler zählen nur, wenn vorher im selben Fall etwas falsch war. Volle Punk
 „teilweise“, damit die Aufgabe in der Fehlerliste bleibt. Die Fehlerart ist ein Vorschlag der KI und änderbar.
 
 Ein weiterer Kurs braucht nur eine JSON-Datei in `server/features/reader/profile/` (Format: `profiles.Profile`), keinen
-neuen Code. Dort stehen nur Formatregeln, nie Kursmaterial oder Aufgaben.
+neuen Code. Dort stehen nur Formatregeln, nie Kursmaterial oder Aufgaben. `bogen` legt Sprache, Schreibflächen und
+Hinweise des Papierbogens fest und ob Folgefehler getrennt ausgewiesen werden, `sprueche` die Texte beim Auspacken.
 
 Beispielauftrag für den KI-Client: „Lies die Altklausur, das Mock-Examen und meine Lernstrategie im
 Kurs. Ermittle Zeit, Gesamtpunkte und Aufgabenabschnitte mit überprüfbaren Quellen. Frage mich, wenn

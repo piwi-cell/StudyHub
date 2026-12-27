@@ -148,6 +148,14 @@ class Equation(Format):
     toleranz: Tolerance = 0.01
 
 
+class AnswerField(Format):
+    """Schreibraum auf dem gedruckten Bogen. Ohne Angabe wählt StudyHub nach Kursprofil und Punkten."""
+
+    art: Literal["kariert", "liniert", "leer", "journal", "t-konten", "tabelle", "koordinaten"]
+    umfang: int | None = Field(default=None, ge=1, le=60, description="Zeilen, bei t-konten und koordinaten Anzahl")
+    spalten: list[Annotated[str, Field(max_length=40)]] = Field(default_factory=list, max_length=8)
+
+
 class Task(Format):
     abschnitt: ShortText
     frage: str = Field(min_length=1, max_length=5000)
@@ -162,6 +170,7 @@ class Task(Format):
     punkteschema: list[Step] = Field(default_factory=list, max_length=20)
     rechnungen: list[Calculation] = Field(default_factory=list, max_length=40)
     pruefungen: list[Equation] = Field(default_factory=list, max_length=10)
+    antwortfeld: AnswerField | None = None
 
     @model_validator(mode="after")
     def valid_extras(self):

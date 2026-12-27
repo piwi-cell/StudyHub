@@ -16,7 +16,8 @@
     "Unterfragen möglichst so stellen, dass ein früher Fehler nicht alle weiteren Punkte kostet.",
     "Der Operator bestimmt die erwartete Antwort: nennen, berechnen, begründen, beurteilen.",
     "Zahlen so wählen, dass sie ohne Hilfsmittel rechenbar sind, die in der Klausur nicht erlaubt sind.",
-    "Rundung und Einheit in der Frage nennen."
+    "Rundung und Einheit in der Frage nennen.",
+    "Die Klausur wird auch handschriftlich auf Papier oder iPad geschrieben. Braucht eine Aufgabe eine bestimmte Schreibfläche (Buchungssätze, T-Konten, Tabelle mit eigenen Spalten, Koordinatensystem), sie in antwortfeld angeben."
   ],
   "kontrollen": [
     "Die Punkte je Aufgabe passen zur Bearbeitungszeit.",
@@ -25,5 +26,26 @@
   "bewertung": [
     "Alternative, fachlich richtige Lösungswege erhalten die gleichen Punkte.",
     "Ein bloßer Ansatz ohne prüfbaren Inhalt ergibt keine Punkte."
+  ],
+  "bogen": {
+    "sprache": "de",
+    "standard": "kariert",
+    "felder": [
+      {
+        "woerter": ["zeichne", "skizziere", "stelle grafisch", "draw", "sketch"],
+        "feld": {
+          "art": "koordinaten",
+          "umfang": 1
+        }
+      }
+    ]
+  },
+  "sprueche": [
+    {"ab": 0, "text": "Generalprobe. Genau dafür ist sie da."},
+    {"ab": 35, "text": "Da liegen noch Punkte auf dem Tisch. Du weißt jetzt, wo."},
+    {"ab": 50, "text": "Fundament steht. Jetzt kommt das Stockwerk drüber."},
+    {"ab": 70, "text": "Solide. Der Rest sind Feinheiten."},
+    {"ab": 85, "text": "Stark. Das darf man kurz genießen."},
+    {"ab": 95, "text": "Musterlösung, bist du es?"}
   ]
 }

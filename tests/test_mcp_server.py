@@ -316,6 +316,7 @@ def test_view_pages_only_for_pdfs_and_only_on_the_mac(monkeypatch):
         asyncio.run(mcp_server.mcp.call_tool("view_pages", {"path": PATH}))
     _pdf("VWL/folien.pdf", 1)
     monkeypatch.setitem(sys.modules, "Quartz", None)  # wie ohne macOS: Import scheitert
+    monkeypatch.setattr("page_images.shutil.which", lambda name: None)
     with pytest.raises(ToolError, match="nur in der Mac-App"):
         asyncio.run(mcp_server.mcp.call_tool("view_pages", {"path": "VWL/folien.pdf"}))
 

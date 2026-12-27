@@ -28,6 +28,8 @@ from features.reader import (
     lernstand,
     logic,
     mock_exam,
+    paper_api,
+    paper_result,
     past_exams,
     profiles,
     radar,
@@ -276,11 +278,12 @@ def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
     template = exam_layout.public(ctx.data_dir, course)
     archive = radar.overview(ctx.data_dir, course)
     return {
-        **_exam_response(attempt),
-        "vorlage": {**template, "profil": profiles.label(course)},
+        **exam_response(attempt),
+        "vorlage": {**template, "profil": profiles.label(course), "papier": profiles.sheet(course).papier},
         "radar": archive,
         "training": sessions.overview(ctx.data_dir, course, archive),
         "altklausuren": past_exams.listing(ctx.data_dir, course),
+        "ergebnis": paper_result.summary(ctx.data_dir, course, attempt),
         "kacheln": mock_exam.overview(ctx.data_dir, course, template["entwuerfe"], attempt),
     }
 
@@ -301,7 +304,7 @@ def start_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamStart) -> dict
             raise ai.AIError("Ein belegtes Klausurlayout und ein passender Entwurf sind erforderlich")
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return _exam_response(attempt)
+    return exam_response(attempt)
 
 
 @router.patch("/api/reader/probeklausur")
@@ -311,7 +314,7 @@ def save_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) -> dic
         attempt = mock_exam.save_answers(ctx.data_dir, course, body.id, body.antworten, guesses=body.geraten)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return _exam_response(attempt)
+    return exam_response(attempt)
 
 
 class MockExamFeedback(BaseModel):
@@ -328,7 +331,7 @@ def check_mock_exam_answer(ctx: FeatureContext, kurs: str, body: MockExamFeedbac
         attempt = mock_exam.feedback(ctx.data_dir, course, body.id, body.aufgabe, body.antwort, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return _exam_response(attempt)
+    return exam_response(attempt)
 
 
 @router.post("/api/reader/probeklausur/auswerten")
@@ -340,7 +343,7 @@ def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) ->
         attempt = mock_exam.evaluate(ctx.data_dir, course, body.id, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    return _exam_response(attempt)
+    return exam_response(attempt)
 
 
 SECRET = {"richtig", "loesung", "loesungsquelle", "punkteschema", "rechnungen", "pruefungen"}
@@ -354,7 +357,7 @@ def _open_task(task: dict) -> dict:
     return shown
 
 
-def _exam_response(attempt: dict | None) -> dict:
+def exam_response(attempt: dict | None) -> dict:
     if attempt:
         attempt = {**attempt, "aufgaben": [_open_task(task) for task in attempt["aufgaben"]]}
     return {"versuch": attempt, "serverzeit": time.time()}
@@ -488,7 +491,7 @@ def import_tasks(ctx: FeatureContext, body: ImportRequest) -> dict:
 def start_past_exam(ctx: FeatureContext, kurs: str, body: PastExamStart) -> dict:
     course = deps.require_course(kurs)
     try:
-        return _exam_response(mock_exam.start_past_exam(ctx.data_dir, course, body.id))
+        return exam_response(mock_exam.start_past_exam(ctx.data_dir, course, body.id))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -497,7 +500,7 @@ def start_past_exam(ctx: FeatureContext, kurs: str, body: PastExamStart) -> dict
 def practice_exam_mistakes(ctx: FeatureContext, kurs: str, body: MistakesStart) -> dict:
     course = deps.require_course(kurs)
     try:
-        return _exam_response(mock_exam.retry_mistakes(ctx.data_dir, course, body.id))
+        return exam_response(mock_exam.retry_mistakes(ctx.data_dir, course, body.id))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -513,7 +516,7 @@ class SessionStart(BaseModel):
 def start_session(ctx: FeatureContext, kurs: str, body: SessionStart) -> dict:
     course = deps.require_course(kurs)
     try:
-        return _exam_response(sessions.start(ctx.data_dir, course, body.plan, body.thema, body.minuten, body.faellig))
+        return exam_response(sessions.start(ctx.data_dir, course, body.plan, body.thema, body.minuten, body.faellig))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 
@@ -529,9 +532,12 @@ def review_answer(ctx: FeatureContext, kurs: str, body: ReviewRequest) -> dict:
     try:
         if body.art:
             return learning.correct(ctx.data_dir, course, body.id, body.aufgabe, body.art)
-        return _exam_response(mock_exam.similar(ctx.data_dir, course, body.id, body.aufgabe))
+        return exam_response(mock_exam.similar(ctx.data_dir, course, body.id, body.aufgabe))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
+
+
+router.routes.extend(paper_api.router.routes)  # der Bausteinvertrag prüft die Routen einzeln
 
 
 def rename_course(ctx: Context, old: str, new: str) -> None:
@@ -559,7 +565,7 @@ FEATURE = Feature(
     description="Dokumente im Vollbild lesen, passende Aufgaben üben und zeitgesteuerte Probeklausuren bearbeiten.",
     data_version=1,
     router=router,
-    ui=("probeklausur.js", "reader.js"),
+    ui=("auspacken.js", "probeklausur.js", "reader.js"),
     overview=overview,
     on_course_renamed=rename_course,
 )

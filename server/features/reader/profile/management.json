@@ -29,5 +29,19 @@
   "stufen": {
     "normal": "Framework ist in der Frage genannt, Angaben im Fall sind eindeutig.",
     "streng": "Framework selbst wählen, widersprüchliche Angaben im Fall abwägen."
-  }
+  },
+  "bogen": {
+    "papier": true,
+    "sprache": "en",
+    "standard": "liniert",
+    "felder": [],
+    "hinweise": ["Answer in full sentences and refer to the case."]
+  },
+  "sprueche": [
+    {"ab": 0, "text": "Turnaround-Kandidat mit Potenzial."},
+    {"ab": 50, "text": "Marktposition gehalten."},
+    {"ab": 70, "text": "Klarer Wettbewerbsvorteil."},
+    {"ab": 85, "text": "Das Board ist beeindruckt."},
+    {"ab": 95, "text": "Fallstudie wert."}
+  ]
 }

@@ -27,6 +27,7 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
   anderer Bausteine oder von `app`, ab Werk aus. Vertragstests in `tests/test_features.py`.
 - `server/ai.py` – KI-Anbieter hinter einer Schnittstelle (`run()`), Ergebnis-Cache pro Dateiinhalt.
 - `server/integrations.py` – Weitergabe (Telegram, reMarkable, Text→PDF).
+- `server/html_pdf.py`, `server/page_images.py` – HTML mit installiertem Chrome drucken, PDF-Seiten und Fotos als Bilder.
 - `ui/` – Oberfläche: HTML/CSS/JS ohne Framework und ohne Build-Schritt, macOS-Optik, Dark Mode.
   Bausteine melden sich in `ui/studyhub/features/<id>.js` mit `FEATURES.register()` an (`js/features.js`:
   Kurs-Tabs, Übersichts-Kacheln, Seiten, Panels, Aktionen); feste `<script>`-Zeile in `index.html` vor `app.js`.
