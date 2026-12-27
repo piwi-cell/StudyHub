@@ -378,3 +378,7 @@ Entwurf wieder ungeprüft.
 
 Bricht „Auswerten“ oder „Lösungen prüfen“ am Nutzungslimit der KI ab, bleiben fertige Teilantworten in
 `reader/ki-zwischenstand.json`. Nach der Rücksetzzeit denselben Knopf erneut drücken, es wird nur Fehlendes angefragt.
+
+Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträge zu einer Aufgabe mit Teilen (i) und
+(ii)), fragt StudyHub einmal neu. Bleibt sie bei „Lösungen prüfen“ unbrauchbar, stehen nur diese Aufgaben als
+„Noch ungeprüft“ auf der Kachel. Erneut starten fragt nur sie nach.

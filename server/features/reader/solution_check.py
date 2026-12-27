@@ -12,8 +12,8 @@ from pathlib import Path
 
 import ai
 from features.reader import exam_layout
-from features.reader.grading import WORKERS, case_text, grouped
-from features.reader.resume import Resume
+from features.reader.grading import WORKERS, _name, case_text, grouped
+from features.reader.resume import Resume, by_number
 
 CHUNK = 4
 RELATIVE = 0.005  # Rundungsspielraum zwischen zwei unabhängigen Rechenwegen
@@ -26,21 +26,24 @@ SOLVE_SCHEMA = {
     "type": "object",
     "properties": {"loesungen": {"type": "array", "items": {
         "type": "object",
-        "properties": {"weg": {"type": "string"}, "auswahl": {"type": "array", "items": {"type": "integer"}},
+        "properties": {"nr": {"type": "integer"}, "weg": {"type": "string"},
+                       "auswahl": {"type": "array", "items": {"type": "integer"}},
                        "ergebnisse": {"type": "array", "items": {"type": "number"}}, "antwort": {"type": "string"},
                        "unklar": {"type": "string"}},
-        "required": ["weg", "auswahl", "ergebnisse", "antwort", "unklar"], "additionalProperties": False}}},
+        "required": ["nr", "weg", "auswahl", "ergebnisse", "antwort", "unklar"], "additionalProperties": False}}},
     "required": ["loesungen"], "additionalProperties": False,
 }
 COMPARE_SCHEMA = {
     "type": "object",
     "properties": {"vergleich": {"type": "array", "items": {
-        "type": "object", "properties": {"widerspruch": {"type": "boolean"}, "grund": {"type": "string"}},
-        "required": ["widerspruch", "grund"], "additionalProperties": False}}},
+        "type": "object",
+        "properties": {"nr": {"type": "integer"}, "widerspruch": {"type": "boolean"}, "grund": {"type": "string"}},
+        "required": ["nr", "widerspruch", "grund"], "additionalProperties": False}}},
     "required": ["vergleich"], "additionalProperties": False,
 }
 SOLVE_RULES = (
-    "Löse jede Aufgabe in der gegebenen Reihenfolge, ein Eintrag je Aufgabe.\n"
+    "Löse jede Aufgabe mit genau einem Eintrag, auch wenn sie mehrere Teile hat. „nr“ ist die Nummer aus dem "
+    "Attribut nr.\n"
     "- „weg“: kurzer Rechen- oder Gedankenweg.\n"
     "- „auswahl“: Indizes aller richtigen Optionen ab 0, sonst leer.\n"
     "- „ergebnisse“: je Eintrag in <gesucht> genau eine Zahl in dieser Reihenfolge, ungerundet, sonst leer.\n"
@@ -55,18 +58,17 @@ def _wanted(task: dict) -> list[dict]:
     return [step for step in task.get("rechnungen", []) if step["ergebnis"]]
 
 
-def _question(task: dict, number: int) -> str:
+def _question(task: dict, nr: int) -> str:
     options = "".join(f"\n{n}: {option}" for n, option in enumerate(task["optionen"]))
     wanted = [w["bezeichnung"] + (f" (in {w['einheit']})" if w.get("einheit") else "") for w in _wanted(task)]
-    return (f"<aufgabe nr=\"{task.get('nummer') or number + 1}\" punkte=\"{task['punkte']}\">\n"
+    return (f"<aufgabe nr=\"{nr}\" bezeichnung=\"{task.get('nummer') or nr}\" punkte=\"{task['punkte']}\">\n"
             f"{task['frage']}{options}\n<gesucht>{json.dumps(wanted, ensure_ascii=False)}</gesucht>\n</aufgabe>")
 
 
-def _list(output: object, key: str, count: int) -> list[dict]:
-    items = output.get(key) if isinstance(output, dict) else None
-    if not isinstance(items, list) or len(items) != count or not all(isinstance(i, dict) for i in items):
-        raise ai.AIFormatError("Die KI hat die Prüfung nicht vollständig geliefert. Erneut versuchen.")
-    return items
+def _either(first: dict, second: dict) -> dict:
+    """Mehrere Einträge zu einer Aufgabe: Ein Widerspruch in einem Teil zählt für die ganze Aufgabe."""
+    reasons = [str(e.get("grund") or "") for e in (first, second) if e.get("widerspruch")]
+    return {**first, "widerspruch": bool(reasons), "grund": " ".join(reasons)}
 
 
 def _check_group(tasks: list[dict], group: list[int], provider: str, model: str | None,
@@ -74,13 +76,13 @@ def _check_group(tasks: list[dict], group: list[int], provider: str, model: str 
     resume = resume or Resume(None)
     case = tasks[group[0]].get("gruppe")
     context = f"<fall>\n{case_text(case)}\n</fall>\n\n" if case else ""
-    prompt = context + "\n".join(_question(tasks[i], i) for i in group) + "\n\n" + SOLVE_RULES
+    prompt = context + "\n".join(_question(tasks[i], nr) for nr, i in enumerate(group, 1)) + "\n\n" + SOLVE_RULES
     solved = resume.ask(provider, SOLVE_SYSTEM, prompt, SOLVE_SCHEMA, model,
-                        lambda output: _list(output, "loesungen", len(group)))
+                        lambda output: by_number(output, "loesungen", len(group)))
     found, texts = [], []
 
     def add(i, art, grund, erwartet="", erhalten=""):
-        found.append({"aufgabe": str(tasks[i].get("nummer") or i + 1), "art": art, "grund": str(grund)[:500],
+        found.append({"aufgabe": _name(tasks[i], i), "art": art, "grund": str(grund)[:500],
                       "erwartet": str(erwartet)[:1000], "erhalten": str(erhalten)[:1000]})
 
     for i, answer in zip(group, solved, strict=True):
@@ -100,17 +102,27 @@ def _check_group(tasks: list[dict], group: list[int], provider: str, model: str 
         else:
             texts.append((i, answer))
     if texts:
-        blocks = [f"<aufgabe>\n<frage>{tasks[i]['frage']}</frage>\n<a>{tasks[i]['loesung']}</a>\n"
-                  f"<b>{answer.get('antwort', '')}</b>\n</aufgabe>" for i, answer in texts]
-        prompt = (context + "\n".join(blocks) + "\n\nVergleiche je Aufgabe die Lösungen a und b, ein Eintrag je "
-                  "Aufgabe. „widerspruch“ nur, wenn beide fachlich nicht gleichzeitig richtig sein können. Andere "
+        blocks = [f"<aufgabe nr=\"{nr}\">\n<frage>{tasks[i]['frage']}</frage>\n<a>{tasks[i]['loesung']}</a>\n"
+                  f"<b>{answer.get('antwort', '')}</b>\n</aufgabe>" for nr, (i, answer) in enumerate(texts, 1)]
+        prompt = (context + "\n".join(blocks) + "\n\nVergleiche je Aufgabe die Lösungen a und b. Genau ein "
+                  "Eintrag je Aufgabe, auch bei mehreren Teilen, „nr“ aus dem Attribut nr. „widerspruch“ nur, wenn "
+                  "beide fachlich nicht gleichzeitig richtig sein können. Andere "
                   "Beispiele, Gliederung oder Ausführlichkeit sind kein Widerspruch. „grund“: ein Satz, sonst leer.")
         verdicts = resume.ask(provider, SOLVE_SYSTEM, prompt, COMPARE_SCHEMA, model,
-                              lambda output: _list(output, "vergleich", len(texts)))
+                              lambda output: by_number(output, "vergleich", len(texts), _either))
         for (i, answer), verdict in zip(texts, verdicts, strict=True):
             if verdict.get("widerspruch"):
                 add(i, "text", verdict.get("grund", ""), tasks[i]["loesung"], answer.get("antwort", ""))
     return found
+
+
+def _group_or_open(tasks: list[dict], group: list[int], provider: str, model: str | None, resume: Resume) -> list[dict]:
+    """Eine unbrauchbare Antwort lässt nur ihre Aufgaben ungeprüft. Limit oder Netzfehler brechen weiter ab."""
+    try:
+        return _check_group(tasks, group, provider, model, resume)
+    except ai.AIFormatError as error:
+        return [{"aufgabe": _name(tasks[i], i), "art": "ungeprueft", "grund": str(error), "erwartet": "",
+                 "erhalten": ""} for i in group]
 
 
 def run(data_dir: Path, course: str, draft_id: str, provider: str, model: str | None) -> dict:
@@ -126,12 +138,15 @@ def run(data_dir: Path, course: str, draft_id: str, provider: str, model: str | 
     groups = grouped(tasks, list(range(len(tasks))), CHUNK)
     workers = 1 if provider == "gemma" else min(WORKERS, len(groups))
     with ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-        parts = list(pool.map(lambda group: _check_group(tasks, group, provider, model, resume), groups))
+        parts = list(pool.map(lambda group: _group_or_open(tasks, group, provider, model, resume), groups))
     points = [point for part in parts for point in part]
-    stand = "abweichung" if any(p["art"] != "unklar" for p in points) else "bestanden"
+    kinds = {point["art"] for point in points}
+    stand = ("abweichung" if kinds - {"unklar", "ungeprueft"}
+             else "unvollstaendig" if "ungeprueft" in kinds else "bestanden")
     exam_layout.save_check(data_dir, course, draft, {"stand": stand, "zeit": time.time(), "anbieter": provider,
                                                      "modell": model, "punkte": points})
-    resume.done()
+    if "ungeprueft" not in kinds:  # sonst fragt der nächste Versuch nur das Fehlende nach
+        resume.done()
     return exam_layout.public(data_dir, course)
 
 

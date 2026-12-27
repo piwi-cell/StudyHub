@@ -12,7 +12,7 @@ import ai
 import core
 import mcp_server
 from app import app
-from features.reader import calc, exam_layout, grading, learning, logic, mock_exam, profiles, solution_check
+from features.reader import calc, exam_layout, grading, learning, logic, mock_exam, profiles, resume, solution_check
 
 AUTH = {"x-app-token": "test-token"}
 DATA = core.APP_DIR / "reader"
@@ -75,8 +75,8 @@ def _changed(change) -> dict:
     return draft
 
 
-def _rated(steps, kind="Rechenfehler", deduction=0):
-    return {"schritte": [{"punkte": p, "folgefehler": f, "grund": ""} for p, f in steps], "abzug": deduction,
+def _rated(steps, kind="Rechenfehler", deduction=0, nr=1):
+    return {"nr": nr, "schritte": [{"punkte": p, "folgefehler": f, "grund": ""} for p, f in steps], "abzug": deduction,
             "rueckmeldung": "Hinweis", "fehlerart": kind}
 
 
@@ -153,7 +153,7 @@ def test_evaluation_awards_partial_points_and_follow_up_errors(client, monkeypat
 
     def complete(provider, system, prompt, schema=None, model=None):
         calls.append(prompt)
-        return {"bewertung": [_rated([(2, True), (0, False)]), _rated([(9, True), (1.2, False)], "Anwendung", 0.5)]}
+        return {"bewertung": [_rated([(2, True), (0, False)]), _rated([(9, True), (1.2, False)], "Anwendung", 0.5, 2)]}
 
     monkeypatch.setattr(ai, "complete", complete)
     _save(client)
@@ -181,7 +181,7 @@ def test_immediate_feedback_knows_the_earlier_question_of_the_case(client, monke
 
     def complete(provider, system, prompt, schema=None, model=None):
         prompts.append(prompt)
-        steps = [(2, False), (0, False)] if "nr=\"3a\">\n<frage>" in prompt else [(4, True), (2, False)]
+        steps = [(2, False), (0, False)] if "bezeichnung=\"3a\">\n<frage>" in prompt else [(4, True), (2, False)]
         return {"bewertung": [_rated(steps)]}
 
     monkeypatch.setattr(ai, "complete", complete)
@@ -210,7 +210,7 @@ def test_single_tasks_are_graded_in_small_requests(monkeypatch):
 
     def complete(provider, system, prompt, schema=None, model=None):
         sizes.append(prompt.count("<antwort>"))
-        return {"bewertung": [_rated([(2, False)], "Keine")] * sizes[-1]}
+        return {"bewertung": [_rated([(2, False)], "Keine", nr=n) for n in range(sizes[-1], 0, -1)]}
 
     monkeypatch.setattr(ai, "complete", complete)
     task = {"frage": "?", "loesung": "!", "punkte": 2, "punkteschema": [{"schritt": "a", "punkte": 2}]}
@@ -226,8 +226,8 @@ def _solver(values, unclear=""):
             rows = [([], values[1:2]), ([], values[2:3])]
         else:
             rows = [([0], []), ([], values[:1])]
-        return {"loesungen": [{"weg": "Weg", "auswahl": a, "ergebnisse": e, "antwort": "", "unklar": unclear}
-                              for a, e in rows]}
+        return {"loesungen": [{"nr": n, "weg": "Weg", "auswahl": a, "ergebnisse": e, "antwort": "", "unklar": unclear}
+                              for n, (a, e) in enumerate(rows, 1)]}
     return complete
 
 
@@ -257,9 +257,11 @@ def test_independent_solution_marks_deviations_without_leaking_solutions(client,
 def test_text_answers_are_compared_by_a_second_request(monkeypatch):
     def complete(provider, system, prompt, schema=None, model=None):
         if schema is solution_check.SOLVE_SCHEMA:
-            return {"loesungen": [{"weg": "", "auswahl": [], "ergebnisse": [], "antwort": "B", "unklar": ""}]}
+            return {"loesungen": [{"nr": 1, "weg": "", "auswahl": [], "ergebnisse": [], "antwort": "B", "unklar": ""}]}
         assert "<a>A</a>" in prompt and "<b>B</b>" in prompt
-        return {"vergleich": [{"widerspruch": True, "grund": "Gegenteil"}]}
+        # Aufgabe mit zwei Teilen: Das Modell liefert zwei Einträge zur selben Nummer (am Mac beobachtet).
+        return {"vergleich": [{"nr": 1, "widerspruch": False, "grund": ""},
+                              {"nr": 1, "widerspruch": True, "grund": "Gegenteil"}]}
 
     monkeypatch.setattr(ai, "complete", complete)
     task = {"frage": "?", "optionen": [], "loesung": "A", "punkte": 2}
@@ -308,15 +310,43 @@ def test_check_and_evaluation_continue_after_a_usage_limit(client, monkeypatch):
     assert len(calls) == 5  # ein neuer Lauf nach Erfolg fragt wieder alles
 
 
-def test_invalid_answers_are_not_kept_for_the_next_attempt(tmp_path, monkeypatch):
-    from features.reader.resume import Resume
-
-    answers = iter([{"loesungen": []}, {"loesungen": [{}]}])
+def test_invalid_answers_are_repeated_once_and_never_kept(tmp_path, monkeypatch):
+    bad, good = {"loesungen": []}, {"loesungen": [{"nr": 1}]}
+    answers = iter([bad, bad, bad, good])
     monkeypatch.setattr(ai, "complete", lambda *args: next(answers))
 
     def ask():
-        return Resume(tmp_path).ask("claude", "s", "p", {}, None, lambda o: solution_check._list(o, "loesungen", 1))
+        return resume.Resume(tmp_path).ask("claude", "s", "p", {}, None,
+                                           lambda output: resume.by_number(output, "loesungen", 1))
 
     with pytest.raises(ai.AIFormatError):
         ask()
-    assert ask() == [{}]
+    assert ask() == [{"nr": 1}]
+
+
+@pytest.mark.parametrize("items", [
+    None, [], [{}], [{"nr": 1}], [{"nr": 1}, {"nr": 1}], [{"nr": 1}, {"nr": 3}], [{"nr": 1}, {"nr": "2"}],
+    [{"nr": 1}, {"nr": 2}, {"nr": 2}]])
+def test_entries_without_a_clear_number_are_rejected(items):
+    with pytest.raises(ai.AIFormatError):
+        resume.by_number({"x": items}, "x", 2)
+    assert resume.by_number({"x": [{"nr": 2}, {"nr": 1}]}, "x", 2) == [{"nr": 1}, {"nr": 2}]
+
+
+def test_one_unusable_answer_leaves_only_its_tasks_unchecked(client, monkeypatch):
+    draft_id = _save(client).json()["entwuerfe"][0]["id"]
+    solve, calls, broken = _solver([1200, 400, 40]), [], [True]
+
+    def complete(provider, system, prompt, schema=None, model=None):
+        calls.append(prompt)
+        if "Compute profit." in prompt and broken[0]:
+            return {"loesungen": []}
+        return solve(provider, system, prompt, schema, model)
+
+    monkeypatch.setattr(ai, "complete", complete)
+    url = _url("klausurentwurf/pruefen", id=draft_id)
+    status = client.post(url, headers=AUTH).json()["entwuerfe"][0]["pruefung"]
+    assert (status["stand"], status["ungeprueft"], status["aufgaben"]) == ("unvollstaendig", ["3a", "3b"], [])
+    broken[0] = False
+    assert client.post(url, headers=AUTH).json()["entwuerfe"][0]["pruefung"]["stand"] == "bestanden"
+    assert len(calls) == 4  # Quiz einmal, Fall zweimal ungültig, dann nur der Fall noch einmal

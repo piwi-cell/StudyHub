@@ -258,8 +258,9 @@ def _check_status(check: dict | None) -> dict | None:
     if not check:
         return None
     return {"stand": check["stand"], "zeit": check["zeit"],
-            "aufgaben": sorted({p["aufgabe"] for p in check["punkte"] if p["art"] != "unklar"}),
-            "unklar": sorted({p["aufgabe"] for p in check["punkte"] if p["art"] == "unklar"})}
+            "aufgaben": sorted({p["aufgabe"] for p in check["punkte"] if p["art"] not in ("unklar", "ungeprueft")}),
+            **{art: sorted({p["aufgabe"] for p in check["punkte"] if p["art"] == art})
+               for art in ("unklar", "ungeprueft")}}
 
 
 def public(data_dir: Path, course: str) -> dict:

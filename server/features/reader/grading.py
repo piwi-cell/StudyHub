@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import ai
 from features.reader import learning
-from features.reader.resume import Resume
+from features.reader.resume import Resume, by_number
 
 CHUNK = 6  # so viele Antworten je Anfrage, sonst wird die Ausgabe zu lang
 WORKERS = 3
@@ -25,6 +25,7 @@ SCHEMA = {
     "properties": {"bewertung": {"type": "array", "items": {
         "type": "object",
         "properties": {
+            "nr": {"type": "integer"},
             "schritte": {"type": "array", "items": {
                 "type": "object",
                 "properties": {"punkte": {"type": "number"}, "folgefehler": {"type": "boolean"},
@@ -34,17 +35,20 @@ SCHEMA = {
             "rueckmeldung": {"type": "string"},
             "fehlerart": {"type": "string", "enum": [*learning.KINDS, "Keine"]},
         },
-        "required": ["schritte", "abzug", "rueckmeldung", "fehlerart"], "additionalProperties": False}}},
+        "required": ["nr", "schritte", "abzug", "rueckmeldung", "fehlerart"], "additionalProperties": False}}},
     "required": ["bewertung"],
     "additionalProperties": False,
 }
 RULES = (
-    "Bewerte jede Aufgabe aus <zu_bewerten> in der gegebenen Reihenfolge.\n"
+    "Bewerte jede Aufgabe aus <zu_bewerten> mit genau einem Eintrag, auch wenn sie mehrere Teile hat. „nr“ ist die "
+    "Nummer aus dem Attribut nr.\n"
     "- „schritte“: genau ein Eintrag je Schritt des Punkteschemas, in dessen Reihenfolge, mit erreichten Punkten "
     "in halben Schritten und kurzem Grund, wenn Punkte fehlen (sonst leer).\n"
     "- Folgefehler: Ist ein Schritt nur falsch, weil ein früheres falsches Ergebnis (dieser Aufgabe oder einer "
     "früheren Unterfrage desselben Falls) richtig weiterverwendet wurde, gib die vollen Punkte und setze "
     "„folgefehler“ auf true.\n"
+    "- Derselbe Fehler kostet nur einmal Punkte: Übernimmt eine Zwischen- oder Endsumme einen schon bewerteten Fehler "
+    "und ist sonst richtig gerechnet, ist auch sie ein Folgefehler.\n"
     "- „abzug“: 0, außer eine Kursregel verlangt ausdrücklich einen Abzug.\n"
     "- „rueckmeldung“: ein bis drei Sätze, was fehlt und wie es richtig geht.\n"
     "- „fehlerart“: Hauptursache verlorener Punkte. Verständnis = Konzept nicht verstanden, Anwendung = Konzept "
@@ -149,13 +153,13 @@ def _ask(tasks, answers, part, known, provider, model, rules, resume) -> dict[in
     case = tasks[part[0]].get("gruppe")
     blocks = [f"<fall>\n{case_text(case)}\n</fall>"] if case else []
     for i in _earlier(tasks, part[0], known):
-        blocks.append(f"<frueher nr=\"{_name(tasks[i], i)}\" urteil=\"{known[i]['urteil']}\">\n"
+        blocks.append(f"<frueher bezeichnung=\"{_name(tasks[i], i)}\" urteil=\"{known[i]['urteil']}\">\n"
                       f"<frage>{tasks[i]['frage']}</frage>\n<antwort>{_shown(tasks[i], answers[i])}</antwort>\n"
                       f"<musterloesung>{tasks[i]['loesung']}</musterloesung>\n</frueher>")
     items = []
-    for i in part:
+    for nr, i in enumerate(part, 1):
         scheme = json.dumps(tasks[i]["punkteschema"], ensure_ascii=False)
-        items.append(f"<aufgabe nr=\"{_name(tasks[i], i)}\">\n<frage>{tasks[i]['frage']}</frage>\n"
+        items.append(f"<aufgabe nr=\"{nr}\" bezeichnung=\"{_name(tasks[i], i)}\">\n<frage>{tasks[i]['frage']}</frage>\n"
                      f"<punkteschema>{scheme}</punkteschema>\n<musterloesung>{tasks[i]['loesung']}</musterloesung>\n"
                      f"<antwort>{answers[i]}</antwort>\n</aufgabe>")
     blocks.append("<zu_bewerten>\n" + "\n".join(items) + "\n</zu_bewerten>")
@@ -164,9 +168,7 @@ def _ask(tasks, answers, part, known, provider, model, rules, resume) -> dict[in
         blocks.append("Zusätzliche Regeln dieses Kurses:\n" + "\n".join(f"- {rule}" for rule in rules))
 
     def parse(output: object) -> dict[int, dict]:
-        rated = output.get("bewertung") if isinstance(output, dict) else None
-        if not isinstance(rated, list) or len(rated) != len(part):
-            raise ai.AIFormatError("Die KI hat die Auswertung nicht vollständig geliefert. Erneut versuchen.")
+        rated = by_number(output, "bewertung", len(part))
         done: dict[int, dict] = {}
         for i, item in zip(part, rated, strict=True):
             before = {**known, **done}

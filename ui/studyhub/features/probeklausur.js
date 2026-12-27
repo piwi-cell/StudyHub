@@ -175,11 +175,13 @@ const PROBEKLAUSUR = (() => {
   function pruefStand(pruefung) {
     if (!pruefung) return "";
     const liste = (nummern) => `Aufgabe ${nummern.map(esc).join(", ")}`;
+    const offen = pruefung.ungeprueft?.length
+      ? ` Noch ungeprüft: ${liste(pruefung.ungeprueft)}, „Lösungen prüfen“ erneut starten.` : "";
     if (pruefung.stand === "abweichung") {
       return `<p class="klein"><b>Musterlösung unsicher:</b> Zweitlösung weicht ab bei ${liste(pruefung.aufgaben)}.
-        Vor dem Üben in Claude mit „Korrigiere den Entwurf in StudyHub“ klären.</p>`;
+        Vor dem Üben in Claude mit „Korrigiere den Entwurf in StudyHub“ klären.${offen}</p>`;
     }
-    return `<p class="klein">Zweitlösung stimmt überein.${pruefung.unklar.length
+    return `<p class="klein">Zweitlösung stimmt ${offen ? "bisher " : ""}überein.${offen}${pruefung.unklar.length
       ? ` Möglicherweise mehrdeutig: ${liste(pruefung.unklar)}.` : ""}</p>`;
   }
 
