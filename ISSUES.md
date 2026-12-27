@@ -762,5 +762,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Einzelne eigene Aufgaben teilen; Vergleich mit den Kursunterlagen hält fast wörtliche Originale zurück, importierte Altklausuren werden nie angeboten.
 - [x] Pool-Dienst für Cloudflare mit Kurscode, Mengenbegrenzung, Entfernen eigener und Melden fremder Aufgaben; lokal geprüft.
 - [x] Paketformat mit Versionsnummer, damit Fälle mit Unterfragen später dazukommen können.
-- [ ] Dienst bei Cloudflare einrichten, Adresse eintragen, Datenschutzseite ergänzen (docs/aufgabenpool.md).
+- [x] Dienst bei Cloudflare eingerichtet, Adresse eingetragen (docs/aufgabenpool.md).
+- [ ] Datenschutzseite um den Pool ergänzen, bevor andere ihn nutzen.
 - [ ] Am Mac mit zwei Installationen prüfen.

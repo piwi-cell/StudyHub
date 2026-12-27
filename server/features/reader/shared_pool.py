@@ -27,7 +27,8 @@ import core
 import search_index
 from features.reader import exam_layout, importer, mock_exam, past_exams, task_pool
 
-URL = ""  # Adresse des Dienstes nach dem Einrichten (docs/aufgabenpool.md), ohne Schrägstrich am Ende
+# Eigener Dienst (docs/aufgabenpool.md), ohne Schrägstrich am Ende. Leer = Tab verborgen.
+URL = "https://studyhub-pool.juliuspiwaronas.workers.dev"
 SERVICE = "StudyHubAufgabenpool"
 FILE_NAME = "aufgaben-geteilt.json"
 CODE = re.compile(r"[0-9A-HJKMNP-TV-Z]{12}")

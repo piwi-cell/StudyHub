@@ -35,6 +35,9 @@ Einheit, in `FORMATE` (Dienst) und `FORMATS` (App). Bestehende Aufgaben bleiben 
 
 ## Einmalig einrichten
 
+Erledigt am 27.12.2026 (`https://studyhub-pool.juliuspiwaronas.workers.dev`). Die Schritte gelten für einen Neuaufbau; Änderungen
+am Dienst brauchen nur Schritt 4.
+
 Braucht Node.js und das Cloudflare-Konto der Webseite. Im Ordner `tools/pool`:
 
 1. `npx wrangler login`
