@@ -792,3 +792,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Offene oder abgelaufene Versuche lassen sich in jedem Modus ohne Wertung verwerfen.
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
+
+
+### H76 · Klausur vom iPad per AirDrop abgeben
+**Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 27.12.
+
+- [x] Nach einmaligem Einschalten sucht das Klausurfenster in „Downloads“ und fragt vor der Abgabe nach. Kein Cloud-Dienst nötig.
+- [x] Erkannt wird die Kennung `SH-…` im Dateinamen oder im gedruckten Text der PDF, nie der leere Bogen selbst.
+- [x] Fehlende macOS-Erlaubnis wird mit dem Weg in die Systemeinstellungen gemeldet.
+- [ ] Am Mac prüfen: Erlaubnisfrage. Mit echtem iPad: Export aus GoodNotes und „Dateien“.
+- [ ] Später: QR-Code je Seite, damit auch Fotos und Exporte ohne Textebene erkannt werden.

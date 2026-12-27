@@ -5,6 +5,7 @@ Kein echter KI-Aufruf, kein Chrome.
 
 import copy
 import io
+import os
 
 import pytest
 from test_exam_cases import AUTH, COURSE, DATA, DRAFT, _rated, _save, _url, client  # noqa: F401
@@ -444,3 +445,65 @@ def test_typed_attempt_can_be_discarded_without_a_grade(desk):
     state = desk.get(_url("probeklausur"), headers=AUTH).json()
     assert state["versuch"] is None and state["kacheln"][0]["versuche"] == 0
     _start(desk)  # Papier ist sofort wieder möglich
+
+
+@pytest.fixture
+def downloads(monkeypatch, tmp_path):
+    target = tmp_path / "Downloads"
+    target.mkdir()
+    monkeypatch.setattr(app_platform, "downloads_dir", lambda: target)
+    core.update_json(DATA / paper.SETTINGS, {"downloads": False})
+    return target
+
+
+def test_airdropped_exam_is_found_by_name_after_opting_in(desk, downloads):
+    attempt = _start(desk)
+    code = attempt["papier"]["code"]
+    (downloads / "Rechnung.pdf").write_bytes(b"%PDF fremd")
+    written = downloads / f"Übung {code.lower()} 2.PDF"
+    written.write_bytes(b"%PDF beschrieben")
+    state = desk.get(_url(BOGEN), headers=AUTH).json()
+    assert state["gefunden"] is None and not state["airdrop"]  # ohne Zustimmung kein Blick in „Downloads“
+    state = _do(desk, "weg", id=attempt["id"], weg="airdrop")
+    assert state["airdrop"] and state["gefunden"]["name"] == written.name and state["gefunden"]["ordner"] == "Downloads"
+    assert "abgabe" not in state["versuch"]["papier"]  # erst auf Nachfrage
+    handed = _do(desk, "abgeben-lokal", id=attempt["id"], pfade=[])
+    assert handed["versuch"]["papier"]["abgabe"]["name"] == written.name and written.exists()
+    assert _do(desk, "weg", id=attempt["id"], weg="airdrop-aus")["airdrop"] is False
+
+
+def test_renamed_export_is_found_by_printed_code(desk, downloads, monkeypatch):
+    attempt = _start(desk)
+    _do(desk, "weg", id=attempt["id"], weg="airdrop")
+    code, read = attempt["papier"]["code"], []
+
+    def printed(file, changed, size):
+        read.append(file.name)
+        return f"Seite1{code}" if file.name == "Notiz.pdf" else "Rechnung"
+
+    monkeypatch.setattr(paper, "_printed", printed)
+    old = downloads / "alt.pdf"
+    for name in ("Notiz.pdf", "Rechnung.pdf", "alt.pdf"):
+        (downloads / name).write_bytes(b"%PDF " + name.encode())
+    os.utime(old, (1, 1))
+    assert desk.get(_url(BOGEN), headers=AUTH).json()["gefunden"]["name"] == "Notiz.pdf"
+    assert "alt.pdf" not in read  # älter als die Klausur
+    (downloads / "Notiz.pdf").unlink()
+    empty = (paper.folder(DATA, attempt["id"]) / "bogen.pdf").read_bytes()
+    (downloads / f"{code}.pdf").write_bytes(empty)
+    assert desk.get(_url(BOGEN), headers=AUTH).json()["gefunden"] is None  # nur der leere Bogen
+
+
+def test_unreadable_pdf_and_missing_permission(desk, downloads, monkeypatch):
+    broken = downloads / "kaputt.pdf"
+    broken.write_bytes(b"%PDF kaputt")
+    assert paper._printed(broken, 1, 1) == ""
+
+    def denied(*args):
+        raise PermissionError
+
+    attempt = _start(desk)
+    monkeypatch.setattr(paper.os, "scandir", denied)
+    response = desk.post(_url(f"{BOGEN}/weg"), headers=AUTH, json={"id": attempt["id"], "weg": "airdrop"})
+    assert response.status_code == 400 and "Systemeinstellungen" in response.json()["detail"]
+    assert not paper.watches_downloads(DATA)
