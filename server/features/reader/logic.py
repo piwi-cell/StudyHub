@@ -518,6 +518,20 @@ def record_mistakes(data_dir: Path, relative: str, items: list[dict], rated: lis
     _change_mistakes(data_dir, change)
 
 
+def withdraw_mistake(data_dir: Path, relative: str, question: str, attempt_id: str) -> None:
+    """Fehler aus einem Versuch zurücknehmen, weil die Bewertung nach einem Einspruch neu eingetragen wird."""
+    def change(entries):
+        entry = entries.get(mistake_id(relative, question))
+        if not entry or attempt_id not in entry.get("probeklausuren", ()):
+            return
+        entry["probeklausuren"].remove(attempt_id)
+        entry["falsch"] -= 1
+        if entry["falsch"] <= 0:
+            del entries[entry["id"]]
+
+    _change_mistakes(data_dir, change)
+
+
 def mistakes(data_dir: Path, relative: str | None = None, course: str | None = None, only_open: bool = False) -> list:
     """Einträge der Fehlerliste, die zuletzt geübten zuerst. Nach Dokument (relative) oder Kurs filtern."""
     found = []

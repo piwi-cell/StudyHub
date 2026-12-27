@@ -131,6 +131,13 @@ const PROBEKLAUSUR = (() => {
             ${note.max_punkte ? ` · ${punkteText(note.punkte)}/${punkteText(note.max_punkte)} Punkte` : ""}</p>
           ${schritteAnsicht(note)}
           ${note.musterantwort ? `<p class="klausur-loesung"><b>${aufgabe.original ? "Lösung" : "Lösungsweg"}</b> ${esc(note.musterantwort)}</p>` : ""}
+          ${note.einspruch ? `<p class="klein">Nach Einspruch neu bewertet${note.einspruch.vorher.punkte == null ? "" : `, vorher ${punkteText(note.einspruch.vorher.punkte)} Punkte`}</p>` : ""}
+          ${fertig && !sofort && !aufgabe.optionen?.length && !aufgabe.zahl && !aufgabe.original ? `<details><summary>Einspruch einlegen</summary>
+            ${v.papier ? '<p class="klein">Ist deine Schrift falsch gelesen, berichtige sie über „Korrigierte Klausur ansehen“.</p>' : ""}
+            <form data-klausur-einspruch="${index}"><label>Was stimmt an der Bewertung nicht?
+              <textarea class="eingabe" name="grund" rows="3" maxlength="1000" required></textarea></label>
+            <p class="klein">Die neue Bewertung zählt, auch wenn sie niedriger ausfällt.</p>
+            <button class="knopf-hell">Neu bewerten</button></form></details>` : ""}
           ${["falsch", "teilweise"].includes(note.urteil) ? `<label>Fehlerart${note.fehlerart_von === "ki" ? " (Vorschlag der KI)" : ""}
             <select data-fehlerart="${index}"><option disabled ${note.fehlerart ? "" : "selected"}>Einordnen</option>
             ${["Rechenfehler", "Verständnis", "Anwendung", "Flüchtigkeit", "Format", "Wissenslücke", "Unklar"].map(k =>
@@ -437,6 +444,26 @@ const PROBEKLAUSUR = (() => {
   window.klausurAbgleichen = abgleichen;
   window.addEventListener("focus", abgleichen);
 
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-klausur-einspruch]");
+    if (!form) return;
+    event.preventDefault();
+    const kurs = form.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    const knopf = form.querySelector("button");
+    knopf.disabled = true;
+    knopf.textContent = "Wird neu bewertet …";
+    try {
+      await api(`/api/reader/klausurbogen/einspruch?kurs=${encodeURIComponent(kurs)}`, { method: "POST",
+        body: { id: stand.versuch.id, aufgabe: Number(form.dataset.klausurEinspruch), grund: form.elements.grund.value } });
+      uebernehmen(stand, await api(url(kurs)));
+      zeichneNeu(kurs);
+    } catch (error) {
+      zeigeToast(error.message);
+      knopf.disabled = false;
+      knopf.textContent = "Neu bewerten";
+    }
+  });
   document.addEventListener("submit", async (event) => {
     const form = event.target.closest("[data-klausur-papier]");
     if (!form) return;

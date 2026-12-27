@@ -4,7 +4,6 @@ from html import escape
 from pathlib import Path
 
 import ai
-import core
 import html_pdf
 from features.reader import mock_exam, paper, profiles
 
@@ -67,11 +66,16 @@ def _note(task: dict, grade: dict, index: int) -> str:
         f"<li class={'voll' if s['punkte'] == s['max_punkte'] else 'fehlt'}>{escape(s['schritt'])}: "
         f"{_points(s['punkte'])}/{_points(s['max_punkte'])}{' (Folgefehler)' if s['folgefehler'] else ''}</li>"
         for s in grade.get("schritte") or [])
+    appeal = grade.get("einspruch")
+    before = appeal["vorher"].get("punkte") if appeal else None
+    revised = f"<p class=neu>Nach Einspruch neu bewertet{'' if before is None else f', vorher {_points(before)}'}</p>" \
+        if appeal else ""
     verdict = grade["urteil"]
     return (f"<article class={verdict} data-aufgabe={index}><h2><i>{VERDICTS[verdict]}</i> Aufgabe "
             f"{escape(str(task.get('nummer') or index + 1))} {score}</h2>"
             f"<p>{escape(grade.get('rueckmeldung') or '')}</p>"
-            f"{f'<ul>{steps}</ul>' if steps else ''}</article>")
+            f"{f'<ul>{steps}</ul>' if steps else ''}{revised}"
+            f"<button type=button data-einspruch={index}>Einspruch</button></article>")
 
 
 def _total(course: str, attempt: dict) -> str:
@@ -87,7 +91,7 @@ def _total(course: str, attempt: dict) -> str:
 def correction_html(data_dir: Path, course: str, attempt: dict, image_url) -> str:
     """Eigene Seiten mit Rahmen um die Antworten und Anmerkungen am Rand. `image_url(nr)` liefert die Bildadresse."""
     reading = attempt["papier"].get("lesung") or {"antworten": [], "blaetter": {}}
-    fields = core.load_json(paper.folder(data_dir, attempt["id"]) / "felder.json", {}).get("felder") or []
+    fields = (paper.fields(data_dir, attempt["id"]) if attempt["papier"].get("abgabe", {}).get("pdf") else [])
     noted: set[int] = set()
     sheets = []
     total = len(paper.pages(data_dir, attempt["id"]))

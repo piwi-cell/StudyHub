@@ -392,4 +392,8 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
 - „Gemma liest keine Handschrift“: unter Einstellungen › KI einen anderen Anbieter wählen.
 - Abschrift falsch oder leer: vor der Bewertung im Fenster korrigieren oder „Noch einmal lesen“. Bewertet wird nur der Text.
   Stiftstriche fehlen auf dem Seitenbild: In der Notiz-App als „reduzierte“ PDF exportieren oder Fotos abgeben.
+- „Auf diesen Seiten ist keine Schrift zu sehen“: Die abgegebene PDF ist der leere Bogen, die Notiz-App hat die Striche
+  nicht mitgespeichert. Neu exportieren oder Fotos abgeben.
+- Bewertung falsch: in der korrigierten Klausur „Einspruch“ wählen. Die Aufgabe wird einzeln neu bewertet, Unterfragen
+  dahinter bleiben unverändert.
 - „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.

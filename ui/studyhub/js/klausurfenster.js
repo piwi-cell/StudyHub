@@ -36,7 +36,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     zeitversatz = neu.serverzeit - Date.now() / 1000;
     zeichnen();
   }
-  function melden(text) {
+  function melden(text, gut = false) {
+    $("kf-meldung").classList.toggle("gut", gut);
     $("kf-meldung").textContent = text;
     $("kf-meldung").hidden = !text;
   }
@@ -69,7 +70,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   // --- Uhr -------------------------------------------------------------------
   function uhr() {
     const p = stand?.versuch?.papier;
-    const zeigen = Boolean(p) && ["schreiben"].includes(phase());
+    const zeigen = Boolean(p) && phase() === "schreiben" && begonnen();
     $("kf-uhr").hidden = !zeigen;
     if (!zeigen) return;
     const verbraucht = p.summe + (p.start ? Date.now() / 1000 + zeitversatz - p.start : 0);
@@ -80,27 +81,45 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     if ($("kf-zeit").textContent !== text) $("kf-zeit").textContent = text;
     $("kf-uhr").classList.toggle("knapp", Boolean(p.minuten) && rest < 300 && rest >= 0);
     $("kf-uhr").classList.toggle("drueber", rest < 0);
-    $("kf-uhr").querySelector("button").textContent = p.start ? "Pause" : verbraucht > 0 ? "Weiter" : "Klausur beginnen";
+    $("kf-uhr").querySelector("button").textContent = p.start ? "Pause" : "Weiter";
     $("kf-uhr").querySelector("button").className = p.start ? "knopf-hell" : "pille";
   }
 
   // --- Ansichten ----------------------------------------------------------------
   const seite = (nr) => `<img src="${esc(mitToken("/seite", { nr, v: stand.versuch.papier.abgabe.zeit }))}" alt="Seite ${nr} deiner Abgabe" loading="lazy">`;
+  // Rahmen nur bei PDF-Abgaben: Auf Fotos liegt das Blatt nie genau so wie auf dem Bogen
+  function seiteMitFeld(nr, aufgabe) {
+    const p = stand.versuch.papier;
+    const hier = p.abgabe.pdf ? stand.felder.filter((f) => f.aufgabe === aufgabe && f.blatt === p.lesung.blaetter[nr]) : [];
+    return `<div class="kf-bild">${seite(nr).replace('loading="lazy"', "")}${hier.map((f) =>
+      `<span class="kf-feld" style="left:${f.x * 100}%;top:${f.y * 100}%;width:${f.b * 100}%;height:${f.h * 100}%"></span>`).join("")}</div>`;
+  }
   const zone = (text) => `<div class="kf-zone" data-zone><p>${text}</p>
     <button type="button" class="pille" data-kf="datei">Datei auswählen</button>
     <p class="klein">PDF oder Fotos. Du kannst sie auch hierher ziehen.</p></div>`;
 
+  const begonnen = () => { const p = stand.versuch.papier; return Boolean(p.start || p.summe); };
+  // Wie im Hörsaal: Bis zum Beginn liegt nur das Deckblatt offen. Altklausuren haben keins, dort verdeckt die Karte alles.
+  function deckblatt() {
+    const p = stand.versuch.papier;
+    return `<div class="kf-deckblatt ${p.original ? "voll" : ""}"><div>
+      <h2>Bereit?</h2><p>Lege zuerst Papier oder iPad bereit. Die Aufgaben erscheinen hier, sobald die Uhr läuft.</p>
+      <label class="kf-minuten">Zeit in Minuten <input class="eingabe" id="kf-minuten" type="number" min="0" max="600" step="5"
+        value="${p.minuten || ""}" placeholder="ohne Limit"></label>
+      <button type="button" class="pille" data-kf="uhr">Klausur beginnen</button></div></div>`;
+  }
   function schreiben() {
     const fund = stand.gefunden;
-    return `<section class="kf-papier"><iframe title="Klausurbogen" src="${esc(mitToken("/bogen"))}"></iframe></section>
+    return `<section class="kf-papier ${begonnen() ? "" : "zu"}">${begonnen() ? "" : deckblatt()}<iframe title="Klausurbogen" src="${esc(mitToken("/bogen"))}"></iframe></section>
       <aside class="kf-seite">
         <section><h2>1. Schreiben</h2>
-          <button type="button" class="knopf-hell" data-weg="oeffnen">Drucken</button>
+          <button type="button" class="knopf-hell" data-weg="oeffnen">Zum Drucken öffnen</button>
           <button type="button" class="knopf-hell" data-weg="tablet">Aufs iPad legen</button>
           ${wege.goodnotes ? '<button type="button" class="knopf-hell" data-weg="goodnotes">An GoodNotes schicken</button>' : ""}
           ${wege.remarkable ? '<button type="button" class="knopf-hell" data-weg="remarkable">Ans reMarkable schicken</button>' : ""}
           ${stand.versuch.papier.geteilt ? `<p class="klein">Liegt in <b>${esc(stand.ordner)}</b>. Öffne die Datei auf dem iPad in „Dateien“ und
-            schreibe direkt hinein, oder exportiere sie aus deiner Notiz-App wieder in diesen Ordner.</p>`
+            schreibe hinein, oder importiere sie in deine Notiz-App und exportiere sie danach als PDF in diesen Ordner. Lass
+            <b>${esc(stand.versuch.papier.code)}</b> im Dateinamen stehen.</p>`
             : `<p class="klein">${stand.ordner ? `„Aufs iPad legen“ kopiert den Bogen nach <b>${esc(stand.ordner)}</b>.` : "Kein iCloud Drive gefunden. Wähle einen Ordner, den dein Tablet auch sieht."}</p>`}
           <button type="button" class="kf-link" data-weg="ordner">Anderen Ordner wählen</button></section>
         <section><h2>2. Abgeben</h2>
@@ -120,10 +139,18 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
 
   function abgegeben() {
     const a = stand.versuch.papier.abgabe;
-    return `<section class="kf-warten"><div class="kf-stapel" aria-hidden="true">${Array.from({ length: Math.min(3, a.seiten) }, (_, n) => seite(n + 1)).join("")}</div>
-      <h2>${a.seiten} ${a.seiten === 1 ? "Seite" : "Seiten"} abgegeben</h2><p>Als Nächstes liest die KI deine Handschrift. Danach kontrollierst du die Abschrift.</p>
-      <p><button type="button" class="pille" data-kf="lesen">Handschrift lesen</button></p>
-      <details><summary>Falsche Datei?</summary>${zone("Neue Fassung abgeben. Sie ersetzt die bisherige.")}</details></section>`;
+    return `<section class="kf-pruefen"><header><div><h2>Ist alles da?</h2>
+        <p>${a.seiten} ${a.seiten === 1 ? "Seite" : "Seiten"} aus „${esc(a.name)}“. Prüfe, ob deine Schrift auf jeder Seite zu sehen ist. Die Reihenfolge ist egal.</p></div>
+        <button type="button" class="pille" data-kf="lesen">Handschrift lesen</button></header>
+      <div class="kf-raster">${Array.from({ length: a.seiten }, (_, n) => `<figure>${seite(n + 1)}<figcaption>${n + 1}</figcaption></figure>`).join("")}</div>
+      <details><summary>Etwas fehlt oder falsche Datei</summary>${zone("Neue Fassung abgeben. Sie ersetzt die bisherige.")}</details></section>`;
+  }
+
+  // Bogenblätter mit Schreibfeldern, die in der Abgabe nicht aufgetaucht sind. Ohne erkannte Blattnummern keine Aussage.
+  function fehlendeBlaetter() {
+    const gefunden = new Set(Object.values(stand.versuch.papier.lesung.blaetter));
+    if (![...gefunden].some((b) => b > 0)) return [];
+    return [...new Set(stand.felder.map((f) => f.blatt))].filter((b) => !gefunden.has(b)).sort((x, y) => x - y);
   }
 
   const nummer = (i) => esc(stand.versuch.aufgaben[i].nummer || i + 1);
@@ -131,6 +158,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     const v = stand.versuch;
     const lesung = v.papier.lesung;
     const offen = lesung.antworten.filter((a) => a.unsicher.length).length;
+    const fehlend = fehlendeBlaetter();
     return `<nav class="kf-liste" aria-label="Aufgaben">${v.aufgaben.map((_, i) => {
       const a = lesung.antworten[i];
       return `<button type="button" data-aufgabe="${i}" aria-current="${i === auswahl}">${nummer(i)}
@@ -142,6 +170,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
       <section id="kf-antwort"></section>
       <section class="kf-schluss"><p class="klein">${offen ? `Bei ${offen} ${offen === 1 ? "Aufgabe war" : "Aufgaben war"} die Schrift unsicher. Schau dort zuerst hin.` : "Alles lesbar. Ein kurzer Blick lohnt sich trotzdem."}
         Bewertet wird genau dieser Text.</p>
+        ${fehlend.length ? `<p class="kf-warnung">${fehlend.length === 1 ? `Blatt ${fehlend[0]} fehlt` : `Die Blätter ${fehlend.join(", ")} fehlen`} in deiner Abgabe. Leer gelassen oder vergessen?</p>` : ""}
         ${lesung.fremd ? '<p class="kf-warnung">Auf den Blättern steht die Kennung einer anderen Klausur. Ist es die richtige Datei?</p>' : ""}
         <button type="button" class="pille" data-kf="bewerten">Stimmt so, bewerten</button>
         <details><summary>Neu abgeben oder neu lesen</summary><button type="button" class="knopf-hell" data-kf="lesen">Noch einmal lesen</button>
@@ -154,12 +183,18 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     const aufgabe = v.aufgaben[i];
     const a = v.papier.lesung.antworten[i];
     document.querySelectorAll(".kf-liste button").forEach((b) => b.setAttribute("aria-current", String(Number(b.dataset.aufgabe) === i)));
-    $("kf-blick").innerHTML = a.bilder.length ? a.bilder.map(seite).join("")
-      : `<p class="kf-hinweis">Zu dieser Aufgabe wurde nichts gefunden. Steht sie doch auf einem Blatt?</p>${Array.from({ length: v.papier.abgabe.seiten }, (_, n) => seite(n + 1)).join("")}`;
+    $("kf-blick").innerHTML = a.bilder.length ? a.bilder.map((nr) => seiteMitFeld(nr, i)).join("")
+      : `<p class="kf-hinweis">${v.antworten[i].trim() ? "Das Blatt zu dieser Antwort wurde nicht erkannt. Hier sind alle Seiten." : "Zu dieser Aufgabe wurde nichts gefunden. Steht sie doch auf einem Blatt?"}</p>${Array.from({ length: v.papier.abgabe.seiten }, (_, n) => seite(n + 1)).join("")}`;
     $("kf-blick").scrollTop = 0;
+    // Direkt zum Antwortfeld springen, sobald die Seite geladen ist
+    const feld = $("kf-blick").querySelector(".kf-feld");
+    const bild = feld?.parentElement.querySelector("img");
+    const springen = () => { $("kf-blick").scrollTop = Math.max(0, feld.getBoundingClientRect().top - $("kf-blick").getBoundingClientRect().top + $("kf-blick").scrollTop - 90); };
+    if (feld) { if (bild.complete) springen(); else bild.addEventListener("load", springen, { once: true }); }
     const gewaehlt = v.antworten[i].split(",");
     $("kf-antwort").innerHTML = `<h2>Aufgabe ${nummer(i)}</h2><p class="kf-frage">${esc(aufgabe.frage)}</p>
       ${a.unsicher.length ? `<div class="kf-warnung"><b>Unsicher gelesen</b><ul>${a.unsicher.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}
+      ${a.zeichnung ? '<p class="klein">Deine Zeichnung wird bei der Bewertung als Bild angesehen. Die Beschreibung hier muss nicht vollständig sein.</p>' : ""}
       ${a.gestrichen ? '<p class="klein">Als ganz durchgestrichen erkannt, zählt nicht. Trage den Text ein, falls das falsch ist.</p>' : ""}
       ${aufgabe.optionen?.length ? `<fieldset class="klausur-optionen"><legend class="sr-only">Angekreuzt</legend>${aufgabe.optionen.map((o, n) =>
         `<label class="klausur-option"><input type="checkbox" value="${n}" ${gewaehlt.includes(String(n)) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</fieldset>`
@@ -180,6 +215,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   }
 
   let gezeigt = "";
+  const beginn = () => Boolean(stand.versuch?.papier && begonnen());
   function zeichnen() {
     if (!stand) return;
     const v = stand.versuch;
@@ -189,22 +225,22 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     document.title = `${v?.titel || "Klausur"} · StudyHub`;
     uhr();
     // Nur neu aufbauen, wenn sich etwas Sichtbares ändert: Der Bogen soll beim Lesen nicht zurückspringen
-    const bild = JSON.stringify([p, arbeit, v?.id, v?.papier?.abgabe, v?.papier?.lesung?.zeit, v?.papier?.geteilt, stand.gefunden, stand.ordner, wege, stand.ergebnis?.verdeckt]);
+    const laeuft = arbeit || (stand.arbeitet && p !== "ergebnis" && v?.papier ? (v.abgegeben ? "bewerten" : "lesen") : "");
+    const bild = JSON.stringify([p, laeuft, v?.id, v?.papier?.abgabe, v?.papier?.lesung?.zeit, v?.papier?.geteilt, stand.gefunden, stand.ordner, beginn(), wege, stand.ergebnis?.verdeckt]);
     if (bild === gezeigt) return;
-    const seitenwechsel = JSON.parse(gezeigt || "[]")[0] !== p || JSON.parse(gezeigt || "[]")[1] !== arbeit;
+    const seitenwechsel = JSON.parse(gezeigt || "[]")[0] !== p || JSON.parse(gezeigt || "[]")[1] !== laeuft;
     gezeigt = bild;
-    if (p === "schreiben" && !arbeit && !seitenwechsel && haupt.querySelector("iframe")) {
+    if (p === "schreiben" && !laeuft && !seitenwechsel && begonnen() === !haupt.querySelector(".zu") && haupt.querySelector("iframe")) {
       const neu = document.createElement("div");
       neu.innerHTML = schreiben();
       haupt.querySelector(".kf-seite").replaceWith(neu.querySelector(".kf-seite"));
       return;
     }
-    haupt.className = `kf-haupt ${arbeit ? "wartet" : p}`;
-    $("kf-kopf-ruhe")?.remove();
-    document.querySelector('[data-kf="ruhe"]').hidden = p !== "schreiben" || Boolean(arbeit);
-    if (arbeit === "abgeben") haupt.innerHTML = warten("Klausur wird übernommen …", "Die Seiten werden vorbereitet.");
-    else if (arbeit === "lesen") haupt.innerHTML = warten("Deine Handschrift wird gelesen …", "Bei langen Klausuren dauert das ein paar Minuten. Du kannst das Fenster offen lassen und etwas anderes tun.");
-    else if (arbeit === "bewerten") haupt.innerHTML = warten("Deine Klausur wird bewertet …", "Jeder Lösungsschritt wird einzeln geprüft. Gleich liegt dein Ergebnis hier, verdeckt.");
+    haupt.className = `kf-haupt ${laeuft ? "wartet" : p}`;
+    document.querySelector('[data-kf="ruhe"]').hidden = p !== "schreiben" || Boolean(laeuft) || !begonnen();
+    if (laeuft === "abgeben") haupt.innerHTML = warten("Klausur wird übernommen …", "Die Seiten werden vorbereitet.");
+    else if (laeuft === "lesen") haupt.innerHTML = warten("Deine Handschrift wird gelesen …", "Bei langen Klausuren dauert das ein paar Minuten. Du kannst das Fenster schließen, es läuft weiter.");
+    else if (laeuft === "bewerten") haupt.innerHTML = warten("Deine Klausur wird bewertet …", "Jeder Lösungsschritt wird einzeln geprüft. Gleich liegt dein Ergebnis hier, verdeckt.");
     else if (p === "schreiben") haupt.innerHTML = schreiben();
     else if (p === "abgegeben") haupt.innerHTML = abgegeben();
     else if (p === "kontrolle") {
@@ -223,12 +259,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
       const body = new FormData();
       liste.forEach((d) => body.append("files", d));
       return api(adresse("/abgeben", { id: stand.versuch.id }), { method: "POST", body });
-    }).then(gleichLesen);
+    });
   }
-  const lokal = (pfade) => ausfuehren("abgeben", () => senden("/abgeben-lokal", { pfade })).then(gleichLesen);
-  // Nach der Abgabe geht es ohne weiteren Klick zum Lesen
+  const lokal = (pfade) => ausfuehren("abgeben", () => senden("/abgeben-lokal", { pfade }));
   const lesen = () => ausfuehren("lesen", () => senden("/lesen"));
-  function gleichLesen() { if (phase() === "abgegeben" && $("kf-meldung").hidden) return lesen(); }
 
   async function dateiWaehlen() {
     if (window.pywebview?.api?.pick_files) {
@@ -252,7 +286,16 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
       .then((r) => { if (!r.ok) throw new Error(); }).catch(() => melden("Zwischenspeichern fehlgeschlagen. Die Eingabe bleibt in diesem Fenster erhalten."));
     return speichern;
   }
-  async function bewerten() {
+  async function bewerten(el) {
+    // Bewertet wird der Text: unleserliche Stellen vorher einmal zeigen, aber nicht erzwingen
+    const luecke = stand.versuch.antworten.findIndex((a) => a.includes("[?]"));
+    if (luecke >= 0 && !el.dataset.sicher) {
+      aufgabeZeigen(luecke);
+      el.dataset.sicher = "1";
+      el.textContent = "Trotzdem bewerten";
+      melden(`Bei Aufgabe ${stand.versuch.aufgaben[luecke].nummer || luecke + 1} steht noch [?]. Trage ein, was du geschrieben hast, sonst zählt die Stelle als unlesbar.`);
+      return;
+    }
     await sichern();
     ausfuehren("bewerten", async () => {
       await api(`/api/reader/probeklausur/auswerten?${new URLSearchParams({ kurs })}`, { method: "POST",
@@ -262,7 +305,16 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   }
 
   const KLICKS = {
-    uhr: () => senden("/uhr", { laeuft: !stand.versuch.papier.start }).then(uebernehmen),
+    uhr: () => {
+      const feld = $("kf-minuten");
+      if (feld && !feld.reportValidity()) return;
+      return senden("/uhr", { laeuft: !stand.versuch.papier.start, ...(feld ? { minuten: Number(feld.value) || 0 } : {}) }).then((neu) => {
+        uebernehmen(neu);
+        // Beim Beginn vom Deckblatt zum ersten Aufgabenblatt
+        const rahmen = feld && haupt.querySelector(".kf-papier iframe");
+        rahmen?.addEventListener("load", () => rahmen.contentDocument?.querySelectorAll(".blatt")[1]?.scrollIntoView(), { once: true });
+      });
+    },
     ruhe: (el) => el.setAttribute("aria-pressed", String(document.body.classList.toggle("kf-ruhe"))),
     vollbild: () => {
       const voll = document.body.classList.toggle("kf-voll");
@@ -329,7 +381,60 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   });
   window.addEventListener("pagehide", sichern);
 
+  // Einspruch: Die Knöpfe stehen in der korrigierten Klausur (eigenes Dokument, gleiche Herkunft)
+  const einspruch = $("kf-einspruch");
+  function einspruchZeigen(i) {
+    const v = stand.versuch;
+    const auswahlAufgabe = Boolean(v.aufgaben[i].optionen?.length);
+    einspruch.dataset.aufgabe = i;
+    $("kf-einspruch-titel").textContent = `Einspruch zu Aufgabe ${v.aufgaben[i].nummer || i + 1}`;
+    $("kf-einspruch-antwort").hidden = auswahlAufgabe;
+    $("kf-einspruch-optionen").innerHTML = (v.aufgaben[i].optionen || []).map((o, n) => `<label class="klausur-option">
+      <input type="checkbox" value="${n}" ${v.antworten[i].split(",").includes(String(n)) ? "checked" : ""}> ${esc(o)}</label>`).join("");
+    $("kf-einspruch-text").value = v.antworten[i];
+    $("kf-einspruch-grund").value = "";
+    $("kf-einspruch-grund-feld").hidden = auswahlAufgabe || Boolean(v.aufgaben[i].zahl);
+    $("kf-einspruch-fehler").textContent = "";
+    einspruch.showModal();
+  }
+  haupt.addEventListener("load", (event) => {
+    if (!event.target.classList?.contains("kf-korrektur")) return;
+    event.target.contentDocument?.addEventListener("click", (klick) => {
+      const knopf = klick.target.closest("[data-einspruch]");
+      if (knopf) einspruchZeigen(Number(knopf.dataset.einspruch));
+    });
+  }, true);
+  einspruch.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (event.submitter?.value === "abbrechen") return einspruch.close();
+    const i = Number(einspruch.dataset.aufgabe);
+    const knopf = event.submitter;
+    const antwort = stand.versuch.aufgaben[i].optionen?.length
+      ? [...$("kf-einspruch-optionen").querySelectorAll(":checked")].map((o) => o.value).join(",") : $("kf-einspruch-text").value;
+    const vorher = stand.versuch.bewertung[i].punkte;
+    knopf.disabled = true;
+    knopf.textContent = "Wird neu bewertet …";
+    $("kf-einspruch-fehler").textContent = "";
+    try {
+      const neu = await senden("/einspruch", { aufgabe: i, antwort, grund: $("kf-einspruch-grund").value });
+      const rahmen = document.querySelector(".kf-korrektur");
+      const lage = rahmen.contentWindow.scrollY;
+      stand = neu;
+      document.querySelector(".kf-ergebnis > .ausp").outerHTML = AUSPACKEN.karte(neu.ergebnis, neu.versuch.id);
+      rahmen.addEventListener("load", () => rahmen.contentWindow.scrollTo(0, lage), { once: true });
+      rahmen.src = mitToken("/korrektur", { v: Date.now() });
+      const jetzt = neu.versuch.bewertung[i].punkte;
+      einspruch.close();
+      melden(jetzt == null ? "Neu bewertet." : jetzt === vorher ? "Neu bewertet, die Punkte bleiben gleich."
+        : `Neu bewertet: ${String(vorher).replace(".", ",")} → ${String(jetzt).replace(".", ",")} Punkte.`, true);
+    } catch (error) { $("kf-einspruch-fehler").textContent = error.message; }
+    knopf.disabled = false;
+    knopf.textContent = "Neu bewerten";
+  });
+
   setInterval(uhr, 250);
+  // Lesen oder Bewerten läuft auf dem Server weiter, auch wenn das Fenster zwischendurch zu war
+  setInterval(() => { if (!arbeit && stand?.arbeitet && phase() !== "ergebnis") laden(); }, 3000);
   // Beim Schreiben nachsehen, ob die beschriebene Fassung im Austauschordner angekommen ist
   setInterval(() => { if (!arbeit && !document.hidden && phase() === "schreiben" && stand.versuch.papier.geteilt) laden(); }, 5000);
   api(adresse("/wege")).then((w) => { wege = w; zeichnen(); }).catch(() => {});

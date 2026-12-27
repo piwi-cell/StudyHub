@@ -237,11 +237,14 @@ def discard(data_dir: Path, course: str, attempt_id: str) -> None:
     shutil.rmtree(folder(data_dir, attempt_id), ignore_errors=True)
 
 
-def clock(data_dir: Path, course: str, attempt_id: str, running: bool) -> dict:
+def clock(data_dir: Path, course: str, attempt_id: str, running: bool, minutes: int | None = None) -> dict:
+    """Uhr starten oder anhalten. Vor dem ersten Start lässt sich die Zeit ändern (0 = ohne Limit)."""
     def switch(attempt: dict) -> None:
         paper = attempt["papier"]
         if paper.get("abgabe"):
             raise ai.AIError("Die Klausur ist schon abgegeben")
+        if minutes is not None and not paper["start"] and not paper["summe"]:
+            paper["minuten"] = minutes
         _stop(paper)
         paper["start"] = time.time() if running else None
 
@@ -342,6 +345,9 @@ def submit(data_dir: Path, course: str, attempt: dict, files: list[Path]) -> dic
         raise ai.AIError(str(error)) from None
     if not 0 < len(images) <= MAX_PAGES:
         raise ai.AIError(f"Eine Abgabe hat 1 bis {MAX_PAGES} Seiten")
+    if _blank(data_dir, attempt, images):
+        raise ai.AIError("Auf diesen Seiten ist keine Schrift zu sehen, es ist der leere Bogen. Sichere die "
+                         "beschriebene Fassung in deiner Notiz-App und gib sie noch einmal ab, notfalls als Fotos")
     target = folder(data_dir, attempt["id"]) / "seiten"
     fresh = target.with_name("seiten.neu")
     shutil.rmtree(fresh, ignore_errors=True)
@@ -355,11 +361,37 @@ def submit(data_dir: Path, course: str, attempt: dict, files: list[Path]) -> dic
         paper = current["papier"]
         _stop(paper)
         paper.pop("lesung", None)
-        paper["abgabe"] = {"zeit": time.time(), "seiten": len(images), "name": ", ".join(f.name for f in files)[:200]}
+        paper["abgabe"] = {"zeit": time.time(), "seiten": len(images), "name": ", ".join(f.name for f in files)[:200],
+                            "pdf": all(f.suffix.lower() == ".pdf" for f in files)}
         shutil.rmtree(target, ignore_errors=True)
         fresh.rename(target)
 
     return change(data_dir, course, attempt["id"], hand_in)
+
+
+def _blank(data_dir: Path, attempt: dict, images: list[bytes]) -> bool:
+    """Nur unbeschriebene Bogenseiten: gleicher Zeichenweg, gleiches Bild. Verlorene Stiftstriche fallen so vor dem
+    Lesen auf. Neu gerasterte Fassungen erkennt der Vergleich nicht, dafür zeigt das Fenster die Seiten."""
+    try:
+        empty = set(page_images.pdf_pages(folder(data_dir, attempt["id"]) / "bogen.pdf", 1, MAX_PAGES + 1)[1])
+    except page_images.PageImageError:
+        return False
+    return set(images) <= empty
+
+
+def fields(data_dir: Path, attempt_id: str) -> list[dict]:
+    """Lage der Antwortfelder auf dem Bogen, als Anteile der Seite."""
+    return core.load_json(folder(data_dir, attempt_id) / "felder.json", {}).get("felder") or []
+
+
+def busy_lock(data_dir: Path, attempt_id: str) -> Path:
+    """Gemeinsame Sperre für Lesen, Bewerten und Einspruch. Die Oberfläche erkennt daran einen laufenden Schritt."""
+    return data_dir / f"auswertung-{attempt_id}"
+
+
+def busy(data_dir: Path, attempt_id: str) -> bool:
+    lock = busy_lock(data_dir, attempt_id)
+    return app_platform.is_locked(lock.with_name(f".{lock.name}.lock"))
 
 
 def pages(data_dir: Path, attempt_id: str) -> list[Path]:

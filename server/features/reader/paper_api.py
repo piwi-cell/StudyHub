@@ -35,6 +35,13 @@ class Attempt(BaseModel):
 
 class Clock(Attempt):
     laeuft: bool
+    minuten: int | None = Field(default=None, ge=0, le=600)
+
+
+class Appeal(Attempt):
+    aufgabe: int = Field(ge=0, le=200)
+    antwort: str | None = Field(default=None, max_length=4000)
+    grund: str = Field(default="", max_length=1000)
 
 
 class Way(Attempt):
@@ -63,8 +70,16 @@ def _state(ctx, course: str) -> dict:
     file = paper.found(ctx.data_dir, attempt) if shown and attempt["bewertung"] is None else None
     target = paper.exchange_folder(ctx.data_dir) if shown else None
     return {**response, "kurs": course, "ergebnis": paper_result.summary(ctx.data_dir, course, attempt),
+            "felder": paper.fields(ctx.data_dir, attempt["id"]) if shown else [],
+            "arbeitet": bool(attempt) and paper.busy(ctx.data_dir, attempt["id"]),
             "gefunden": {"name": file.name, "zeit": file.stat().st_mtime} if file else None,
             "ordner": str(target).replace(str(Path.home()), "~") if target else None}
+
+
+def _ai() -> tuple[str, str | None]:
+    config = core.load_config()
+    provider = deps.ai_provider(config)
+    return provider, logic.model_for(provider, deps.provider_model(config, provider))
 
 
 def _run(action):
@@ -97,7 +112,7 @@ def start(ctx: FeatureContext, kurs: str, body: Start) -> dict:
 @router.post("/uhr")
 def clock(ctx: FeatureContext, kurs: str, body: Clock) -> dict:
     course = deps.require_course(kurs)
-    _run(lambda: paper.clock(ctx.data_dir, course, body.id, body.laeuft))
+    _run(lambda: paper.clock(ctx.data_dir, course, body.id, body.laeuft, body.minuten))
     return _state(ctx, course)
 
 
@@ -168,9 +183,7 @@ def hand_in_local(ctx: FeatureContext, kurs: str, body: Local) -> dict:
 def read(ctx: FeatureContext, kurs: str, body: Attempt) -> dict:
     """Handschrift in Text übertragen (KI, dauert bis zu einigen Minuten)."""
     course = deps.require_course(kurs)
-    config = core.load_config()
-    provider = deps.ai_provider(config)
-    model = logic.model_for(provider, deps.provider_model(config, provider))
+    provider, model = _ai()
     _run(lambda: paper_read.read(ctx.data_dir, course, _attempt(ctx, course, body.id), provider, model))
     return _state(ctx, course)
 
@@ -179,6 +192,17 @@ def read(ctx: FeatureContext, kurs: str, body: Attempt) -> dict:
 def unwrap(ctx: FeatureContext, kurs: str, body: Attempt) -> dict:
     course = deps.require_course(kurs)
     _run(lambda: mock_exam.reveal(ctx.data_dir, course, body.id))
+    return _state(ctx, course)
+
+
+@router.post("/einspruch")
+def appeal(ctx: FeatureContext, kurs: str, body: Appeal) -> dict:
+    """Eine Aufgabe neu bewerten lassen: Abschrift berichtigen oder begründen. Geht auch bei getippten Klausuren."""
+    course = deps.require_course(kurs)
+    provider, model = _ai()
+    _run(lambda: mock_exam.appeal(ctx.data_dir, course, body.id, body.aufgabe, body.antwort, body.grund, provider,
+                                  model))
+    (paper.folder(ctx.data_dir, body.id) / "korrektur.pdf").unlink(missing_ok=True)
     return _state(ctx, course)
 
 

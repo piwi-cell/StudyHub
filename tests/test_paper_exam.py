@@ -11,9 +11,10 @@ from test_exam_cases import AUTH, COURSE, DATA, DRAFT, _rated, _save, _url, clie
 
 import ai
 import app_platform
+import core
 import html_pdf
 import page_images
-from features.reader import paper, profiles
+from features.reader import learning, logic, paper, profiles
 
 BOGEN = "klausurbogen"
 FIELDS = [{"aufgabe": 2, "blatt": 2, "x": .1, "y": .2, "b": .8, "h": .3}]
@@ -27,7 +28,7 @@ def desk(client, monkeypatch):  # noqa: F811
         return FIELDS
 
     monkeypatch.setattr(html_pdf, "render", render)
-    monkeypatch.setattr(page_images, "pdf_pages", lambda file, start, count, edge=0: (2, [b"eins", b"zwei"]))
+    monkeypatch.setattr(page_images, "pdf_pages", lambda file, *_: (2, [b"eins", file.read_bytes()]))
     monkeypatch.setattr(page_images, "photo", lambda file: b"foto")
     assert _save(client).status_code == 200
     return client
@@ -50,7 +51,7 @@ def _hand_in(client, attempt, name="klausur.pdf"):  # noqa: F811
 
 def _answer(nr, text="", **extra):
     return {"nr": nr, "text": text, "auswahl": [], "bilder": [2], "unsicher": [], "gestrichen": False,
-            "ausrufezeichen": False, **extra}
+            "ausrufezeichen": False, "zeichnung": False, **extra}
 
 
 def _reading(*answers, code=""):
@@ -117,7 +118,7 @@ def test_reading_is_checked_before_grading_and_result_stays_hidden(desk, monkeyp
 
     def look(provider, system, prompt, images, schema, model=None):
         prompts.append(prompt)
-        assert [image.read_bytes() for image in images] == [b"eins", b"zwei"]
+        assert [image.read_bytes() for image in images] == [b"eins", b"x"]
         return copy.deepcopy(READING)
 
     monkeypatch.setattr(ai, "look", look)
@@ -254,3 +255,101 @@ def test_running_clock_blocks_app_update(desk):
 def test_every_course_profile_offers_a_sheet():
     names = {COURSE, "Management", "Volkswirtschaftslehre", "Irgendein Kurs"}
     assert all(profiles.sheet(name).sprache in paper.TEXTS and profiles.saying(name, 100) for name in names)
+
+
+def _graded(client, monkeypatch, reading=READING):  # noqa: F811
+    """Abgegeben, gelesen, bewertet (3a: 2 von 4, 3b: 6 von 6) und ausgepackt."""
+    monkeypatch.setattr(ai, "look", lambda *a, **k: copy.deepcopy(reading))
+    attempt = _start(client)
+    _hand_in(client, attempt)
+    _do(client, "lesen", id=attempt["id"])
+    _grade_all(monkeypatch, [(2, False), (0, False)], [(4, False), (2, False)])
+    _finish(client, attempt)
+    return attempt
+
+
+def test_appeal_regrades_one_task_and_updates_every_place(desk, monkeypatch):
+    attempt = _graded(desk, monkeypatch)
+    body = {"id": attempt["id"], "aufgabe": 2, "antwort": "1000 - 600 = 400", "grund": "6 falsch gelesen </einspruch>"}
+    _do(desk, "einspruch", status=400, **body)  # erst auspacken
+    assert _do(desk, "auspacken", id=attempt["id"])["ergebnis"]["punkte"] == 13
+    assert [m["letzte_antwort"] for m in logic.mistakes(DATA, course=COURSE)] == ["1000 - [?]"]
+    _do(desk, "einspruch", status=400, id=attempt["id"], aufgabe=2, antwort="1000 - [?]")  # nichts geändert
+
+    prompts = []
+
+    def complete(provider, system, prompt, *args):
+        prompts.append(prompt)
+        return {"bewertung": [_rated([(2, False), (2, False)], "Keine")]}
+
+    monkeypatch.setattr(ai, "complete", complete)
+    state = _do(desk, "einspruch", **body)
+    assert len(prompts) == 1 and "1000 - 600 = 400" in prompts[0] and prompts[0].count("</einspruch>") == 1
+    grade = state["versuch"]["bewertung"][2]
+    assert grade["punkte"] == 4 and grade["einspruch"]["vorher"] == {"urteil": "teilweise", "punkte": 2}
+    assert state["ergebnis"]["punkte"] == 15 and state["ergebnis"]["rang"]["klausuren"][0]["prozent"] == 100
+    assert logic.mistakes(DATA, course=COURSE) == []
+    events = core.load_json(DATA / learning.FILE, {})[COURSE]
+    assert events[f"{attempt['id']}-2"]["urteil"] == "richtig"
+    page = desk.get(_url(f"{BOGEN}/korrektur", id=attempt["id"]), headers=AUTH).text
+    assert "Nach Einspruch neu bewertet, vorher 2" in page
+
+
+def test_appeal_may_lower_the_grade_and_records_the_mistake(desk, monkeypatch):
+    attempt = _graded(desk, monkeypatch)
+    _do(desk, "auspacken", id=attempt["id"])
+    monkeypatch.setattr(ai, "complete", lambda *a: {"bewertung": [_rated([(4, False), (0, False)])]})
+    state = _do(desk, "einspruch", id=attempt["id"], aufgabe=3, grund="Bitte noch einmal prüfen")
+    assert state["ergebnis"]["punkte"] == 11 and len(logic.mistakes(DATA, course=COURSE)) == 2
+
+
+def test_misread_choice_can_be_corrected_without_ai(desk, monkeypatch):
+    rows = copy.deepcopy(READING["antworten"])
+    rows[0]["auswahl"] = [1]
+    attempt = _graded(desk, monkeypatch, _reading(*rows))
+    _do(desk, "auspacken", id=attempt["id"])
+    monkeypatch.setattr(ai, "complete", lambda *a: pytest.fail("Auswahl braucht keine KI"))
+    _do(desk, "einspruch", status=400, id=attempt["id"], aufgabe=0, grund="Ich meinte Cash")
+    state = _do(desk, "einspruch", id=attempt["id"], aufgabe=0, antwort="0")
+    assert state["versuch"]["bewertung"][0]["punkte"] == 2
+
+
+def test_drawings_are_graded_from_the_page_image(desk, monkeypatch):
+    rows = copy.deepcopy(READING["antworten"])
+    rows[3].update(text="[Nachfragekurve fällt]", zeichnung=True)
+    seen = []
+
+    def look(provider, system, prompt, images, schema, model=None):
+        if "<zu_bewerten>" not in prompt:
+            return _reading(*rows)
+        seen.append([image.name for image in images])
+        assert "Zeichnungen zu 3b" in prompt
+        return {"bewertung": [_rated([(2, False), (2, False)], nr=1), _rated([(4, False), (2, False)], nr=2)]}
+
+    monkeypatch.setattr(ai, "look", look)
+    attempt = _start(desk)
+    _hand_in(desk, attempt)
+    _do(desk, "lesen", id=attempt["id"])
+    _finish(desk, attempt)
+    assert seen == [["02.jpg"]]
+
+
+def test_empty_sheet_is_rejected_before_any_ai_call(desk, monkeypatch):
+    attempt = _start(desk)
+    empty = (paper.folder(DATA, attempt["id"]) / "bogen.pdf").read_bytes()
+    sent = desk.post(_url(f"{BOGEN}/abgeben", id=attempt["id"]), headers=AUTH, files=[("files", ("a.pdf", empty))])
+    assert sent.status_code == 400 and "keine Schrift" in sent.json()["detail"]
+    assert "abgabe" not in desk.get(_url(BOGEN), headers=AUTH).json()["versuch"]["papier"]
+
+
+def test_time_limit_is_fixed_once_the_clock_ran(desk):
+    attempt = _start(desk)
+    assert _do(desk, "uhr", id=attempt["id"], laeuft=True, minuten=45)["versuch"]["papier"]["minuten"] == 45
+    assert _do(desk, "uhr", id=attempt["id"], laeuft=False, minuten=90)["versuch"]["papier"]["minuten"] == 45
+
+
+def test_state_shows_a_running_step(desk):
+    attempt = _start(desk)
+    assert not desk.get(_url(BOGEN), headers=AUTH).json()["arbeitet"]
+    with core.locked(paper.busy_lock(DATA, attempt["id"])):
+        assert desk.get(_url(BOGEN), headers=AUTH).json()["arbeitet"]

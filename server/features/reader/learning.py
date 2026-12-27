@@ -27,6 +27,15 @@ def record(folder: Path, course, attempt, i, grade):
         core.save_json(path, data)
 
 
+def forget(folder: Path, course: str, attempt: dict, i: int) -> None:
+    """Ereignis entfernen, bevor eine Aufgabe nach einem Einspruch neu eingetragen wird."""
+    path = folder / FILE
+    with core.locked(path):
+        data = core.load_json(path, {})
+        if data.get(course, {}).pop(f"{attempt['id']}-{i}", None):
+            core.save_json(path, data)
+
+
 def summary(folder, course):
     events = core.load_json(folder / FILE, {}).get(course, {}).values()
     topics = {}

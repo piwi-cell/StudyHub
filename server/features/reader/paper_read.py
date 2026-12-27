@@ -8,7 +8,8 @@ import time
 from pathlib import Path
 
 import ai
-from features.reader import paper
+import core
+from features.reader import mock_exam, paper
 from features.reader.resume import Resume, by_number
 
 PAGES = 10  # Seiten je Anfrage
@@ -31,8 +32,9 @@ SCHEMA = {
                            "auswahl": {"type": "array", "items": {"type": "integer"}},
                            "bilder": {"type": "array", "items": {"type": "integer"}},
                            "unsicher": {"type": "array", "items": {"type": "string"}},
-                           "gestrichen": {"type": "boolean"}, "ausrufezeichen": {"type": "boolean"}},
-            "required": ["nr", "text", "auswahl", "bilder", "unsicher", "gestrichen", "ausrufezeichen"],
+                           "gestrichen": {"type": "boolean"}, "ausrufezeichen": {"type": "boolean"},
+                           "zeichnung": {"type": "boolean"}},
+            "required": ["nr", "text", "auswahl", "bilder", "unsicher", "gestrichen", "ausrufezeichen", "zeichnung"],
             "additionalProperties": False}}},
     "required": ["seiten", "antworten"],
     "additionalProperties": False,
@@ -43,12 +45,13 @@ RULES = (
     "- „seiten“: je Bild ein Eintrag. „blatt“ ist die gedruckte Seitenzahl unten, 0 ohne Aufdruck. „kennung“ ist der "
     "Aufdruck SH-…, sonst leer.\n"
     "- „antworten“: genau ein Eintrag je Aufgabe aus <aufgaben>, „nr“ aus dem Attribut nr. „bilder“: Bilder mit der "
-    "Antwort. Ohne Antwort bleibt „text“ leer.\n"
+    "Antwort. Ein leeres Feld bleibt leerer „text“. Löse die Aufgabe nie selbst.\n"
     "- Buchungssätze zeilenweise als „Soll: Konto Betrag“ und „Haben: Konto Betrag“. T-Konten als Kontoname, dann "
     "„Soll: …“ und „Haben: …“. Tabellen zeilenweise mit „ | “ zwischen den Zellen. Rechenwege mit allen "
     "Zwischenschritten.\n"
     "- Zeichnungen in eckigen Klammern sachlich beschreiben: Achsen, Kurven, Beschriftungen, Schnittpunkte, "
-    "Verschiebungen, Flächen.\n"
+    "Verschiebungen, Flächen. „zeichnung“ ist true, wenn zur Antwort ein Diagramm oder eine Skizze gehört, nicht bei "
+    "T-Konten und Tabellen.\n"
     "- „auswahl“: nur bei Aufgaben mit <optionen>, Indizes der angekreuzten Optionen. „text“ bleibt dort leer.\n"
     "- Bei typ=\"zahl\" steht in „text“ nur die Zahl aus dem Ergebnisfeld, sonst das erkennbare Endergebnis.\n"
     "- Durchgestrichenes weglassen. „gestrichen“ ist true, wenn die ganze Antwort durchgestrichen ist.\n"
@@ -68,6 +71,17 @@ def _question(task: dict, nr: int) -> str:
 
 def read(data_dir: Path, course: str, attempt: dict, provider: str, model: str | None) -> dict:
     """Abschrift erzeugen und als Antworten am Versuch ablegen. Die Bewertung beginnt erst auf Knopfdruck."""
+    asked = time.time()
+    with core.locked(paper.busy_lock(data_dir, attempt["id"])):
+        latest = mock_exam.current(data_dir, course) or attempt
+        if latest["id"] == attempt["id"]:
+            attempt = latest
+        if ((attempt.get("papier") or {}).get("lesung") or {}).get("zeit", 0) > asked:
+            return attempt  # ein zweiter Klick hat auf den laufenden Durchgang gewartet
+        return _read(data_dir, course, attempt, provider, model)
+
+
+def _read(data_dir: Path, course: str, attempt: dict, provider: str, model: str | None) -> dict:
     images = paper.pages(data_dir, attempt["id"])
     if not (attempt.get("papier") or {}).get("abgabe") or not images:
         raise ai.AIError("Gib zuerst deine bearbeitete Klausur ab")
@@ -76,7 +90,8 @@ def read(data_dir: Path, course: str, attempt: dict, provider: str, model: str |
     tasks = attempt["aufgaben"]
     prompt = "<aufgaben>\n" + "\n".join(_question(t, n) for n, t in enumerate(tasks, 1)) + "\n</aufgaben>\n\n" + RULES
     resume = Resume(data_dir)
-    answers = [{"text": "", "auswahl": set(), "bilder": [], "unsicher": [], "gestrichen": False, "markiert": False}
+    answers = [{"text": "", "auswahl": set(), "bilder": [], "unsicher": [], "gestrichen": False, "markiert": False,
+                "zeichnung": False}
                for _ in tasks]
     sheets: dict[str, int] = {}
     codes = set()
@@ -96,7 +111,7 @@ def read(data_dir: Path, course: str, attempt: dict, provider: str, model: str |
             _add(answer, task, row, start, len(part))
 
     def store(current: dict) -> None:
-        if current["bewertung"] is not None or not current["papier"].get("abgabe"):
+        if current["bewertung"] is not None or current["papier"].get("abgabe") != attempt["papier"]["abgabe"]:
             raise ai.AIError("Die Abgabe wurde inzwischen geändert")
         current["antworten"] = [
             ("" if a["gestrichen"] else ",".join(map(str, sorted(a["auswahl"]))) if t.get("optionen") else a["text"])
@@ -105,7 +120,7 @@ def read(data_dir: Path, course: str, attempt: dict, provider: str, model: str |
         own = current["papier"]["code"]
         current["papier"]["lesung"] = {
             "zeit": time.time(), "blaetter": sheets, "fremd": bool(codes) and own not in codes,
-            "antworten": [{k: a[k] for k in ("bilder", "unsicher", "gestrichen")} for a in answers]}
+            "antworten": [{k: a[k] for k in ("bilder", "unsicher", "gestrichen", "zeichnung")} for a in answers]}
 
     stored = paper.change(data_dir, course, attempt["id"], store)
     resume.done()
@@ -117,7 +132,8 @@ def _merge(first: dict, second: dict) -> dict:
             "auswahl": [*first["auswahl"], *second["auswahl"]], "bilder": [*first["bilder"], *second["bilder"]],
             "unsicher": [*first["unsicher"], *second["unsicher"]],
             "gestrichen": first["gestrichen"] and second["gestrichen"],
-            "ausrufezeichen": first["ausrufezeichen"] or second["ausrufezeichen"]}
+            "ausrufezeichen": first["ausrufezeichen"] or second["ausrufezeichen"],
+            "zeichnung": first["zeichnung"] or second["zeichnung"]}
 
 
 def _add(answer: dict, task: dict, row: dict, start: int, count: int) -> None:
@@ -128,4 +144,5 @@ def _add(answer: dict, task: dict, row: dict, start: int, count: int) -> None:
     answer["bilder"] += [start + n for n in dict.fromkeys(row["bilder"]) if 1 <= n <= count]
     answer["unsicher"] += [note.strip()[:300] for note in row["unsicher"] if note.strip()]
     answer["gestrichen"] = answer["gestrichen"] or row["gestrichen"]
+    answer["zeichnung"] = answer["zeichnung"] or row["zeichnung"]
     answer["markiert"] = answer["markiert"] or row["ausrufezeichen"]
