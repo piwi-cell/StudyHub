@@ -68,8 +68,10 @@ def _note(task: dict, grade: dict, index: int) -> str:
         for s in grade.get("schritte") or [])
     appeal = grade.get("einspruch")
     before = appeal["vorher"].get("punkte") if appeal else None
-    revised = f"<p class=neu>Nach Einspruch neu bewertet{'' if before is None else f', vorher {_points(before)}'}</p>" \
-        if appeal else ""
+    same = before is not None and before == grade.get("punkte")
+    change = "geprüft, es bleibt dabei" if same else "neu bewertet" + (
+        "" if before is None else f", vorher {_points(before)}")
+    revised = f"<p class=neu>Nach Einspruch {change}</p>" if appeal else ""
     verdict = grade["urteil"]
     # Volle Punkte über einen Folgefehler gelten als „teilweise“, auf der Klausur zählt aber die Punktzahl
     full = "max_punkte" in grade and grade["punkte"] == grade["max_punkte"]

@@ -153,6 +153,9 @@ def _add(answer: dict, task: dict, row: dict, start: int, count: int) -> None:
     answer["auswahl"] |= {i for i in row["auswahl"] if 0 <= i < len(task.get("optionen", []))}
     answer["bilder"] += [start + n for n in dict.fromkeys(row["bilder"]) if 1 <= n <= count]
     answer["unsicher"] += [note.strip()[:300] for note in row["unsicher"] if note.strip()]
+    # Vermerke wie „[Text bricht ab]“ meldet die KI nicht immer als unsicher. Bei Zeichnungen ist die Klammer üblich.
+    if not row["unsicher"] and not row["zeichnung"]:
+        answer["unsicher"] += [f"Die KI vermerkt: {note[1:-1]}" for note in re.findall(r"\[[^\[\]?]{3,300}\]", text)]
     answer["gestrichen"] = answer["gestrichen"] or row["gestrichen"]
     answer["zeichnung"] = answer["zeichnung"] or row["zeichnung"]
     answer["markiert"] = answer["markiert"] or row["ausrufezeichen"]

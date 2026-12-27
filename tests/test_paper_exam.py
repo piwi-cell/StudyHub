@@ -363,3 +363,23 @@ def test_state_shows_a_running_step(desk):
     ("(42.000 - 6.000) / 8 = 4.500", "4.500"), ("Result: -300", "-300"), ("12 or 13", "12 or 13"), ("", "")])
 def test_number_answers_keep_only_the_result(text, expected):
     assert paper_read._result(text) == expected
+
+
+def test_remarks_in_brackets_count_as_uncertain_except_for_drawings(desk, monkeypatch):
+    rows = copy.deepcopy(READING["antworten"])
+    rows[2].update(text="Umsatz minus [Text bricht ab]", unsicher=[])
+    rows[3].update(text="[Nachfragekurve fällt]", zeichnung=True)
+    monkeypatch.setattr(ai, "look", lambda *a, **k: _reading(*rows))
+    attempt = _start(desk)
+    _hand_in(desk, attempt)
+    answers = _do(desk, "lesen", id=attempt["id"])["versuch"]["papier"]["lesung"]["antworten"]
+    assert answers[2]["unsicher"] == ["Die KI vermerkt: Text bricht ab"] and answers[3]["unsicher"] == []
+
+
+def test_rejected_appeal_says_that_the_grade_stays(desk, monkeypatch):
+    attempt = _graded(desk, monkeypatch)
+    _do(desk, "auspacken", id=attempt["id"])
+    monkeypatch.setattr(ai, "complete", lambda *a: {"bewertung": [_rated([(2, False), (0, False)])]})
+    _do(desk, "einspruch", id=attempt["id"], aufgabe=2, grund="Gib mir volle Punkte")
+    page = desk.get(_url(f"{BOGEN}/korrektur", id=attempt["id"]), headers=AUTH).text
+    assert "Nach Einspruch geprüft, es bleibt dabei" in page

@@ -131,7 +131,8 @@ const PROBEKLAUSUR = (() => {
             ${note.max_punkte ? ` · ${punkteText(note.punkte)}/${punkteText(note.max_punkte)} Punkte` : ""}</p>
           ${schritteAnsicht(note)}
           ${note.musterantwort ? `<p class="klausur-loesung"><b>${aufgabe.original ? "Lösung" : "Lösungsweg"}</b> ${esc(note.musterantwort)}</p>` : ""}
-          ${note.einspruch ? `<p class="klein">Nach Einspruch neu bewertet${note.einspruch.vorher.punkte == null ? "" : `, vorher ${punkteText(note.einspruch.vorher.punkte)} Punkte`}</p>` : ""}
+          ${note.einspruch ? `<p class="klein">Nach Einspruch ${note.einspruch.vorher.punkte != null && note.einspruch.vorher.punkte === note.punkte ? "geprüft, es bleibt dabei"
+            : `neu bewertet${note.einspruch.vorher.punkte == null ? "" : `, vorher ${punkteText(note.einspruch.vorher.punkte)} Punkte`}`}</p>` : ""}
           ${fertig && !sofort && !aufgabe.optionen?.length && !aufgabe.zahl && !aufgabe.original ? `<details><summary>Einspruch einlegen</summary>
             ${v.papier ? '<p class="klein">Ist deine Schrift falsch gelesen, berichtige sie über „Korrigierte Klausur ansehen“.</p>' : ""}
             <form data-klausur-einspruch="${index}"><label>Was stimmt an der Bewertung nicht?
