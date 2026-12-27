@@ -71,7 +71,10 @@ def _note(task: dict, grade: dict, index: int) -> str:
     revised = f"<p class=neu>Nach Einspruch neu bewertet{'' if before is None else f', vorher {_points(before)}'}</p>" \
         if appeal else ""
     verdict = grade["urteil"]
-    return (f"<article class={verdict} data-aufgabe={index}><h2><i>{VERDICTS[verdict]}</i> Aufgabe "
+    # Volle Punkte über einen Folgefehler gelten als „teilweise“, auf der Klausur zählt aber die Punktzahl
+    full = "max_punkte" in grade and grade["punkte"] == grade["max_punkte"]
+    mark = VERDICTS["richtig" if full else verdict]
+    return (f"<article class={verdict} data-aufgabe={index}><h2><i>{mark}</i> Aufgabe "
             f"{escape(str(task.get('nummer') or index + 1))} {score}</h2>"
             f"<p>{escape(grade.get('rueckmeldung') or '')}</p>"
             f"{f'<ul>{steps}</ul>' if steps else ''}{revised}"
@@ -85,7 +88,9 @@ def _total(course: str, attempt: dict) -> str:
         lines += f"<p>{_points(mock_exam.points(attempt))} von {_points(attempt['gesamtpunkte'])} Punkten</p>"
     if strict != percent and profiles.sheet(course).folgefehler:
         lines += f"<p>Ohne Folgefehler {strict} %</p>"
-    return f"<div>{lines}</div>"
+    sections = "".join(f"<li>{escape(s['titel'])}: {_points(s['punkte'])}/{_points(s['max_punkte'])}</li>"
+                       for s in _sections(attempt))
+    return f"<div>{lines}{f'<ul>{sections}</ul>' if sections else ''}</div>"
 
 
 def correction_html(data_dir: Path, course: str, attempt: dict, image_url) -> str:

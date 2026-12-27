@@ -65,10 +65,12 @@ def pdf_pages(file: Path, start: int = 1, count: int = 1000, edge: int = PAGE_ED
         quartz.CGContextSetRGBFillColor(context, 1, 1, 1, 1)  # weißer Hintergrund statt transparent
         quartz.CGContextFillRect(context, quartz.CGRectMake(0, 0, *pixels))
         quartz.CGContextScaleCTM(context, scale, scale)
+        quartz.CGContextSaveGState(context)
         # Drehung und Seitenrand übernimmt Quartz; das Ziel ist so groß wie die Seite (Faktor 1)
         quartz.CGContextConcatCTM(context, quartz.CGPDFPageGetDrawingTransform(
             page, quartz.kCGPDFCropBox, quartz.CGRectMake(0, 0, width, height), 0, True))
         quartz.CGContextDrawPDFPage(context, page)
+        quartz.CGContextRestoreGState(context)  # PDFKit rechnet Drehung und Rand selbst noch einmal ein
         _draw_annotations(quartz, file, number, context)
         images.append(_jpeg(quartz, quartz.CGBitmapContextCreateImage(context)))
     return total, images

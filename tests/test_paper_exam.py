@@ -14,7 +14,7 @@ import app_platform
 import core
 import html_pdf
 import page_images
-from features.reader import learning, logic, paper, profiles
+from features.reader import learning, logic, paper, paper_read, profiles
 
 BOGEN = "klausurbogen"
 FIELDS = [{"aufgabe": 2, "blatt": 2, "x": .1, "y": .2, "b": .8, "h": .3}]
@@ -211,6 +211,7 @@ def test_written_copy_in_exchange_folder_is_found_and_never_overwritten(desk, mo
     monkeypatch.setattr(app_platform, "cloud_dir", lambda: tmp_path)
     attempt = _start(desk)
     assert _do(desk, "weg", id=attempt["id"], weg="tablet")["gefunden"] is None  # nur der leere Bogen
+    assert desk.get(_url(BOGEN), headers=AUTH).json()["ordner"] == "iCloud Drive › StudyHub Klausuren"
     copy_file, = (tmp_path / "StudyHub Klausuren").glob("*.pdf")
     assert attempt["papier"]["code"] in copy_file.name
     copy_file.write_bytes(b"%PDF beschrieben")
@@ -285,6 +286,8 @@ def test_appeal_regrades_one_task_and_updates_every_place(desk, monkeypatch):
     monkeypatch.setattr(ai, "complete", complete)
     state = _do(desk, "einspruch", **body)
     assert len(prompts) == 1 and "1000 - 600 = 400" in prompts[0] and prompts[0].count("</einspruch>") == 1
+    rules, appeal = prompts[0].split("Einspruch: Diese Aufgabe")  # getrennt von den Kursregeln
+    assert "falsch gelesen" not in rules and "falsch gelesen" in appeal and '"punkte": 2' in appeal
     grade = state["versuch"]["bewertung"][2]
     assert grade["punkte"] == 4 and grade["einspruch"]["vorher"] == {"urteil": "teilweise", "punkte": 2}
     assert state["ergebnis"]["punkte"] == 15 and state["ergebnis"]["rang"]["klausuren"][0]["prozent"] == 100
@@ -353,3 +356,10 @@ def test_state_shows_a_running_step(desk):
     assert not desk.get(_url(BOGEN), headers=AUTH).json()["arbeitet"]
     with core.locked(paper.busy_lock(DATA, attempt["id"])):
         assert desk.get(_url(BOGEN), headers=AUTH).json()["arbeitet"]
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("4,500", "4,500"), ("42,000 - 6,000 = 36,000\n36,000 / 8\nResult: 4,500", "4,500"),
+    ("(42.000 - 6.000) / 8 = 4.500", "4.500"), ("Result: -300", "-300"), ("12 or 13", "12 or 13"), ("", "")])
+def test_number_answers_keep_only_the_result(text, expected):
+    assert paper_read._result(text) == expected

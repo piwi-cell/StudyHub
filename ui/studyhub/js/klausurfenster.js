@@ -14,6 +14,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   let arbeit = ""; // laufender langer Schritt: abgeben | lesen | bewerten
   let wege = {};
   let auswahl = 0; // Aufgabe in der Kontrolle
+  let gesehen = new Set(); // Aufgaben, deren Abschrift schon offen war
   let speicherUhr = null;
   let speichern = Promise.resolve();
 
@@ -104,7 +105,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     const p = stand.versuch.papier;
     return `<div class="kf-deckblatt ${p.original ? "voll" : ""}"><div>
       <h2>Bereit?</h2><p>Lege zuerst Papier oder iPad bereit. Die Aufgaben erscheinen hier, sobald die Uhr läuft.</p>
-      <label class="kf-minuten">Zeit in Minuten <input class="eingabe" id="kf-minuten" type="number" min="0" max="600" step="5"
+      <label class="kf-minuten">Zeit in Minuten <input class="eingabe" id="kf-minuten" type="number" min="0" max="600" step="1"
         value="${p.minuten || ""}" placeholder="ohne Limit"></label>
       <button type="button" class="pille" data-kf="uhr">Klausur beginnen</button></div></div>`;
   }
@@ -179,6 +180,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   }
   function aufgabeZeigen(i) {
     auswahl = i;
+    gesehen.add(i);
     const v = stand.versuch;
     const aufgabe = v.aufgaben[i];
     const a = v.papier.lesung.antworten[i];
@@ -245,6 +247,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     else if (p === "abgegeben") haupt.innerHTML = abgegeben();
     else if (p === "kontrolle") {
       haupt.innerHTML = kontrolle();
+      if (seitenwechsel) gesehen = new Set();
       const erste = v.papier.lesung.antworten.findIndex((a) => a.unsicher.length);
       aufgabeZeigen(seitenwechsel ? Math.max(0, erste) : Math.min(auswahl, v.aufgaben.length - 1));
     } else if (p === "ergebnis") haupt.innerHTML = ergebnis();
@@ -288,12 +291,19 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   }
   async function bewerten(el) {
     // Bewertet wird der Text: unleserliche Stellen vorher einmal zeigen, aber nicht erzwingen
-    const luecke = stand.versuch.antworten.findIndex((a) => a.includes("[?]"));
-    if (luecke >= 0 && !el.dataset.sicher) {
-      aufgabeZeigen(luecke);
-      el.dataset.sicher = "1";
-      el.textContent = "Trotzdem bewerten";
-      melden(`Bei Aufgabe ${stand.versuch.aufgaben[luecke].nummer || luecke + 1} steht noch [?]. Trage ein, was du geschrieben hast, sonst zählt die Stelle als unlesbar.`);
+    const v = stand.versuch;
+    const luecke = v.antworten.findIndex((a) => a.includes("[?]"));
+    const ungesehen = v.papier.lesung.antworten.findIndex((a, i) => a.unsicher.length && !gesehen.has(i));
+    const stelle = luecke >= 0 ? luecke : ungesehen;
+    if (stelle >= 0 && !el.dataset.sicher) {
+      aufgabeZeigen(stelle);
+      if (luecke >= 0) { // ungesehene Stellen kommen beim nächsten Klick der Reihe nach
+        el.dataset.sicher = "1";
+        el.textContent = "Trotzdem bewerten";
+      }
+      const name = v.aufgaben[stelle].nummer || stelle + 1;
+      melden(luecke >= 0 ? `Bei Aufgabe ${name} steht noch [?]. Trage ein, was du geschrieben hast, sonst zählt die Stelle als unlesbar.`
+        : `Aufgabe ${name} war schwer zu lesen. Vergleiche sie kurz mit deiner Seite und klicke dann noch einmal auf „Stimmt so, bewerten“.`);
       return;
     }
     await sichern();

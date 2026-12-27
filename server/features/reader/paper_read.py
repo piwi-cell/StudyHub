@@ -4,12 +4,13 @@ Die KI bekommt nur Fragen, nie Lösungen oder Punkteschema: Sie soll abschreiben
 """
 
 import json
+import re
 import time
 from pathlib import Path
 
 import ai
 import core
-from features.reader import mock_exam, paper
+from features.reader import grading, mock_exam, paper
 from features.reader.resume import Resume, by_number
 
 PAGES = 10  # Seiten je Anfrage
@@ -53,7 +54,8 @@ RULES = (
     "Verschiebungen, Flächen. „zeichnung“ ist true, wenn zur Antwort ein Diagramm oder eine Skizze gehört, nicht bei "
     "T-Konten und Tabellen.\n"
     "- „auswahl“: nur bei Aufgaben mit <optionen>, Indizes der angekreuzten Optionen. „text“ bleibt dort leer.\n"
-    "- Bei typ=\"zahl\" steht in „text“ nur die Zahl aus dem Ergebnisfeld, sonst das erkennbare Endergebnis.\n"
+    "- Bei typ=\"zahl\" enthält „text“ genau eine Zahl und keinen Rechenweg: die Zahl aus dem Ergebnisfeld, sonst das "
+    "erkennbare Endergebnis.\n"
     "- Durchgestrichenes weglassen. „gestrichen“ ist true, wenn die ganze Antwort durchgestrichen ist.\n"
     "- „ausrufezeichen“ ist true, wenn die Person ein ! als Unsicherheitszeichen neben die Aufgabe gesetzt hat.\n"
     "- Unleserliches nie raten: im Text als [?] markieren und in „unsicher“ kurz beschreiben, welche Stelle gemeint "
@@ -136,9 +138,17 @@ def _merge(first: dict, second: dict) -> dict:
             "zeichnung": first["zeichnung"] or second["zeichnung"]}
 
 
+def _result(text: str) -> str:
+    """Endergebnis einer Zahlenaufgabe. Die KI schreibt trotz Regel manchmal den Rechenweg mit, der Zahlvergleich
+    braucht aber genau eine Zahl. Lässt sich keine einzelne bestimmen, bleibt der Text zum Prüfen stehen."""
+    text = text.strip()
+    last = re.split(r"[=:]", text.splitlines()[-1])[-1].strip() if text else ""
+    return last if grading.read_number(last) else text
+
+
 def _add(answer: dict, task: dict, row: dict, start: int, count: int) -> None:
     """Eine Aufgabe kann über mehrere Anfragen gehen, zum Beispiel mit Zusatzblättern am Ende."""
-    text = row["text"].strip()
+    text = _result(row["text"]) if task.get("zahl") else row["text"].strip()
     answer["text"] = "\n".join(t for t in (answer["text"], text) if t)[:MAX_TEXT]
     answer["auswahl"] |= {i for i in row["auswahl"] if 0 <= i < len(task.get("optionen", []))}
     answer["bilder"] += [start + n for n in dict.fromkeys(row["bilder"]) if 1 <= n <= count]

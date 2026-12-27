@@ -73,7 +73,7 @@ def _state(ctx, course: str) -> dict:
             "felder": paper.fields(ctx.data_dir, attempt["id"]) if shown else [],
             "arbeitet": bool(attempt) and paper.busy(ctx.data_dir, attempt["id"]),
             "gefunden": {"name": file.name, "zeit": file.stat().st_mtime} if file else None,
-            "ordner": str(target).replace(str(Path.home()), "~") if target else None}
+            "ordner": paper.folder_label(target) if target else None}
 
 
 def _ai() -> tuple[str, str | None]:

@@ -197,14 +197,13 @@ def appeal(data_dir: Path, course: str, attempt_id: str, number: int, answer: st
         others = {str(i): grade for i, grade in enumerate(attempt["bewertung"]) if i != number}
         review = {**attempt, "sofortfeedback": others,
                   "antworten": [answer if i == number else a for i, a in enumerate(attempt["antworten"])]}
-        rules = profiles.grading_rules(course)
         if reason:
-            note = grading.APPEAL.format(reason=reason.replace("<", "‹"))
-            rules = [*rules, note]
-            if not task.get("punkteschema"):  # dieser Weg kennt keine Zusatzregeln
-                review["aufgaben"] = [{**t, "frage": f"{t['frage']}\n\n{note}"} if i == number else t
-                                      for i, t in enumerate(attempt["aufgaben"])]
-        grade, = _grade(review, provider, model, numbers=[number], rules=rules, drawings=_drawings(data_dir, attempt))
+            note = grading.appeal_note(reason, before)
+            # Ohne Punkteschema kennt die Bewertung nur Frage und Antwort
+            extra = {"einspruch": note} if task.get("punkteschema") else {"frage": f"{task['frage']}\n\n{note}"}
+            review["aufgaben"] = [{**t, **extra} if i == number else t for i, t in enumerate(attempt["aufgaben"])]
+        grade, = _grade(review, provider, model, numbers=[number], rules=profiles.grading_rules(course),
+                        drawings=_drawings(data_dir, attempt))
         first = before.get("einspruch", {}).get("vorher", {k: before.get(k) for k in ("urteil", "punkte")})
         grade["einspruch"] = {"zeit": time.time(), "grund": reason, "vorher": first}
         with core.locked(file):

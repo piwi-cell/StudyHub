@@ -269,6 +269,14 @@ def exchange_folder(data_dir: Path) -> Path | None:
     return cloud / "StudyHub Klausuren" if cloud else None
 
 
+def folder_label(target: Path) -> str:
+    """Ordner so nennen, wie ihn Finder und „Dateien“ zeigen."""
+    cloud = app_platform.cloud_dir()
+    if cloud and target.is_relative_to(cloud):
+        return " › ".join(["iCloud Drive", *target.relative_to(cloud).parts])
+    return str(target).replace(str(Path.home()), "~")
+
+
 def choose_folder(data_dir: Path) -> None:
     chosen = app_platform.choose_folder("Ordner, den dein Tablet auch sieht (iCloud Drive, OneDrive …)")
     if chosen:

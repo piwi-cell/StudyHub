@@ -126,6 +126,12 @@
     return teil;
   }
 
+  // Höhe, die ein Schreibfeld auf seinem ersten Blatt mindestens braucht (gleiche Regel wie in schreibraum)
+  function bedarf(feld) {
+    const [hoehe, oben, jeReihe] = ARTEN[feld.dataset.art];
+    return oben + 5 + Math.min(Math.ceil(feld.dataset.umfang / jeReihe), Math.ceil(25 / hoehe)) * hoehe;
+  }
+
   function schreibraum(feld) {
     const [hoehe, oben, jeReihe] = ARTEN[feld.dataset.art];
     let offen = Number(feld.dataset.umfang);
@@ -152,6 +158,7 @@
     if (block.classList.contains("bleibt")) platz += 35;
     const folgt = bloecke[nummer + 1];
     if (folgt?.classList.contains("optionen")) platz += folgt.getBoundingClientRect().height / px - 35;
+    if (folgt?.classList.contains("feld")) platz += bedarf(folgt) - 35;
     if (platz > 262 && inhalt.children.length > 1) {
       // Vorangehende Überschriften mitnehmen
       const mit = [block];
