@@ -9,6 +9,7 @@ const PROBEKLAUSUR = (() => {
   const sekunden = (stand) => stand.versuch?.modus === "sofort"
     ? Infinity : Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
   function uebernehmen(stand, antwort) {
+    if (antwort.versuch && antwort.versuch.id === stand.verworfen) return; // Antwort von vor dem Verwerfen
     stand.versuch = antwort.versuch;
     if ("ergebnis" in antwort) stand.ergebnis = antwort.ergebnis;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
@@ -19,8 +20,17 @@ const PROBEKLAUSUR = (() => {
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
   }
   const ablauf = (stand) => Boolean(stand.versuch?.ende) && !stand.versuch.bewertung && performance.now() >= stand.frist;
-  const verwerfen = (stand) => `<button type="button" class="knopf-hell" data-klausur-verwerfen ${stand.beschaeftigt ? "disabled" : ""}
-    title="Entfernt den Versuch ohne Wertung">Verwerfen</button>`;
+  // Die Rückfrage steht im Stand: Ein Neuzeichnen zwischen den Klicks setzt sie sonst zurück
+  function verwerfen(stand) {
+    const v = stand.versuch;
+    const sicher = v && stand.sicher === v.id;
+    const zahl = v?.antworten.filter((antwort) => antwort.trim()).length;
+    const text = stand.wirdVerworfen ? "Wird verworfen …" : !sicher ? "Verwerfen"
+      : v.papier?.abgabe ? "Wirklich verwerfen? Die Abgabe geht verloren."
+        : zahl ? `Wirklich verwerfen? ${zahl === 1 ? "1 Antwort geht" : `${zahl} Antworten gehen`} verloren.` : "Wirklich verwerfen?";
+    return `<button type="button" class="knopf-hell ${sicher ? "knopf-warnung" : ""}" data-klausur-verwerfen
+      ${stand.beschaeftigt || stand.wirdVerworfen ? "disabled" : ""} title="Entfernt den Versuch ohne Wertung">${text}</button>`;
+  }
   const zeit = (rest) => `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
   const urteile = { richtig: "Richtig", teilweise: "Teilweise richtig", falsch: "Falsch", offen: "Offen" };
 
@@ -591,25 +601,28 @@ const PROBEKLAUSUR = (() => {
     if (!knopf) return;
     const kurs = knopf.closest("[data-klausur-kurs]").dataset.klausurKurs;
     const stand = kurse.get(kurs);
-    if (!knopf.dataset.sicher) {
-      const papier = stand.versuch.papier;
-      const zahl = stand.versuch.antworten.filter((antwort) => antwort.trim()).length;
-      knopf.dataset.sicher = "1";
-      knopf.classList.add("knopf-warnung");
-      knopf.textContent = papier?.abgabe ? "Wirklich verwerfen? Die Abgabe geht verloren."
-        : zahl ? `Wirklich verwerfen? ${zahl === 1 ? "1 Antwort geht" : `${zahl} Antworten gehen`} verloren.` : "Wirklich verwerfen?";
+    const id = stand.versuch.id;
+    if (stand.sicher !== id) {
+      stand.sicher = id;
+      zeichneNeu(kurs);
+      document.querySelector("[data-klausur-verwerfen]")?.focus();
       return;
     }
-    knopf.disabled = true;
     clearTimeout(stand.entwurfUhr);
-    stand.entwurfUhr = null;
-    stand.fehler = "";
+    Object.assign(stand, { entwurfUhr: null, wirdVerworfen: true, fehler: "" });
+    zeichneNeu(kurs);
     try {
       await stand.entwurf; // sonst käme ein laufendes Zwischenspeichern nach dem Löschen an
-      await api(`/api/reader/klausurbogen?${new URLSearchParams({ kurs, id: stand.versuch.id })}`, { method: "DELETE" });
-      stand.ansicht = "uebersicht";
+      await api(`/api/reader/klausurbogen?${new URLSearchParams({ kurs, id })}`, { method: "DELETE" });
+      Object.assign(stand, { verworfen: id, versuch: null, ergebnis: null, ansicht: "uebersicht",
+        kacheln: stand.kacheln?.map((k) => ({ ...k, laufend: false })) });
     } catch (error) { stand.fehler = error.message; }
-    try { uebernehmen(stand, await api(url(kurs))); } catch { /* ursprünglichen Fehler sichtbar lassen */ }
+    Object.assign(stand, { wirdVerworfen: false, sicher: null });
+    zeichneNeu(kurs);
+    try { // Kacheln und Radar nachziehen, außer es wurde inzwischen etwas Neues gestartet
+      const antwort = await api(url(kurs));
+      if (!stand.beschaeftigt && (stand.fehler || !stand.versuch)) uebernehmen(stand, antwort);
+    } catch { /* ursprünglichen Fehler sichtbar lassen */ }
     zeichneNeu(kurs);
   });
 
