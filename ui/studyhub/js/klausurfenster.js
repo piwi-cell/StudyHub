@@ -169,8 +169,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     <section class="kf-blick" id="kf-blick"></section>
     <aside class="kf-seite">
       <section id="kf-antwort"></section>
-      <section class="kf-schluss"><p class="klein">${offen ? `Bei ${offen} ${offen === 1 ? "Aufgabe war" : "Aufgaben war"} die Schrift unsicher. Schau dort zuerst hin.` : "Alles lesbar. Ein kurzer Blick lohnt sich trotzdem."}
-        Bewertet wird genau dieser Text.</p>
+      <section class="kf-schluss"><p class="klein">${offen ? `Bei ${offen} ${offen === 1 ? "Aufgabe war" : "Aufgaben war"} die Schrift unsicher. Schau dort zuerst hin.` : "Keine Stelle war unsicher."}
+        Das Lesen von Handschrift ist neu und noch wenig erprobt. Vergleiche vor allem Zahlen, bewertet wird genau dieser Text.</p>
         ${fehlend.length ? `<p class="kf-warnung">${fehlend.length === 1 ? `Blatt ${fehlend[0]} fehlt` : `Die Blätter ${fehlend.join(", ")} fehlen`} in deiner Abgabe. Leer gelassen oder vergessen?</p>` : ""}
         ${lesung.fremd ? '<p class="kf-warnung">Auf den Blättern steht die Kennung einer anderen Klausur. Ist es die richtige Datei?</p>' : ""}
         <button type="button" class="pille" data-kf="bewerten">Stimmt so, bewerten</button>
