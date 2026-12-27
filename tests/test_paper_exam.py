@@ -499,8 +499,12 @@ def test_unreadable_pdf_and_missing_permission(desk, downloads, monkeypatch):
     broken.write_bytes(b"%PDF kaputt")
     assert paper._printed(broken, 1, 1) == ""
 
-    def denied(*args):
-        raise PermissionError
+    scandir = os.scandir
+
+    def denied(target="."):
+        if target == downloads:  # nur dieser Ordner: Python 3.14 sucht auch mit glob über scandir
+            raise PermissionError
+        return scandir(target)
 
     attempt = _start(desk)
     monkeypatch.setattr(paper.os, "scandir", denied)
