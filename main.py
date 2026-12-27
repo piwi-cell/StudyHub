@@ -280,7 +280,9 @@ def main() -> None:
             return set_fullscreen(self._window.native, bool(on))
 
         def close(self):
-            self._window.destroy()
+            # Erst nach der Antwort an JavaScript schließen: pywebview wartet sonst ewig auf das zerstörte Fenster,
+            # und StudyHub beendet sich nicht mehr
+            threading.Timer(0.3, self._window.destroy).start()
 
     exam_windows: dict = {}  # Kurs → offenes Klausurfenster
 
