@@ -60,6 +60,7 @@ def test_command_line_follows_headless_docs(monkeypatch):
     for flag in ("--no-session-persistence", "--strict-mcp-config", "--disable-slash-commands", "--json-schema"):
         assert flag in command
     assert command[command.index("--tools") + 1] == ""  # ohne Werkzeuge
+    assert command[command.index("--max-turns") + 1] == "3"  # festes Format braucht mitunter eine zweite Runde
     assert command[command.index("--permission-mode") + 1] == "dontAsk"
     assert seen["kwargs"]["input"] == "Text" and seen["kwargs"]["cwd"] == claude_cli.WORK_DIR
     assert result["output"] == {"a": "x"} and result["tokens_in"] == 3
