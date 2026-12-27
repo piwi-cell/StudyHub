@@ -860,11 +860,11 @@ def _gemma(pages: list[str], path: Path, task: str, instruction: str, question: 
 # --- Claude-Abo (Claude Code headless) ----------------------------------------
 
 
-def _abo_send(prompt: str, system: str, model: str, schema: dict | None = None) -> dict:
+def _abo_send(prompt: str, system: str, model: str, schema: dict | None = None, **options) -> dict:
     import claude_cli
 
     try:
-        return claude_cli.run(prompt, system, model, schema)
+        return claude_cli.run(prompt, system, model, schema, **options)
     except claude_cli.CLIError as error:
         raise AIError(str(error)) from None
 
@@ -920,6 +920,39 @@ def complete(provider: str, system: str, prompt: str, schema: dict | None = None
         return json.loads(text)
     except ValueError:
         raise AIFormatError("Die KI hat kein gültiges JSON geliefert, bitte noch einmal versuchen") from None
+
+
+def look(provider: str, system: str, prompt: str, images: list[Path], schema: dict, model: str | None = None) -> dict:
+    """Eine Anfrage mit JPEG-Bildern in fester Reihenfolge, z. B. handschriftliche Seiten. Ergebnis nach schema."""
+    if provider == "gemma":
+        raise AIError("Gemma liest keine Handschrift. Wähle in den Einstellungen › KI einen anderen Anbieter")
+    if provider == CLAUDE_ABO:
+        names = "\n".join(f"{n}. {image}" for n, image in enumerate(images, 1))
+        prompt = f"Sieh dir zuerst mit dem Werkzeug Read alle Bilder in dieser Reihenfolge an:\n{names}\n\n{prompt}"
+        return _abo_send(prompt, system, model or DEFAULT_CLAUDE_MODEL, schema, read_dirs=[images[0].parent],
+                         max_turns=len(images) + 4)["output"]
+    data = [base64.standard_b64encode(image.read_bytes()).decode() for image in images]
+    if provider == "claude":
+        blocks = [{"type": "image", "source": {"type": "base64", "media_type": "image/jpeg", "data": d}} for d in data]
+        response = _claude_send({
+            "model": model or DEFAULT_CLAUDE_MODEL, "max_tokens": 16000, "system": system,
+            "messages": [{"role": "user", "content": [*blocks, {"type": "text", "text": prompt}]}],
+            "output_config": {"effort": "medium", "format": {"type": "json_schema", "schema": schema}}})
+        if response.stop_reason == "max_tokens":
+            raise AIFormatError("Antwort am Längenlimit abgeschnitten, Ergebnis unvollständig")
+        return _parse_json("".join(b.text for b in response.content if b.type == "text"), "Claude")
+    if provider == "openai":
+        blocks = [{"type": "input_image", "image_url": f"data:image/jpeg;base64,{d}"} for d in data]
+        _, text = _openai_send({
+            "model": model or DEFAULT_OPENAI_MODEL, "instructions": system, "store": False, "max_output_tokens": 16000,
+            "input": [{"role": "user", "content": [*blocks, {"type": "input_text", "text": prompt}]}],
+            "text": {"format": {"type": "json_schema", "name": "result", "strict": True, "schema": schema}}})
+        return _parse_json(text, "ChatGPT")
+    if provider == "gemini":
+        blocks = [{"inlineData": {"mimeType": "image/jpeg", "data": d}} for d in data]
+        body = _gemini_body(system, [*blocks, {"text": prompt}], schema, GEMINI_DOC_TOKENS)
+        return _gemini_json(_gemini_text(_gemini_post(model or DEFAULT_GEMINI_MODEL, body, "Gemini")), schema)
+    raise AIError(f"Unbekannter Anbieter {provider}")
 
 
 # --- Einstieg -----------------------------------------------------------------

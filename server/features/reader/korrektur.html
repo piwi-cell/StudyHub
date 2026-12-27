@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<title>@@TITEL@@ (korrigiert)</title>
+<style>
+  @page { size: A4 landscape; margin: 0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 9pt/1.4 Arial, Helvetica, sans-serif; color: #1c1b1a; background: #fff; }
+  section { display: grid; grid-template-columns: 148mm 1fr; gap: 7mm; width: 297mm; min-height: 209mm; padding: 0 8mm 0 0;
+    break-after: page; }
+  section:last-child { break-after: auto; }
+  .seite { position: relative; align-self: start; }
+  .seite img { display: block; width: 100%; max-height: 209mm; object-fit: contain; object-position: left top; }
+  .rahmen { position: absolute; border: .6mm solid; border-radius: 1mm; margin: -1mm -1mm 0; padding: 1mm 1mm 0; box-sizing: content-box; }
+  .richtig { --f: #2f7a4f; } .teilweise { --f: #b07d1a; } .falsch { --f: #b3382c; } .offen { --f: #77716a; }
+  .rahmen { border-color: var(--f); }
+  aside { padding: 8mm 0; display: grid; align-content: start; gap: 3mm; }
+  article { border-left: 1mm solid var(--f); padding-left: 3mm; break-inside: avoid; }
+  h1 { font-size: 15pt; margin: 0; }
+  h2 { font-size: 10.5pt; margin: 0; display: flex; gap: 2mm; }
+  h2 i { font-style: normal; color: var(--f); }
+  h2 b { margin-left: auto; }
+  p { margin: 1mm 0; }
+  ul { margin: 1mm 0; padding-left: 4mm; }
+  .summe { font-size: 26pt; font-weight: 700; line-height: 1.1; }
+  .fehlt { color: #8e3a31; }
+  .rest { display: block; padding: 8mm 12mm; }
+  .rest article { margin-top: 4mm; }
+  .neu { color: #6b655e; }
+  button { margin-top: 1mm; padding: 1mm 3mm; border: .25mm solid #b9b3aa; border-radius: 2mm; background: none; font: inherit; cursor: pointer; }
+  button:hover, button:focus-visible { background: #f0ede8; }
+  @media print { button { display: none; } }
+  @media screen { body { background: #d9d6d1; } section { margin: 6mm auto; background: #fff; box-shadow: 0 1mm 6mm rgba(0, 0, 0, .22); } }
+</style>
+</head>
+<body>
+@@SEITEN@@
+</body>
+</html>

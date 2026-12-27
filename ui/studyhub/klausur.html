@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Klausur</title>
+  <link rel="stylesheet" href="css/styles.css">
+  <link rel="stylesheet" href="css/klausur.css">
+  <script>
+    (() => {
+      const wahl = new URLSearchParams(location.search).get("theme");
+      const system = matchMedia("(prefers-color-scheme: dark)");
+      const setzen = () => {
+        const dunkel = wahl === "dunkel" || (wahl !== "hell" && system.matches);
+        document.documentElement.dataset.theme = dunkel ? "dunkel" : "hell";
+      };
+      system.addEventListener("change", setzen);
+      setzen();
+    })();
+  </script>
+</head>
+<body class="kf">
+  <header class="kf-kopf">
+    <div class="kf-titel"><h1 id="kf-titel">Klausur</h1><p id="kf-kurs"></p></div>
+    <div class="kf-uhr" id="kf-uhr" hidden><b role="timer" id="kf-zeit"></b><button type="button" class="knopf-hell" data-kf="uhr"></button></div>
+    <div class="kf-rechts"><button type="button" class="knopf-hell" data-kf="ruhe" aria-pressed="false">Nur Klausur</button>
+      <button type="button" class="knopf-hell" data-kf="vollbild">Vollbild</button></div>
+  </header>
+  <main class="kf-haupt" id="kf-haupt"></main>
+  <dialog class="kf-dialog" id="kf-einspruch" aria-labelledby="kf-einspruch-titel"><form method="dialog">
+    <h2 id="kf-einspruch-titel">Einspruch</h2>
+    <label id="kf-einspruch-antwort">Deine Antwort, wie sie bewertet wurde. Berichtige nur, was falsch gelesen ist.
+      <textarea class="eingabe" id="kf-einspruch-text" rows="7" maxlength="4000" spellcheck="false"></textarea></label>
+    <div id="kf-einspruch-optionen"></div>
+    <label id="kf-einspruch-grund-feld">Was stimmt an der Bewertung nicht?
+      <textarea class="eingabe" id="kf-einspruch-grund" rows="3" maxlength="1000"></textarea></label>
+    <p class="klein">Die neue Bewertung zählt, auch wenn sie niedriger ausfällt. Spätere Teilaufgaben desselben Falls werden auf Folgefehler mitgeprüft.</p>
+    <p role="alert" id="kf-einspruch-fehler"></p>
+    <div class="kf-blaettern"><button class="knopf-hell" value="abbrechen" formnovalidate>Abbrechen</button>
+      <button class="pille" value="senden">Neu bewerten</button></div></form></dialog>
+  <p class="kf-meldung" id="kf-meldung" role="alert" hidden></p>
+  <script src="features/auspacken.js"></script>
+  <script src="js/klausurfenster.js"></script>
+</body>
+</html>

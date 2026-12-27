@@ -387,3 +387,20 @@ Bricht „Auswerten“ oder „Lösungen prüfen“ am Nutzungslimit der KI ab, 
 Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträge zu einer Aufgabe mit Teilen (i) und
 (ii)), fragt StudyHub einmal neu. Bleibt sie bei „Lösungen prüfen“ unbrauchbar, stehen nur diese Aufgaben als
 „Noch ungeprüft“ auf der Kachel. Erneut starten fragt nur sie nach.
+
+### Klausur auf Papier oder iPad: Bogen, Abgabe, Handschrift (H75)
+
+- „Für die PDF wird Google Chrome gebraucht“: Der Bogen wird mit dem installierten Chrome gedruckt. Chrome installieren und
+  neu starten. Der Versuch wurde nicht angelegt, es geht nichts verloren.
+- Beschriebene Klausur wird nicht gefunden: Die Kennung `SH-…` muss im Dateinamen stehen und die Datei im angezeigten
+  Ordner liegen. iCloud lädt manchmal verzögert. „Datei auswählen“ oder Ziehen ins Fenster geht immer.
+- „Gemma liest keine Handschrift“: unter Einstellungen › KI einen anderen Anbieter wählen.
+- Abschrift falsch oder leer: vor der Bewertung im Fenster korrigieren oder „Noch einmal lesen“. Bewertet wird nur der Text.
+  Stiftstriche fehlen auf dem Seitenbild: In der Notiz-App als „reduzierte“ PDF exportieren oder Fotos abgeben.
+- „Auf diesen Seiten ist keine Schrift zu sehen“: Die abgegebene PDF ist der leere Bogen, die Notiz-App hat die Striche
+  nicht mitgespeichert. Neu exportieren oder Fotos abgeben.
+- Bewertung falsch: in der korrigierten Klausur „Einspruch“ wählen. Die Aufgabe wird einzeln neu bewertet. Ändert sich
+  dabei etwas, werden spätere Unterfragen desselben Falls auf Folgefehler geprüft und mit Vermerk angepasst.
+- Auswahl „Papier und iPad“ fehlt: In diesem Kurs ist noch ein Versuch offen, auch wenn seine Zeit abgelaufen ist.
+  Auswerten oder in der Übersicht „Verwerfen“. Verworfene Versuche zählen nicht in der Rangliste.
+- „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.

@@ -16,6 +16,7 @@ import threading
 import time
 import webbrowser
 from pathlib import Path
+from urllib.parse import urlencode
 
 ROOT = Path(__file__).resolve().parent
 
@@ -262,6 +263,48 @@ def main() -> None:
 
         def fullscreen(self, on):
             return set_fullscreen(window.native, bool(on))
+
+        def open_exam(self, course):
+            open_exam_window(str(course))
+
+    class ExamBridge:
+        def __init__(self):
+            self._window = None  # Unterstrich: pywebview reicht das Fenster sonst an JavaScript durch
+
+        def pick_files(self):
+            types = ("Klausur (*.pdf;*.jpg;*.jpeg;*.png;*.heic)",)
+            result = self._window.create_file_dialog(webview.FileDialog.OPEN, allow_multiple=True, file_types=types)
+            return list(result) if result else []
+
+        def fullscreen(self, on):
+            return set_fullscreen(self._window.native, bool(on))
+
+        def close(self):
+            # Erst nach der Antwort an JavaScript schließen: pywebview wartet sonst ewig auf das zerstörte Fenster,
+            # und StudyHub beendet sich nicht mehr
+            threading.Timer(0.3, self._window.destroy).start()
+
+    exam_windows: dict = {}  # Kurs → offenes Klausurfenster
+
+    def open_exam_window(course: str) -> None:
+        """Eigenes Fenster für eine Klausur; je Kurs höchstens eines."""
+        if course in exam_windows:
+            exam_windows[course].restore()
+            exam_windows[course].show()
+            return
+        wanted = core.load_config().get("theme")
+        query = urlencode({"t": token, "kurs": course, "theme": wanted if wanted in ("hell", "dunkel") else "system"})
+        bridge = ExamBridge()
+        exam = webview.create_window(f"Klausur · {course}", f"http://127.0.0.1:{port}/ui/studyhub/klausur.html?{query}",
+                                     js_api=bridge, width=1360, height=900, min_size=(900, 620), text_select=True)
+        bridge._window = exam_windows[course] = exam
+
+        def closed():
+            exam_windows.pop(course, None)
+            if window in webview.windows:
+                window.evaluate_js("window.klausurAbgleichen && klausurAbgleichen()")
+
+        exam.events.closed += closed
 
     title = "StudyHub · Demo" if args.demo else "StudyHub"  # Demo sofort erkennbar
     window = webview.create_window(

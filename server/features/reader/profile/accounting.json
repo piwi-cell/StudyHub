@@ -29,5 +29,41 @@
     "leicht": "Ein Verfahren je Block, alle Angaben direkt verwendbar.",
     "mittel": "Klausurniveau, einzelne Angaben müssen erst umgerechnet oder zugeordnet werden.",
     "schwer": "Mehrere Verfahren je Block, dazu nicht benötigte Angaben."
-  }
+  },
+  "bogen": {
+    "papier": true,
+    "sprache": "en",
+    "standard": "kariert",
+    "felder": [
+      {
+        "woerter": ["journal entr", "journalize", "record the transaction", "journal entry"],
+        "feld": {
+          "art": "journal"
+        }
+      },
+      {
+        "woerter": ["t-account", "t account"],
+        "feld": {
+          "art": "t-konten"
+        }
+      },
+      {
+        "woerter": ["income statement", "balance sheet", "cash flow statement"],
+        "ab_punkte": 6,
+        "feld": {
+          "art": "tabelle",
+          "spalten": ["Item", "Amount", "Total"]
+        }
+      }
+    ],
+    "hinweise": ["Show your calculations. Partial credit is given for each step."]
+  },
+  "sprueche": [
+    {"ab": 0, "text": "Als Rückstellung verbuchen und weitermachen."},
+    {"ab": 35, "text": "Noch rote Zahlen, aber der Cashflow stimmt."},
+    {"ab": 50, "text": "Break-even erreicht."},
+    {"ab": 70, "text": "Ordentlicher Jahresüberschuss."},
+    {"ab": 85, "text": "Bilanz geht auf. Du auch."},
+    {"ab": 95, "text": "Uneingeschränkter Bestätigungsvermerk."}
+  ]
 }

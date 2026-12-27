@@ -154,8 +154,13 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
         checked = attempt.get("sofortfeedback", {})
         pending = [i for i in range(len(attempt["aufgaben"])) if str(i) not in checked]
         resume = Resume(data_dir)  # nach einem Abbruch nur Fehlendes nachfragen
-        remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course),
-                           resume=resume)
+        try:
+            remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course),
+                               resume=resume, drawings=_drawings(data_dir, attempt))
+        except ai.AIError:
+            if attempt.get("papier"):  # Abschrift bleibt korrigierbar, bis eine Bewertung vorliegt
+                _reopen(file, course, attempt_id)
+            raise
         results = iter(remainder)
         rated = [checked[str(i)] if str(i) in checked else next(results) for i in range(len(attempt["aufgaben"]))]
         with core.locked(file):
@@ -165,10 +170,132 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
                 if _record_feedback(data_dir, current_course, attempt, i, rated[i]):
                     rated[i]["fehlerpool"] = True
             attempt["bewertung"] = rated
+            if attempt.get("modus") != "sofort":
+                attempt["verdeckt"] = True  # erst auspacken, vorher nennt die Oberfläche kein Ergebnis
             core.save_json(file, courses)
             _record_history(data_dir, current_course, attempt)
             resume.done()
             return attempt
+
+
+def appeal(data_dir: Path, course: str, attempt_id: str, number: int, answer: str | None, reason: str,
+           provider: str, model: str | None) -> dict:
+    """Eine Aufgabe nach dem Auspacken neu bewerten. Die neue Bewertung zählt, auch wenn sie niedriger ausfällt.
+    Ändert sie sich, werden spätere Unterfragen desselben Falls auf Folgefehler geprüft."""
+    file = data_dir / FILE_NAME
+    with core.locked(data_dir / f"auswertung-{attempt_id}"):
+        attempt = _attempt(core.load_json(file, {}), course, attempt_id)
+        if not attempt["bewertung"] or attempt.get("verdeckt") or attempt.get("modus") == "sofort":
+            raise ai.AIError("Einspruch geht erst, wenn das Ergebnis ausgepackt ist")
+        if not 0 <= number < len(attempt["aufgaben"]):
+            raise ai.AIError("Diese Aufgabe gibt es in diesem Versuch nicht")
+        old_answer, before = attempt["antworten"][number], attempt["bewertung"][number]
+        # Nur eine Abschrift lässt sich nachträglich berichtigen, eine getippte Antwort war so gemeint
+        answer = old_answer if answer is None or not attempt.get("papier") else answer.strip()
+        reason = reason.strip()
+        if answer == old_answer and not reason:
+            raise ai.AIError("Berichtige die Abschrift oder begründe, was an der Bewertung nicht stimmt")
+        task = attempt["aufgaben"][number]
+        if reason and answer == old_answer and (task.get("optionen") or task.get("zahl")):
+            raise ai.AIError("Diese Aufgabe wird ohne KI verglichen. Berichtige die Antwort, falls sie falsch "
+                             "gelesen ist")
+        if task.get("original") and "richtig" not in task:
+            raise ai.AIError("Zu dieser Aufgabe ist kein belegter Lösungsschlüssel hinterlegt")
+        others = {str(i): grade for i, grade in enumerate(attempt["bewertung"]) if i != number}
+        review = {**attempt, "sofortfeedback": others,
+                  "antworten": [answer if i == number else a for i, a in enumerate(attempt["antworten"])]}
+        if reason:
+            note = grading.appeal_note(reason, before)
+            # Ohne Punkteschema kennt die Bewertung nur Frage und Antwort
+            extra = {"einspruch": note} if task.get("punkteschema") else {"frage": f"{task['frage']}\n\n{note}"}
+            review["aufgaben"] = [{**t, **extra} if i == number else t for i, t in enumerate(attempt["aufgaben"])]
+        resume = Resume(data_dir)  # scheitert die Folgeprüfung, wird die neue Bewertung nicht noch einmal gefragt
+        grade, = _grade(review, provider, model, numbers=[number], rules=profiles.grading_rules(course),
+                        resume=resume, drawings=_drawings(data_dir, attempt))
+        first = before.get("einspruch", {}).get("vorher", _brief(before))
+        grade["einspruch"] = {"zeit": time.time(), "grund": reason, "vorher": first}
+        changed = {number: grade}
+        if answer != old_answer or _scores(grade) != _scores(before):
+            changed |= _follow_ups(data_dir, course, {**attempt, "antworten": review["antworten"]}, changed,
+                                   provider, model, resume)
+        with core.locked(file):
+            courses = core.load_json(file, {})
+            course, attempt = _find_attempt(courses, course, attempt_id)
+            for i, new in changed.items():
+                _replace_grade(data_dir, course, attempt, i, new, answer if i == number else attempt["antworten"][i])
+            core.save_json(file, courses)
+            _record_history(data_dir, course, attempt)
+            resume.done()
+            return attempt
+
+
+def _brief(grade: dict) -> dict:
+    return {key: grade.get(key) for key in ("urteil", "punkte")}
+
+
+def _scores(grade: dict) -> tuple:
+    """Was an einer Bewertung zählt, ohne die Texte der KI."""
+    return (grade["urteil"], grade.get("punkte"),
+            [(step["punkte"], step["folgefehler"]) for step in grade.get("schritte", [])])
+
+
+def _follow_ups(data_dir: Path, course: str, attempt: dict, changed: dict[int, dict], provider: str,
+                model: str | None, resume: Resume) -> dict[int, dict]:
+    """Spätere Unterfragen desselben Falls nach einem Einspruch neu prüfen. Liefert nur geänderte Bewertungen.
+    Auswahl- und Zahlenaufgaben kennen keine Folgefehler und bleiben, wie sie sind."""
+    tasks, number = attempt["aufgaben"], next(iter(changed))
+    case = grading.group_id(tasks[number])
+    later = [i for i in range(number + 1, len(tasks)) if case and grading.group_id(tasks[i]) == case
+             and tasks[i].get("punkteschema") and attempt["antworten"][i].strip()]
+    if not later:
+        return {}
+    old = attempt["bewertung"]
+    notes = {i: {"einspruch": grading.follow_up_note(grading.task_name(tasks[i], i), old[i])} for i in later}
+    review = {
+        **attempt, "aufgaben": [{**task, **notes.get(i, {})} for i, task in enumerate(tasks)],
+        "sofortfeedback": {str(i): changed.get(i, grade) for i, grade in enumerate(old) if i not in later}}
+    rated = _grade(review, provider, model, numbers=later, rules=profiles.grading_rules(course), resume=resume,
+                   drawings=_drawings(data_dir, attempt))
+    found = {}
+    for i, grade in zip(later, rated, strict=True):
+        if _scores(grade) == _scores(old[i]):
+            continue
+        if old[i].get("einspruch"):
+            grade["einspruch"] = old[i]["einspruch"]
+        if old[i].get("fehlerart_von") == "manuell" and grade["urteil"] != "richtig":
+            grade.update(fehlerart=old[i]["fehlerart"], fehlerart_von="manuell")
+        grade["folgepruefung"] = {"zeit": time.time(), "aufgabe": grading.task_name(tasks[number], number),
+                                  "vorher": _brief(old[i])}
+        found[i] = grade
+    return found
+
+
+def _replace_grade(data_dir: Path, course: str, attempt: dict, i: int, grade: dict, answer: str) -> None:
+    """Neue Bewertung eintragen und die alte aus Fehlerliste und Lernereignissen zurücknehmen."""
+    task = attempt["aufgaben"][i]
+    if attempt["bewertung"][i]["urteil"] in ("falsch", "teilweise"):
+        path = task.get("pfad") or f"{course}/Probeklausur"
+        logic.withdraw_mistake(data_dir, path, _with_case(task), attempt["id"])
+    learning.forget(data_dir, course, attempt, i)
+    attempt["antworten"][i] = answer
+    if _record_feedback(data_dir, course, attempt, i, grade):
+        grade["fehlerpool"] = True
+    attempt["bewertung"][i] = grade
+
+
+def _drawings(data_dir: Path, attempt: dict) -> dict[int, list[Path]]:
+    """Seitenbilder zu Antworten mit Zeichnung: Eine Beschreibung in Worten reicht zum Bewerten nicht."""
+    reading = (attempt.get("papier") or {}).get("lesung") or {"antworten": []}
+    folder = data_dir / "klausuren" / attempt["id"] / "seiten"
+    return {i: [folder / f"{page:02}.jpg" for page in row["bilder"]]
+            for i, row in enumerate(reading["antworten"]) if row.get("zeichnung") and row["bilder"]}
+
+
+def _reopen(file: Path, course: str, attempt_id: str) -> None:
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        _find_attempt(courses, course, attempt_id)[1]["abgegeben"] = False
+        core.save_json(file, courses)
 
 
 def _expired(attempt: dict) -> bool:
@@ -227,11 +354,40 @@ def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, gr
     logic.record_mistakes(data_dir, path, [item], [verdict], [answer], attempt_id=attempt["id"])
     return True
 
-def percent(attempt: dict) -> int:
+
+def percent(attempt: dict, follow_up: bool = True) -> int:
+    """Ergebnis in Prozent. follow_up=False zieht Punkte ab, die es nur als Folgefehler gab."""
     rated = attempt["bewertung"]
     if attempt.get("gesamtpunkte"):
-        return round(100 * sum(item.get("punkte", 0) for item in rated) / attempt["gesamtpunkte"])
+        return round(100 * points(attempt, follow_up) / attempt["gesamtpunkte"])
     return round(100 * sum(item["urteil"] == "richtig" for item in rated) / max(1, len(rated)))
+
+
+def points(attempt: dict, follow_up: bool = True) -> float:
+    return sum(max(0, item.get("punkte", 0) - (0 if follow_up else item.get("folgefehler_punkte", 0)))
+               for item in attempt["bewertung"])
+
+
+def reveal(data_dir: Path, course: str, attempt_id: str) -> dict:
+    """Ergebnis auspacken."""
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        attempt = _attempt(courses, course, attempt_id)
+        if attempt["bewertung"] is None:
+            raise ai.AIError("Diese Probeklausur ist noch nicht ausgewertet")
+        attempt["verdeckt"] = False
+        core.save_json(file, courses)
+        return attempt
+
+
+def ranking(data_dir: Path, course: str) -> list[dict]:
+    """Eigene Klausuren dieses Kurses, älteste zuerst. Ohne Übungen und ohne ein noch verdecktes Ergebnis."""
+    attempt = current(data_dir, course)
+    hidden = attempt["id"] if attempt and attempt.get("verdeckt") else None
+    rows = core.load_json(data_dir / HISTORY_FILE, {}).get(course, [])
+    return [{"prozent_ohne": row["prozent"], **row} for row in rows if row.get("modus") != "sofort"
+            and row["id"] != hidden]
 
 
 def _record_history(data_dir: Path, course: str, attempt: dict) -> None:
@@ -239,19 +395,22 @@ def _record_history(data_dir: Path, course: str, attempt: dict) -> None:
     file = data_dir / HISTORY_FILE
     with core.locked(file):
         history = core.load_json(file, {})
-        rows = [row for row in history.get(course, []) if row["id"] != attempt["id"]]
-        rows.append({"id": attempt["id"], "entwurf_id": attempt.get("entwurf_id"), "zeit": time.time(),
-                     "prozent": percent(attempt), "modus": attempt.get("modus", "klausur")})
+        known = history.get(course, [])
+        first = next((row["zeit"] for row in known if row["id"] == attempt["id"]), time.time())
+        rows = [row for row in known if row["id"] != attempt["id"]]
+        rows.append({"id": attempt["id"], "entwurf_id": attempt.get("entwurf_id"), "zeit": first,
+                     "prozent": percent(attempt), "prozent_ohne": percent(attempt, follow_up=False),
+                     "titel": attempt.get("titel"), "modus": attempt.get("modus", "klausur")})
         history[course] = rows[-MAX_HISTORY:]
         core.save_json(file, history)
 
 
 def overview(data_dir: Path, course: str, drafts: list[dict], attempt: dict | None) -> list[dict]:
     """Eine Kachel je Entwurf: Versuche, bestes und letztes Ergebnis, laufender Versuch."""
-    rows = core.load_json(data_dir / HISTORY_FILE, {}).get(course, [])
+    rows = ranking(data_dir, course)
     tiles = []
     for draft in drafts:
-        own = [row for row in rows if row["entwurf_id"] == draft["id"] and row.get("modus") != "sofort"]
+        own = [row for row in rows if row["entwurf_id"] == draft["id"]]
         running = bool(attempt and attempt.get("entwurf_id") == draft["id"] and attempt["bewertung"] is None)
         answered = sum(bool(answer.strip()) for answer in attempt["antworten"]) if running else 0
         tiles.append({**draft, "versuche": len(own), "letzter": own[-1]["prozent"] if own else None,
@@ -270,7 +429,8 @@ def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dic
 
 
 def _grade(attempt: dict, provider: str, model: str | None, *, numbers: list[int] | None = None,
-           rules: list[str] | None = None, resume: Resume | None = None) -> list[dict]:
+           rules: list[str] | None = None, resume: Resume | None = None,
+           drawings: dict[int, list[Path]] | None = None) -> list[dict]:
     """Bewertet die Aufgaben `numbers` (sonst alle). Schon geprüfte Unterfragen dienen als Kontext für Folgefehler."""
     tasks, answers = attempt["aufgaben"], attempt["antworten"]
     numbers = list(range(len(tasks))) if numbers is None else numbers
@@ -279,7 +439,8 @@ def _grade(attempt: dict, provider: str, model: str | None, *, numbers: list[int
     done = dict(zip(simple, _grade_simple([(tasks[i], answers[i]) for i in simple], provider, model), strict=True))
     if rubric:
         known = {int(i): grade for i, grade in attempt.get("sofortfeedback", {}).items()} | done
-        done |= grading.rubric_grades(tasks, answers, rubric, known, provider, model, rules or [], resume)
+        done |= grading.rubric_grades(tasks, answers, rubric, known, provider, model, rules or [], resume,
+                                      drawings)
     return [done[i] for i in numbers]
 
 

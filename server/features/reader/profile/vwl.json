@@ -19,5 +19,19 @@
   ],
   "bewertung": [
     "Keine Teilpunkte: Falsche oder leere Antworten ergeben null Punkte."
+  ],
+  "bogen": {
+    "sprache": "de",
+    "standard": "kariert",
+    "folgefehler": false,
+    "felder": [],
+    "hinweise": ["Genau eine Option ankreuzen. Bei Rechenaufgaben zählt nur das eingetragene Ergebnis."]
+  },
+  "sprueche": [
+    {"ab": 0, "text": "Angebotsschock. Die Erholung beginnt jetzt."},
+    {"ab": 50, "text": "Gleichgewicht erreicht, aber noch nicht effizient."},
+    {"ab": 70, "text": "Überdurchschnittliche Produktivität."},
+    {"ab": 85, "text": "Pareto-verdächtig."},
+    {"ab": 95, "text": "Hier wird der Preis von dir gesetzt."}
   ]
 }

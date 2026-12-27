@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="@@SPRACHE@@">
+<head>
+<meta charset="utf-8">
+<title>@@FUSS@@</title>
+<style>
+  @page { size: A4; margin: 0; }
+  * { box-sizing: border-box; }
+  html { background: #d9d6d1; }
+  body { margin: 0; font: 10.5pt/1.4 Arial, Helvetica, sans-serif; color: #111; }
+  .blatt { position: relative; width: 210mm; height: 297mm; padding: 16mm 17mm 0; background: #fff; overflow: hidden;
+    break-after: page; }
+  .blatt:last-child { break-after: auto; }
+  .fuss { position: absolute; left: 17mm; right: 17mm; bottom: 8mm; display: flex; justify-content: space-between;
+    border-top: .3mm solid #111; padding-top: 1.5mm; font-size: 8pt; }
+  .inhalt { height: 262mm; }
+  #quelle { width: 176mm; }
+  .block { margin: 0; }
+  .text, .frage .text { white-space: pre-wrap; overflow-wrap: anywhere; margin: 0; padding-bottom: 2.5mm; }
+  h1 { font-size: 22pt; margin: 3mm 0 5mm; line-height: 1.15; }
+  h2 { font-size: 13pt; border-bottom: .5mm solid #111; padding: 2mm 0 1mm; }
+  h2.block { padding-bottom: 1mm; margin-bottom: 3mm; }
+  h3.block { font-size: 11pt; padding: 1mm 0 1.5mm; }
+  .kopf { display: flex; justify-content: space-between; margin: 0; padding: 1.5mm 0 1mm; }
+  .punkte { font-weight: 700; white-space: nowrap; }
+  table.daten { border-collapse: collapse; margin: 0 0 3.5mm; font-variant-numeric: tabular-nums; }
+  .daten caption { text-align: left; font-weight: 700; padding-bottom: 1mm; }
+  .daten th, .daten td { border: .25mm solid #111; padding: 1mm 2.5mm; text-align: left; font-size: 9.5pt; }
+  .daten th { background: #eee; }
+  .deckblatt { padding-top: 22mm; }
+  .deckblatt .kurs { font-size: 12pt; margin: 0; }
+  .deckblatt .linien { display: flex; gap: 8mm; margin: 14mm 0 10mm; }
+  .deckblatt .linien span { flex: 1; border-top: .3mm solid #111; padding-top: 1mm; font-size: 8.5pt; }
+  .deckblatt li { margin-bottom: 1.5mm; }
+  .deckblatt table { margin-top: 10mm; width: 100%; }
+  .deckblatt td:nth-child(n+2) { width: 25mm; }
+  .summe td { font-weight: 700; }
+  .optionen { list-style: none; padding: 0 0 4mm; display: grid; gap: 2mm; }
+  .optionen li { display: flex; gap: 3mm; align-items: center; }
+  .optionen i { flex: none; width: 4.5mm; height: 4.5mm; border: .35mm solid #111; }
+  .ergebnis { padding: 2.5mm 0 4mm; font-weight: 700; }
+  .ergebnis span { display: inline-block; width: 45mm; height: 9mm; border: .45mm solid #111; vertical-align: middle; }
+  .schreib { margin-bottom: 4mm; border: .25mm solid #9aa3ad; }
+  .schreib { position: relative; overflow: hidden; }
+  .schreib svg { display: block; }
+  .schreib .hilfslinien { position: absolute; inset: 0; }
+  .liniert { border-width: 0; }
+  .raster { width: 100%; border-collapse: collapse; margin-bottom: 4mm; table-layout: fixed; }
+  .raster th, .raster td { border: .25mm solid #6d7680; height: 9mm; font-size: 9pt; padding: 0 2mm; text-align: left; }
+  .raster th { height: 7mm; background: #eee; }
+  .journal th:first-child { width: 12mm; }
+  .journal th:nth-child(n+3) { width: 34mm; }
+  .tabelle th:nth-child(n+2) { width: 32mm; }
+  .konten { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 7mm; }
+  .konto { height: 52mm; padding: 3mm 0 5mm; display: grid; grid-template-rows: 9mm 1fr; }
+  .konto b { border-bottom: .5mm solid #111; }
+  .konto i { border-left: .5mm solid #111; margin-left: 50%; }
+  .weiter { font-size: 8.5pt; margin: 0; padding-bottom: 1mm; color: #444; }
+  @media screen { .blatt { margin: 6mm auto; box-shadow: 0 1mm 6mm rgba(0, 0, 0, .22); } }
+</style>
+</head>
+<body>
+<div id="quelle">
+@@BLOECKE@@
+</div>
+<script>
+// Verteilt die Blöcke auf A4-Blätter. Schreibflächen lassen sich teilen, alles andere bleibt zusammen.
+(() => {
+  const mm = document.createElement("div");
+  mm.style.cssText = "position:absolute;width:100mm";
+  document.body.append(mm);
+  const px = mm.getBoundingClientRect().width / 100;
+  mm.remove();
+  const quelle = document.getElementById("quelle");
+  const bloecke = [...quelle.children];
+  const el = (tag, klasse, text = "") => Object.assign(document.createElement(tag), { className: klasse, textContent: text });
+  let inhalt;
+  const neuesBlatt = () => {
+    const blatt = el("section", "blatt");
+    inhalt = el("div", "inhalt");
+    blatt.append(inhalt);
+    document.body.append(blatt);
+  };
+  const belegt = () => inhalt.lastElementChild
+    ? (inhalt.lastElementChild.getBoundingClientRect().bottom - inhalt.getBoundingClientRect().top) / px : 0;
+  const rest = () => 262 - belegt();
+  // Höhe je Einheit und Kopf in mm, Einheiten je Reihe
+  const ARTEN = { kariert: [5, 0, 1], leer: [5, 0, 1], liniert: [8, 0, 1], journal: [9, 8, 1], tabelle: [9, 8, 1],
+    "t-konten": [52, 0, 3], koordinaten: [95, 0, 1] };
+  const kopf = (feld) => feld.dataset.art === "journal" ? ["@@NR@@", "@@KONTO@@", "@@SOLL@@", "@@HABEN@@"]
+    : (feld.dataset.spalten || "||").split("|");
+
+  // Hilfslinien als echte Linien: Verläufe druckt Chrome als Bild, dort verschwinden einzelne Linien
+  function hilfslinien(art, hoehe) {
+    const zahl = (laenge, schritt) => Array.from({ length: Math.floor(laenge / schritt) }, (_, n) => (n + 1) * schritt);
+    const quer = zahl(hoehe, art === "liniert" ? 8 : 5).map((y) => `M0 ${art === "liniert" ? y - .2 : y}H176`);
+    const hoch = art === "liniert" ? [] : zahl(176, 5).map((x) => `M${x} 0V${hoehe}`);
+    return `<svg class="hilfslinien" viewBox="0 0 176 ${hoehe}" style="width:176mm;height:${hoehe}mm" fill="none"
+      stroke="${art === "liniert" ? "#9aa3ad" : "#c3ced8"}" stroke-width=".2"><path d="${[...quer, ...hoch].join("")}"/></svg>`;
+  }
+
+  function flaeche(feld, menge) {
+    const art = feld.dataset.art;
+    let teil;
+    if (art === "journal" || art === "tabelle") {
+      teil = el("table", `raster ${art}`);
+      const zeile = (tag, texte) => { const tr = el("tr", ""); tr.append(...texte.map((t) => el(tag, "", t))); return tr; };
+      const spalten = kopf(feld);
+      teil.append(zeile("th", spalten), ...Array.from({ length: menge }, () => zeile("td", spalten.map(() => ""))));
+    } else if (art === "t-konten") {
+      teil = el("div", "konten");
+      teil.append(...Array.from({ length: menge }, () => {
+        const konto = el("div", "konto"); konto.append(el("b", ""), el("i", "")); return konto;
+      }));
+    } else if (art === "koordinaten") {
+      teil = el("div", "schreib kariert");
+      teil.style.height = `${menge * 95 - 4}mm`;
+      teil.innerHTML = hilfslinien("kariert", menge * 95 - 4) + Array.from({ length: menge }, (_, n) => `<svg viewBox="0 0 176 ${n === menge - 1 ? 90 : 95}" style="position:relative;width:176mm;height:${n === menge - 1 ? 90 : 95}mm"
+        fill="none" stroke="#111" stroke-width=".6"><path d="M15 85V8M12.5 12L15 7l2.5 5M15 85H160M156 82.5l5 2.5-5 2.5"/></svg>`).join("");
+    } else {
+      teil = el("div", `schreib ${art}`);
+      teil.style.height = `${menge * ARTEN[art][0]}mm`;
+      if (art !== "leer") teil.innerHTML = hilfslinien(art, menge * ARTEN[art][0]);
+    }
+    teil.dataset.aufgabe = feld.dataset.aufgabe;
+    return teil;
+  }
+
+  // Höhe, die ein Schreibfeld auf seinem ersten Blatt mindestens braucht (gleiche Regel wie in schreibraum)
+  function bedarf(feld) {
+    const [hoehe, oben, jeReihe] = ARTEN[feld.dataset.art];
+    return oben + 5 + Math.min(Math.ceil(feld.dataset.umfang / jeReihe), Math.ceil(25 / hoehe)) * hoehe;
+  }
+
+  function schreibraum(feld) {
+    const [hoehe, oben, jeReihe] = ARTEN[feld.dataset.art];
+    let offen = Number(feld.dataset.umfang);
+    let erster = true;
+    while (offen > 0) {
+      const reihen = Math.floor((rest() - oben - 5 - (erster ? 0 : 6)) / hoehe);
+      const noetig = Math.ceil(offen / jeReihe);
+      // Kein Reststück unter 25 mm, außer es ist ohnehin alles
+      if (reihen < 1 || (reihen < noetig && reihen * hoehe < 25)) { neuesBlatt(); continue; }
+      if (!erster) inhalt.append(el("p", "weiter", `${feld.dataset.name} · @@FORTSETZUNG@@`));
+      const menge = Math.min(offen, reihen * jeReihe);
+      inhalt.append(flaeche(feld, menge));
+      offen -= menge;
+      erster = false;
+    }
+  }
+
+  neuesBlatt();
+  bloecke.forEach((block, nummer) => {
+    if (block.classList.contains("feld")) return schreibraum(block);
+    inhalt.append(block);
+    let platz = belegt();
+    // Überschrift und Frage bleiben mit dem zusammen, was folgt (mindestens 35 mm Schreibraum)
+    if (block.classList.contains("bleibt")) platz += 35;
+    const folgt = bloecke[nummer + 1];
+    if (folgt?.classList.contains("optionen")) platz += folgt.getBoundingClientRect().height / px - 35;
+    if (folgt?.classList.contains("feld")) platz += bedarf(folgt) - 35;
+    if (platz > 262 && inhalt.children.length > 1) {
+      // Vorangehende Überschriften mitnehmen
+      const mit = [block];
+      while (mit[0].previousElementSibling?.classList.contains("bleibt")) mit.unshift(mit[0].previousElementSibling);
+      if (mit[0].previousElementSibling) { neuesBlatt(); inhalt.append(...mit); }
+    }
+    if (block.classList.contains("deckblatt")) neuesBlatt();
+  });
+  quelle.remove();
+  document.querySelectorAll(".inhalt:empty").forEach((leer) => leer.parentElement.remove());
+
+  const blaetter = [...document.querySelectorAll(".blatt")];
+  window.FELDER = blaetter.flatMap((blatt, n) => {
+    const fuss = el("footer", "fuss");
+    fuss.append(el("span", "", "@@FUSS@@"), el("span", "", `@@SEITE@@ ${n + 1} @@VON@@ ${blaetter.length}`));
+    blatt.append(fuss);
+    const rahmen = blatt.getBoundingClientRect();
+    return [...blatt.querySelectorAll("[data-aufgabe]")].map((feld) => {
+      const r = feld.getBoundingClientRect();
+      return { aufgabe: Number(feld.dataset.aufgabe), blatt: n + 1, x: (r.left - rahmen.left) / rahmen.width,
+        y: (r.top - rahmen.top) / rahmen.height, b: r.width / rahmen.width, h: r.height / rahmen.height };
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -689,6 +689,10 @@ def test_several_drafts_become_tiles_with_history(doc, fake_ai):
     assert _post(client, finish, id=started["id"], antworten=["0"]).status_code == 200
     retry = _post(client, url, layout_revision=1, entwurf_id=tiles[0]["id"]).json()["versuch"]
     assert _post(client, finish, id=retry["id"], antworten=["1"]).status_code == 200
+    hidden = client.get(url, headers=AUTH).json()  # verdeckt, bis die Person es auspackt
+    assert hidden["ergebnis"] == {"verdeckt": True, "titel": retry["titel"]}
+    assert hidden["kacheln"][0]["bester"] == 0
+    _post(client, "/api/reader/klausurbogen/auspacken?kurs=Statistik", id=retry["id"])
     done = client.get(url, headers=AUTH).json()["kacheln"]
     assert (done[0]["versuche"], done[0]["bester"], done[0]["letzter"], done[0]["laufend"]) == (2, 100, 100, False)
     assert done[1]["versuche"] == 0

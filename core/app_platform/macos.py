@@ -117,6 +117,11 @@ def downloads_dir() -> Path:
     return Path.home() / "Downloads"
 
 
+def cloud_dir() -> Path | None:
+    folder = Path.home() / "Library/Mobile Documents/com~apple~CloudDocs"
+    return folder if folder.is_dir() else None
+
+
 def capabilities() -> Capabilities:
     return Capabilities(background_jobs=True, goodnotes=True, page_images=True)
 

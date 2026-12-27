@@ -776,3 +776,19 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Kursprofile als Daten für Accounting, VWL und Management plus allgemeines Verfahren für jeden anderen Kurs; kein Kursmaterial im Repo.
 - [ ] Mit echter KI am Mac prüfen: Entwurf über Claude Desktop erstellen, prüfen, bearbeiten und Bewertung mit einer Korrektur aus Julians Tool vergleichen.
 - [ ] Später: Themenwahl nach Punktverlust und Rotation aus den gespeicherten Punkten.
+
+
+### H75 · Probeklausur auf Papier und iPad mit eigenem Klausurfenster
+**Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 27.12., Ablauf nach Julians MockExam-Tool
+
+- [x] Eigenes Klausurfenster mit Bogen, Uhr (Pause, Zeit über dem Limit), Abgabe und Vollbild; Stand bleibt beim Schließen erhalten.
+- [x] A4-Bogen aus jedem Entwurf ohne Lösungen, Schreibflächen je Kursprofil oder Aufgabe: Karos, Linien, Journal, T-Konten, Tabelle, Koordinatensystem.
+- [x] Drucken, Austauschordner fürs iPad, reMarkable, GoodNotes; Abgabe als PDF oder Fotos.
+- [x] Handschrift wird ohne Kenntnis der Lösungen abgeschrieben und vor der Bewertung von der Person kontrolliert.
+- [x] Ergebnis verdeckt bis zum Auspacken, mit und ohne Folgefehler, Rangliste der eigenen Klausuren, korrigierte Klausur als PDF.
+- [x] Vor dem Lesen: Seitenübersicht, leerer Bogen wird abgelehnt; danach Hinweis auf fehlende Blätter und offene Lesestellen.
+- [x] Einspruch je Aufgabe nach dem Auspacken (auch bei getippten Klausuren); Fehlerliste, Lernereignisse und Rangliste ziehen mit.
+- [x] Nach einem Einspruch werden Folgefehler in späteren Unterfragen desselben Falls neu geprüft.
+- [x] Offene oder abgelaufene Versuche lassen sich in jedem Modus ohne Wertung verwerfen.
+- [x] Zeichnungen bewertet die KI am Seitenbild.
+- [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.

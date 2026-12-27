@@ -27,6 +27,12 @@ Vor einem neuen Entwurf `get_exam_profile` lesen (Verfahren und Kursprofil). Fä
 Musterlösungen beschreibt `docs/mcp.md`. Meldet die Kachel „Musterlösung unsicher“, hilft `read_exam_check`.
 Im Übungsmodus erscheinen Fehler nach der Einzelprüfung, im Klausurmodus nach der Abgabe.
 
+„Papier und iPad“ (H75) öffnet ein eigenes Klausurfenster: Bogen drucken oder über den Austauschordner (ab Werk
+„iCloud Drive/StudyHub Klausuren“) aufs Tablet legen, handschriftlich bearbeiten, als PDF oder Fotos abgeben. Die KI
+schreibt die Handschrift ab, ohne die Lösungen zu kennen. Die Person kontrolliert die Abschrift, erst danach wird bewertet.
+Das Ergebnis bleibt verdeckt, bis es ausgepackt wird. Nenne es vorher nicht. Dateien je Versuch liegen in
+`reader/klausuren/<Versuch>/` und bleiben auf dem Mac, nur zum Lesen gehen die Seitenbilder an den eingestellten KI-Anbieter.
+
 Originalklausuren liegen in `reader/altklausuren.json`. Über `list_past_exams` und `save_past_exam`
 können KI-Clients sie mit PDF-Seiten belegen. „Meine Fehler üben“ startet eine neue Runde aus den
 falschen oder teilweise richtigen Antworten des gerade ausgewerteten Versuchs.

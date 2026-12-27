@@ -9,13 +9,27 @@ const PROBEKLAUSUR = (() => {
   const sekunden = (stand) => stand.versuch?.modus === "sofort"
     ? Infinity : Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
   function uebernehmen(stand, antwort) {
+    if (antwort.versuch && antwort.versuch.id === stand.verworfen) return; // Antwort von vor dem Verwerfen
     stand.versuch = antwort.versuch;
+    if ("ergebnis" in antwort) stand.ergebnis = antwort.ergebnis;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;
     if (antwort.kacheln) stand.kacheln = antwort.kacheln;
     if (antwort.training) stand.training = antwort.training;
     if (antwort.radar) stand.radar = antwort.radar;
     if (antwort.altklausuren) stand.altklausuren = antwort.altklausuren;
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
+  }
+  const ablauf = (stand) => Boolean(stand.versuch?.ende) && !stand.versuch.bewertung && performance.now() >= stand.frist;
+  // Die Rückfrage steht im Stand: Ein Neuzeichnen zwischen den Klicks setzt sie sonst zurück
+  function verwerfen(stand) {
+    const v = stand.versuch;
+    const sicher = v && stand.sicher === v.id;
+    const zahl = v?.antworten.filter((antwort) => antwort.trim()).length;
+    const text = stand.wirdVerworfen ? "Wird verworfen …" : !sicher ? "Verwerfen"
+      : v.papier?.abgabe ? "Wirklich verwerfen? Die Abgabe geht verloren."
+        : zahl ? `Wirklich verwerfen? ${zahl === 1 ? "1 Antwort geht" : `${zahl} Antworten gehen`} verloren.` : "Wirklich verwerfen?";
+    return `<button type="button" class="knopf-hell ${sicher ? "knopf-warnung" : ""}" data-klausur-verwerfen
+      ${stand.beschaeftigt || stand.wirdVerworfen ? "disabled" : ""} title="Entfernt den Versuch ohne Wertung">${text}</button>`;
   }
   const zeit = (rest) => `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
   const urteile = { richtig: "Richtig", teilweise: "Teilweise richtig", falsch: "Falsch", offen: "Offen" };
@@ -67,6 +81,7 @@ const PROBEKLAUSUR = (() => {
   async function laden(kurs, stand) {
     try {
       uebernehmen(stand, await api(url(kurs)));
+      stand.modus ??= stand.vorlage?.papier ? "papier" : "klausur";
     } catch (error) {
       stand.fehler = error.message;
     } finally {
@@ -78,7 +93,7 @@ const PROBEKLAUSUR = (() => {
   function zeichnen(_modul, details) {
     const kurs = details.kurs;
     if (!kurse.has(kurs)) {
-      const stand = { laden: true, versuch: null, fehler: "", beschaeftigt: false, modus: "klausur",
+      const stand = { laden: true, versuch: null, fehler: "", beschaeftigt: false, modus: null,
         entwurf: Promise.resolve() };
       kurse.set(kurs, stand);
       laden(kurs, stand);
@@ -89,6 +104,11 @@ const PROBEKLAUSUR = (() => {
     if (stand.laden) return '<div class="platzhalter glas"><p>Probeklausur lädt …</p></div>';
     const ansicht = stand.ansicht ?? (v && !v.bewertung ? "versuch" : "uebersicht");
     if (!v || ansicht === "uebersicht") return uebersicht(kurs, stand, fehler);
+    if (v.papier && !v.bewertung) return papierLaeuft(kurs, v, fehler);
+    if (v.bewertung && stand.ergebnis?.verdeckt) {
+      return `<section class="tab-inhalt klausur" data-klausur-kurs="${esc(kurs)}">
+        <p><button class="knopf-hell" data-klausur-zurueck>← Übersicht</button></p>${AUSPACKEN.karte(stand.ergebnis, v.id)}${fehler}</section>`;
+    }
     const rest = sekunden(stand);
     const abgelaufen = rest === 0;
     const sofort = v.modus === "sofort";
@@ -124,6 +144,15 @@ const PROBEKLAUSUR = (() => {
             ${note.max_punkte ? ` · ${punkteText(note.punkte)}/${punkteText(note.max_punkte)} Punkte` : ""}</p>
           ${schritteAnsicht(note)}
           ${note.musterantwort ? `<p class="klausur-loesung"><b>${aufgabe.original ? "Lösung" : "Lösungsweg"}</b> ${esc(note.musterantwort)}</p>` : ""}
+          ${note.einspruch ? `<p class="klein">Nach Einspruch ${note.einspruch.vorher.punkte != null && note.einspruch.vorher.punkte === note.punkte ? "geprüft, es bleibt dabei"
+            : `neu bewertet${note.einspruch.vorher.punkte == null ? "" : `, vorher ${punkteText(note.einspruch.vorher.punkte)} Punkte`}`}</p>` : ""}
+          ${note.folgepruefung ? `<p class="klein">Folgefehler neu geprüft nach Einspruch zu Aufgabe ${esc(note.folgepruefung.aufgabe)}, vorher ${punkteText(note.folgepruefung.vorher.punkte)} Punkte</p>` : ""}
+          ${fertig && !sofort && !aufgabe.optionen?.length && !aufgabe.zahl && !aufgabe.original ? `<details><summary>Einspruch einlegen</summary>
+            ${v.papier ? '<p class="klein">Ist deine Schrift falsch gelesen, berichtige sie über „Korrigierte Klausur ansehen“.</p>' : ""}
+            <form data-klausur-einspruch="${index}"><label>Was stimmt an der Bewertung nicht?
+              <textarea class="eingabe" name="grund" rows="3" maxlength="1000" required></textarea></label>
+            <p class="klein">Die neue Bewertung zählt, auch wenn sie niedriger ausfällt. Spätere Teilaufgaben desselben Falls werden auf Folgefehler mitgeprüft.</p>
+            <button class="knopf-hell">Neu bewerten</button></form></details>` : ""}
           ${["falsch", "teilweise"].includes(note.urteil) ? `<label>Fehlerart${note.fehlerart_von === "ki" ? " (Vorschlag der KI)" : ""}
             <select data-fehlerart="${index}"><option disabled ${note.fehlerart ? "" : "selected"}>Einordnen</option>
             ${["Rechenfehler", "Verständnis", "Anwendung", "Flüchtigkeit", "Format", "Wissenslücke", "Unklar"].map(k =>
@@ -157,6 +186,8 @@ const PROBEKLAUSUR = (() => {
         <button class="knopf-hell" data-klausur-zurueck title="${sofort ? "Antworten bleiben gespeichert" : "Die Zeit läuft weiter"}">← Übersicht</button>
         <h2>${icon("probeklausur", 22)} ${esc(v.titel || (sofort ? "Sofortfeedback" : "Probeklausur"))}</h2><span class="badge">${status}</span>
       </header>
+      ${fertig && stand.ergebnis ? AUSPACKEN.karte(stand.ergebnis, v.id) : ""}
+      ${fertig && v.papier ? `<p><button class="knopf-hell" data-klausur-fenster>Korrigierte Klausur ansehen</button></p>` : ""}
       <ol class="klausur-aufgaben">${aufgaben}</ol>
       ${fehler}<p role="status" data-klausur-speicher></p>
       ${fertig
@@ -168,8 +199,23 @@ const PROBEKLAUSUR = (() => {
           </div>`
         : `<form data-klausur-auswerten><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>
           ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : sofort ? "Übung abschließen" : "Abgeben und auswerten"}
-        </button></form>`}
+        </button></form>${abgelaufen ? `<p>${verwerfen(stand)}</p>` : ""}`}
     </section>`;
+  }
+
+  // Papier-Klausuren laufen im eigenen Fenster (klausur.html)
+  function papierLaeuft(kurs, v, fehler) {
+    const p = v.papier;
+    const stufe = p.lesung ? "Deine Handschrift ist gelesen. Kontrolliere sie, dann wird bewertet."
+      : p.abgabe ? "Abgegeben, aber noch nicht gelesen." : p.start ? "Die Uhr läuft." : "Bereit. Die Uhr startet erst, wenn du sie startest.";
+    return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>${esc(v.titel || "Probeklausur")}</h2>
+      <p>${stufe}</p><p><button class="pille" data-klausur-fenster>Klausurfenster öffnen</button></p>
+      <p><button class="knopf-hell" data-klausur-zurueck>← Übersicht</button></p>${fehler}</section>`;
+  }
+  function fensterOeffnen(kurs) {
+    if (window.pywebview?.api?.open_exam) return window.pywebview.api.open_exam(kurs);
+    const query = new URLSearchParams({ t: LIVE.token, kurs, theme: window.erscheinungsbild?.wahl || "system" });
+    window.open(`klausur.html?${query}`, "studyhub-klausur");
   }
 
   function pruefStand(pruefung) {
@@ -189,17 +235,17 @@ const PROBEKLAUSUR = (() => {
     const prozent = (wert) => (wert == null ? "–" : `${wert} %`);
     const status = k.laufend
       ? `<progress max="${k.gesamt}" value="${k.beantwortet}"></progress>
-         <p class="kachel-info">Läuft: ${k.beantwortet} von ${k.gesamt} Aufgaben beantwortet</p>`
+         <p class="kachel-info">${ablauf(stand) ? "Zeit abgelaufen" : "Läuft"}: ${k.beantwortet} von ${k.gesamt} Aufgaben beantwortet</p>`
       : k.versuche
         ? `<p class="kachel-info"><b>Bestes ${prozent(k.bester)}</b> · Letztes ${prozent(k.letzter)}<br>
            ${k.versuche} ${k.versuche === 1 ? "Versuch" : "Versuche"}</p>`
         : '<p class="kachel-info">Noch nicht gemacht</p>';
     const grund = !k.passt ? "Passt nicht zum aktuellen Layout" : gesperrt ? "Erst die laufende Probeklausur beenden" : "";
     const knopf = k.laufend
-      ? '<button class="knopf-hell" data-klausur-zeigen>Fortsetzen</button>'
+      ? `<button class="knopf-hell" data-klausur-zeigen>${ablauf(stand) ? "Ansehen" : "Fortsetzen"}</button>${verwerfen(stand)}`
       : `<form data-klausur-start data-kurs="${esc(kurs)}" data-entwurf="${esc(k.id)}">
           <button class="knopf-hell" ${grund || stand.beschaeftigt ? "disabled" : ""} ${grund ? `title="${esc(grund)}"` : ""}>
-            ${k.versuche ? "Nochmal" : "Starten"}</button></form>`;
+            ${stand.beschaeftigt && stand.modus === "papier" ? "Bogen wird erstellt …" : k.versuche ? "Nochmal" : "Starten"}</button></form>`;
     return `<article class="kachel glas" data-klausur-kurs="${esc(kurs)}">
       <h3>${esc(k.titel)}</h3>
       <p class="kachel-info">${k.aufgaben} ${k.aufgaben === 1 ? "Aufgabe" : "Aufgaben"}</p>
@@ -289,12 +335,14 @@ const PROBEKLAUSUR = (() => {
       <p class="kachel-info">${exam.aufgaben} ${exam.aufgaben === 1 ? "Aufgabe" : "Aufgaben"} · ${exam.belegt} mit belegter Lösung</p>
       <div class="kachel-fuss"><form data-klausur-sonder="alt" data-archiv="${esc(exam.id)}">
         <button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Altklausur üben</button>
-      </form></div></article>`).join("");
+      </form>${exam.ki ? "" : `<form data-klausur-papier="${esc(exam.id)}"><button class="knopf-hell" ${laufend || stand.beschaeftigt ? "disabled" : ""}>Auf Papier</button></form>`}</div></article>`).join("");
     const gesperrt = laufend || stand.beschaeftigt ? "disabled" : "";
     const fremdLaufend = laufend && !kacheln.some((k) => k.laufend);
     const zeile = fremdLaufend
       ? `<p><b>${v.modus === "sofort" ? "Eine Übung" : "Eine Probeklausur"} läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
-         <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button>`
+         <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button> ${verwerfen(stand)}`
+      : v?.bewertung && stand.ergebnis?.verdeckt ? `<p>Dein Ergebnis liegt bereit.</p>
+         <button class="pille" data-klausur-zeigen>Auspacken</button>`
       : v?.bewertung ? `<p>${v.modus === "sofort" ? "Letzte Übung" : "Letzte Probeklausur"}: ${esc(ergebnis(v))}</p>
          <button class="knopf-hell" data-klausur-zeigen>Ergebnis ansehen</button>` : "";
     return `<section class="platzhalter glas" data-klausur-kurs="${esc(kurs)}"><h2>Probeklausur</h2>
@@ -305,10 +353,11 @@ const PROBEKLAUSUR = (() => {
       ${layout && !kacheln.length ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern. Jeder Entwurf erscheint hier als eigene Probeklausur.</p>' : ""}
       ${!laufend && kacheln.length ? `<div class="klausur-modus">
         <div class="segment" role="group" aria-label="Übungsmodus">
-          <button type="button" class="segment-knopf" data-klausur-modus="klausur" aria-pressed="${stand.modus === "klausur"}">Klausurmodus</button>
+          <button type="button" class="segment-knopf" data-klausur-modus="papier" aria-pressed="${stand.modus === "papier"}">Papier und iPad</button>
+          <button type="button" class="segment-knopf" data-klausur-modus="klausur" aria-pressed="${stand.modus === "klausur"}">Am Mac tippen</button>
           <button type="button" class="segment-knopf" data-klausur-modus="sofort" aria-pressed="${stand.modus === "sofort"}">Sofortfeedback</button>
         </div>
-        <p class="klein">${stand.modus === "sofort" ? "Ohne Zeitlimit. Lösungswege nach jeder geprüften Antwort." : "Mit Timer. Lösungswege und Punkte nach Abgabe."}</p>
+        <p class="klein">${stand.modus === "papier" ? "Bogen drucken oder auf dem Tablet beschreiben, abgeben, bewerten lassen. Öffnet ein eigenes Fenster." : stand.modus === "sofort" ? "Ohne Zeitlimit. Lösungswege nach jeder geprüften Antwort." : "Mit Timer. Lösungswege und Punkte nach Abgabe."}</p>
       </div>` : ""}
       ${zeile}${fehler}
       ${kacheln.length ? `<div class="kachel-raster">${kacheln.map((k) => kachel(kurs, stand, k, laufend)).join("")}</div>` : ""}
@@ -398,6 +447,67 @@ const PROBEKLAUSUR = (() => {
     for (const [kurs, stand] of kurse) speichern(kurs, stand);
   });
 
+  async function papierStarten(kurs, stand, body) {
+    uebernehmen(stand, await api(`/api/reader/klausurbogen/start?kurs=${encodeURIComponent(kurs)}`, { method: "POST", body }));
+    stand.ansicht = "versuch";
+    fensterOeffnen(kurs);
+  }
+  // Das Klausurfenster ist zu oder die App wieder vorn: Stand neu holen
+  function abgleichen() {
+    for (const [kurs, stand] of kurse) if (stand.versuch?.papier && !stand.beschaeftigt && aktiv(kurs)) laden(kurs, stand);
+  }
+  window.klausurAbgleichen = abgleichen;
+  window.addEventListener("focus", abgleichen);
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-klausur-einspruch]");
+    if (!form) return;
+    event.preventDefault();
+    const kurs = form.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    const knopf = form.querySelector("button");
+    knopf.disabled = true;
+    knopf.textContent = "Wird neu bewertet, bis zu 20 Sekunden …";
+    try {
+      await api(`/api/reader/klausurbogen/einspruch?kurs=${encodeURIComponent(kurs)}`, { method: "POST",
+        body: { id: stand.versuch.id, aufgabe: Number(form.dataset.klausurEinspruch), grund: form.elements.grund.value } });
+      uebernehmen(stand, await api(url(kurs)));
+      zeichneNeu(kurs);
+    } catch (error) {
+      zeigeToast(error.message);
+      knopf.disabled = false;
+      knopf.textContent = "Neu bewerten";
+    }
+  });
+  document.addEventListener("submit", async (event) => {
+    const form = event.target.closest("[data-klausur-papier]");
+    if (!form) return;
+    event.preventDefault();
+    const kurs = form.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (stand.beschaeftigt) return;
+    Object.assign(stand, { beschaeftigt: true, fehler: "" });
+    zeichneNeu(kurs);
+    try { await papierStarten(kurs, stand, { altklausur: form.dataset.klausurPapier }); }
+    catch (error) { stand.fehler = error.message; }
+    finally { stand.beschaeftigt = false; zeichneNeu(kurs); }
+  });
+  document.addEventListener("click", async (event) => {
+    const el = event.target.closest("[data-klausur-fenster], .klausur [data-ausp-oeffnen], .klausur [data-ausp-wertung]");
+    if (!el) return;
+    const kurs = el.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (el.hasAttribute("data-klausur-fenster")) return fensterOeffnen(kurs);
+    if (el.dataset.auspWertung) return AUSPACKEN.umschalten(el, () => stand.ergebnis);
+    try {
+      await AUSPACKEN.oeffnen(el, async (id) => {
+        await api(`/api/reader/klausurbogen/auspacken?kurs=${encodeURIComponent(kurs)}`, { method: "POST", body: { id } });
+        uebernehmen(stand, await api(url(kurs)));
+        return stand.ergebnis;
+      }, () => setTimeout(() => zeichneNeu(kurs), 1500)); // danach stehen Aufgaben und Lösungen darunter
+    } catch (error) { zeigeToast(error.message); }
+  });
+
   document.addEventListener("submit", async (event) => {
     const form = event.target.closest("[data-klausur-start], [data-klausur-auswerten]");
     if (!form) return;
@@ -417,8 +527,13 @@ const PROBEKLAUSUR = (() => {
         if (!stand.vorlage.entwurf) throw new Error("Für das aktuelle Layout fehlt ein passender Entwurf.");
         body.layout_revision = stand.vorlage.revision;
         if (form.dataset.entwurf) body.entwurf_id = form.dataset.entwurf;
+        if (body.modus === "papier") {
+          await papierStarten(kurs, stand, { layout_revision: body.layout_revision, entwurf_id: body.entwurf_id });
+          return;
+        }
       }
       uebernehmen(stand, await api(url(kurs, start ? "" : "/auswerten"), { method: "POST", body }));
+      if (!start) uebernehmen(stand, await api(url(kurs)));
       stand.ansicht = "versuch";
     } catch (error) {
       stand.fehler = error.message;
@@ -478,6 +593,37 @@ const PROBEKLAUSUR = (() => {
     zeichneNeu(kurs);
     window.scrollTo({ top: 0 });
     if (zurueck) aktualisieren(kurs, stand);
+  });
+
+  // Versuch ohne Wertung entfernen: Er zählt nicht in Versuchen und Rangliste
+  document.addEventListener("click", async (event) => {
+    const knopf = event.target.closest("[data-klausur-verwerfen]");
+    if (!knopf) return;
+    const kurs = knopf.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    const id = stand.versuch.id;
+    if (stand.sicher !== id) {
+      stand.sicher = id;
+      zeichneNeu(kurs);
+      document.querySelector("[data-klausur-verwerfen]")?.focus();
+      return;
+    }
+    clearTimeout(stand.entwurfUhr);
+    Object.assign(stand, { entwurfUhr: null, wirdVerworfen: true, fehler: "" });
+    zeichneNeu(kurs);
+    try {
+      await stand.entwurf; // sonst käme ein laufendes Zwischenspeichern nach dem Löschen an
+      await api(`/api/reader/klausurbogen?${new URLSearchParams({ kurs, id })}`, { method: "DELETE" });
+      Object.assign(stand, { verworfen: id, versuch: null, ergebnis: null, ansicht: "uebersicht",
+        kacheln: stand.kacheln?.map((k) => ({ ...k, laufend: false })) });
+    } catch (error) { stand.fehler = error.message; }
+    Object.assign(stand, { wirdVerworfen: false, sicher: null });
+    zeichneNeu(kurs);
+    try { // Kacheln und Radar nachziehen, außer es wurde inzwischen etwas Neues gestartet
+      const antwort = await api(url(kurs));
+      if (!stand.beschaeftigt && (stand.fehler || !stand.versuch)) uebernehmen(stand, antwort);
+    } catch { /* ursprünglichen Fehler sichtbar lassen */ }
+    zeichneNeu(kurs);
   });
 
   document.addEventListener("click", async (event) => {

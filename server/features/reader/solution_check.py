@@ -12,7 +12,7 @@ from pathlib import Path
 
 import ai
 from features.reader import exam_layout
-from features.reader.grading import WORKERS, _name, case_text, grouped
+from features.reader.grading import WORKERS, case_text, grouped, task_name
 from features.reader.resume import Resume, by_number
 
 CHUNK = 4
@@ -82,7 +82,7 @@ def _check_group(tasks: list[dict], group: list[int], provider: str, model: str 
     found, texts = [], []
 
     def add(i, art, grund, erwartet="", erhalten=""):
-        found.append({"aufgabe": _name(tasks[i], i), "art": art, "grund": str(grund)[:500],
+        found.append({"aufgabe": task_name(tasks[i], i), "art": art, "grund": str(grund)[:500],
                       "erwartet": str(erwartet)[:1000], "erhalten": str(erhalten)[:1000]})
 
     for i, answer in zip(group, solved, strict=True):
@@ -121,7 +121,7 @@ def _group_or_open(tasks: list[dict], group: list[int], provider: str, model: st
     try:
         return _check_group(tasks, group, provider, model, resume)
     except ai.AIFormatError as error:
-        return [{"aufgabe": _name(tasks[i], i), "art": "ungeprueft", "grund": str(error), "erwartet": "",
+        return [{"aufgabe": task_name(tasks[i], i), "art": "ungeprueft", "grund": str(error), "erwartet": "",
                  "erhalten": ""} for i in group]
 
 
