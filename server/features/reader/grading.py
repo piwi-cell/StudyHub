@@ -129,10 +129,15 @@ def read_number(answer: str) -> set[float] | None:
     return _readings(tokens[0].rstrip(".,")) or None
 
 
-def number_grade(task: dict, answer: str) -> dict:
+def number_solution(task: dict) -> str:
+    """Musterlösung einer Zahlenaufgabe mit Ergebnis und Einheit vorweg."""
     key = task["zahl"]
     unit = f" {key['einheit']}" if key.get("einheit") else ""
-    model = f"{key['wert']:.10g}".replace(".", ",") + f"{unit}. {task['loesung']}"
+    return f"{key['wert']:.10g}".replace(".", ",") + f"{unit}. {task['loesung']}"
+
+
+def number_grade(task: dict, answer: str) -> dict:
+    key, model = task["zahl"], number_solution(task)
     values = read_number(answer)
     if values is None:
         return {"urteil": "falsch", "musterantwort": model,
