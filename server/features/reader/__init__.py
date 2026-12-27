@@ -540,6 +540,11 @@ def review_answer(ctx: FeatureContext, kurs: str, body: ReviewRequest) -> dict:
 
 class PoolJoin(BaseModel):
     code: str | None = Field(default=None, min_length=1, max_length=40)  # leer: neuen Pool anlegen
+    automatisch: bool = False  # neue eigene Aufgaben ohne weiteren Klick teilen
+
+
+class PoolAutomatic(BaseModel):
+    an: bool
 
 
 class PoolShare(BaseModel):
@@ -574,7 +579,15 @@ def pool_overview(ctx: FeatureContext, kurs: str) -> dict:
 @router.post("/api/reader/pool")
 def pool_connect(ctx: FeatureContext, kurs: str, body: PoolJoin) -> dict:
     course = deps.require_course(kurs)
-    _pool(shared_pool.connect, ctx.data_dir, course, body.code)
+    _pool(shared_pool.connect, ctx.data_dir, course, body.code, body.automatisch)
+    return shared_pool.overview(ctx.data_dir, course)
+
+
+@router.patch("/api/reader/pool")
+def pool_automatic(ctx: FeatureContext, kurs: str, body: PoolAutomatic) -> dict:
+    """Automatisches Teilen für diesen Kurs ein- oder ausschalten."""
+    course = deps.require_course(kurs)
+    _pool(shared_pool.set_automatic, ctx.data_dir, course, body.an)
     return shared_pool.overview(ctx.data_dir, course)
 
 
@@ -644,6 +657,12 @@ def overview(ctx: Context, course: CourseView) -> dict:
     return result
 
 
+def start(ctx: Context) -> None:
+    """Neue eigene Aufgaben automatisch teilen (nur Kurse, in denen es eingeschaltet ist; nie im Demo-Modus)."""
+    if not ctx.demo:
+        shared_pool.watch(ctx.data_dir, ctx.stopping, ctx.log, deps.mirror_files)
+
+
 FEATURE = Feature(
     id="reader",
     name="Reader",
@@ -652,6 +671,7 @@ FEATURE = Feature(
     data_version=1,
     router=router,
     ui=("probeklausur.js", "aufgabenpool.js", "reader.js"),
+    start=start,
     overview=overview,
     on_course_renamed=rename_course,
 )

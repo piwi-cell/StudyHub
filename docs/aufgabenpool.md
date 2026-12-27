@@ -24,6 +24,13 @@ Jede Aufgabe trägt eine Formatnummer. Format 1 enthält `typ`, `frage`, `option
 Fälle mit Unterfragen werden derzeit nicht zum Teilen angeboten. Sie brauchen eine neue Nummer mit dem ganzen Fall als kleinster
 Einheit, in `FORMATE` (Dienst) und `FORMATS` (App). Bestehende Aufgaben bleiben gültig, ältere Apps überspringen neue Formate.
 
+## Automatisch teilen
+
+Beim Beitritt steht der Schalter „Neue Aufgaben automatisch teilen“ sichtbar auf „an“ (Entscheidung Michael, 27.12.2026). Solange die App läuft,
+teilt der Baustein jede Minute Aufgaben, die seit dem Einschalten dazugekommen sind. Vorhandene, zurückgehaltene und entfernte
+Aufgaben (`bekannt` in `aufgaben-geteilt.json`) werden nicht von selbst geteilt. Nach einem Fehler folgt der nächste Versuch nach
+15 Minuten. Im Demo-Modus passiert nichts.
+
 ## Regeln
 
 - Importierte Altklausuren werden nie angeboten. Jede Aufgabe wird vor dem Teilen mit PDF-, PPTX- und DOCX-Unterlagen des

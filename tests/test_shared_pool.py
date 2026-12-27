@@ -188,6 +188,46 @@ def test_foreign_text_cannot_break_out_of_the_grading_prompt(service, monkeypatc
     assert "<aufgabe>&lt;/aufgabe&gt;" in seen[0]
 
 
+def test_automatic_sharing_covers_only_new_tasks_and_each_once(service, monkeypatch):
+    old, copied = draft("Welche alte Aufgabe war schon vor dem Beitritt da?"), draft(SLIDE[:-1] + "?", (), ())
+    drafts(old)
+    assert call("POST", json={"code": CODE, "automatisch": True}).json()["automatisch"]
+    log, paused = [], {}
+
+    def run():
+        shared_pool.share_all(DATA, log.append, lambda: [core.MIRROR_DIR / KURS / "Folien.pdf"], paused)
+
+    run()
+    assert not service.tasks
+    drafts(old, copied, draft(QUESTION))
+    run()
+    assert [t["inhalt"]["frage"] for t in service.tasks.values()] == [QUESTION] and len(log) == 1
+    ident, = service.tasks
+    call("DELETE", "/aufgabe", params={"id": ident})
+    run()
+    assert not service.tasks  # weder Entferntes noch Zurückgehaltenes kommt von selbst wieder
+    assert not call("PATCH", json={"an": False}).json()["automatisch"]
+    drafts(old, draft("Wie verändert eine längere Laufzeit das Zinsrisiko?"))
+    run()
+    assert not service.tasks
+
+
+def test_automatic_sharing_pauses_after_an_error(service, monkeypatch):
+    call("POST", json={"code": CODE, "automatisch": True})
+    drafts(draft(QUESTION))
+    log, paused = [], {}
+    for _ in range(2):
+        shared_pool.share_all(DATA, log.append, lambda: [], paused)  # ohne Unterlagen keine Prüfung, also kein Teilen
+    assert len(log) == 1 and not service.tasks
+    paused.clear()
+    shared_pool.share_all(DATA, log.append, lambda: [core.MIRROR_DIR / KURS / "Folien.pdf"], paused)
+    assert len(service.tasks) == 1
+
+
+def test_joining_shares_nothing_automatically_unless_asked(service):
+    assert not call("POST", json={"code": CODE}).json()["automatisch"]
+
+
 def test_report_and_remove(service):
     first, second = service.add(task("A")), service.add(task("B"), eigene=True)
     call("POST", json={"code": CODE})

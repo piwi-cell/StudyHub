@@ -36,8 +36,19 @@ const AUFGABENPOOL = (() => {
     }
   }
 
-  function verbinden(gesperrt) {
+  function automatik(an, gesperrt) {
+    return `<div class="glas klausur-karte pool-automatik">
+      <label class="pool-zusage"><input type="checkbox" data-pool-automatisch ${an ? "checked" : ""} ${gesperrt}>
+        <span><b>Neue Aufgaben automatisch teilen</b></span></label>
+      <p class="klein">Solange StudyHub läuft, werden neue Aufgaben aus Probeklausur-Entwürfen und Folien-Übungen dieses Kurses hochgeladen:
+        Frage, Antworten, Lösung und Thema, ohne deinen Namen. Lesen kann sie jeder mit dem Kurscode, gespeichert werden sie bei Cloudflare.
+        Fast wörtlich aus deinen Unterlagen Übernommenes bleibt hier; Umformuliertes und Scans erkennt die Prüfung nicht.
+        Schon vorhandene Aufgaben teilst du selbst. Löschen kannst du deine Aufgaben unter „Alle Aufgaben ansehen“, solange der Kurs verbunden ist.</p></div>`;
+  }
+
+  function verbinden(stand, gesperrt) {
     return `<p>Teile selbst erstellte Aufgaben mit anderen in deinem Kurs und übe ihre. Jede Aufgabe wird nur einmal erzeugt.</p>
+      ${automatik(stand.automatisch, gesperrt)}
       <div class="pool-wege">
         <form class="glas klausur-karte" data-pool-beitreten><h3>Mit Kurscode beitreten</h3>
           <input class="eingabe" name="code" required maxlength="40" placeholder="ABCD-EFGH-1234" autocomplete="off"
@@ -101,6 +112,7 @@ const AUFGABENPOOL = (() => {
       <details class="klausur-erweitert" data-pool-klappe="teilen" ${stand.offen.has("teilen") ? "open" : ""}><summary>Eigene Aufgaben teilen (${stand.pool.teilbar.length})</summary>${teilen(stand, gesperrt)}</details>
       <details class="klausur-erweitert" data-pool-klappe="liste" ${stand.offen.has("liste") ? "open" : ""}><summary>Alle Aufgaben ansehen</summary>
         <ul class="klausur-aufgaben">${sichtbar.map((t) => aufgabe(t, gesperrt)).join("")}</ul></details>
+      ${automatik(stand.pool.automatisch, gesperrt)}
       <details class="klausur-erweitert" data-pool-klappe="trennen" ${stand.offen.has("trennen") ? "open" : ""}><summary>Verbindung</summary>
         <div class="klausur-werkzeug"><button class="knopf-hell" data-pool-trennen ${gesperrt}>Verbindung lösen</button>
         <span class="klein">Deine geteilten Aufgaben bleiben im Pool und lassen sich danach nicht mehr von dir entfernen.</span></div></details>`;
@@ -109,7 +121,7 @@ const AUFGABENPOOL = (() => {
   function zeichnen(_modul, details) {
     const kurs = details.kurs;
     if (!kurse.has(kurs)) {
-      const neu = { pool: null, fehler: "", meldung: "", code: "", filter: "", thema: "", zusage: false, wahl: new Set(), offen: new Set(), beschaeftigt: false };
+      const neu = { pool: null, fehler: "", meldung: "", code: "", filter: "", thema: "", zusage: false, automatisch: true, wahl: new Set(), offen: new Set(), beschaeftigt: false };
       kurse.set(kurs, neu);
       setTimeout(() => laden(kurs, neu), 0);
     }
@@ -117,7 +129,7 @@ const AUFGABENPOOL = (() => {
     const gesperrt = stand.beschaeftigt ? "disabled" : "";
     const inhalt = !stand.pool ? (stand.fehler ? '<button class="knopf-hell" data-pool-nochmal>Erneut versuchen</button>' : "<p>Aufgabenpool lädt …</p>")
       : stand.pool.verbunden ? verbunden(stand, gesperrt)
-        : stand.pool.bereit ? verbinden(gesperrt)
+        : stand.pool.bereit ? verbinden(stand, gesperrt)
           : "<p>Der gemeinsame Aufgabenpool ist noch nicht freigeschaltet.</p>";
     return `<section class="platzhalter glas pool" data-pool-kurs="${esc(kurs)}"><h2>Aufgabenpool</h2>
       <div role="status">${stand.meldung ? `<p>${esc(stand.meldung)}</p>` : ""}</div>
@@ -143,7 +155,7 @@ const AUFGABENPOOL = (() => {
     const [kurs, stand] = kontext(form);
     stand.meldung = "";
     if (form.matches("[data-pool-beitreten]")) {
-      anfrage(kurs, stand, url(kurs), "POST", { code: form.elements.code.value });
+      anfrage(kurs, stand, url(kurs), "POST", { code: form.elements.code.value, automatisch: stand.automatisch });
       return;
     }
     if (!stand.wahl.size) { zeigeToast("Wähle mindestens eine Aufgabe aus."); return; }
@@ -167,11 +179,14 @@ const AUFGABENPOOL = (() => {
 
   document.addEventListener("change", (event) => {
     const el = event.target;
-    const [kurs, stand] = el.matches?.("[data-pool-thema], [data-pool-melden]") ? kontext(el) : [];
+    const [kurs, stand] = el.matches?.("[data-pool-thema], [data-pool-melden], [data-pool-automatisch]") ? kontext(el) : [];
     if (!kurs) return;
     if (el.matches("[data-pool-thema]")) {
       stand.filter = el.value;
       zeichneNeu(kurs);
+    } else if (el.matches("[data-pool-automatisch]")) {
+      if (stand.pool.verbunden) anfrage(kurs, stand, url(kurs), "PATCH", { an: el.checked });
+      else stand.automatisch = el.checked;
     } else if (el.value) {
       anfrage(kurs, stand, url(kurs, "/melden"), "POST", { id: el.dataset.poolMelden, grund: el.value }, () => {
         stand.meldung = "Gemeldet. Die Aufgabe ist bei dir ausgeblendet, nach einer zweiten Meldung für alle.";
@@ -191,7 +206,7 @@ const AUFGABENPOOL = (() => {
     const ziel = aktuelleRoute().modul;
     stand.meldung = "";
     if (el.matches("[data-pool-nochmal]")) laden(kurs, stand);
-    else if (el.matches("[data-pool-anlegen]")) anfrage(kurs, stand, url(kurs), "POST", {});
+    else if (el.matches("[data-pool-anlegen]")) anfrage(kurs, stand, url(kurs), "POST", { automatisch: stand.automatisch });
     else if (el.matches("[data-pool-neu]")) anfrage(kurs, stand, url(kurs, "/aktualisieren"), "POST");
     else if (el.matches("[data-pool-code]")) anfrage(kurs, stand, url(kurs, "/code"), "POST", undefined, (a) => { stand.code = a.code; });
     else if (el.matches("[data-pool-ueben]")) {

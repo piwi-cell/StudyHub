@@ -763,6 +763,7 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Pool-Dienst für Cloudflare mit Kurscode, Mengenbegrenzung, Entfernen eigener und Melden fremder Aufgaben; lokal geprüft.
 - [x] Paketformat mit Versionsnummer, damit Fälle mit Unterfragen später dazukommen können.
 - [x] Dienst bei Cloudflare eingerichtet, Adresse eingetragen (docs/aufgabenpool.md).
+- [x] Neue eigene Aufgaben automatisch teilen; Schalter je Kurs, beim Beitritt sichtbar an.
 - [ ] Datenschutzseite um den Pool ergänzen, bevor andere ihn nutzen.
 - [ ] Am Mac mit zwei Installationen prüfen.
 

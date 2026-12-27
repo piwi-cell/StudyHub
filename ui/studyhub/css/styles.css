@@ -2310,5 +2310,6 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .pool .klausur-erweitert { width: 100%; }
 .pool-aufgabe { display: grid; gap: 10px; }
 .pool-aufgabe, .pool-wege, .pool [data-pool-teilen] { text-align: left; }
+.pool-automatik { margin-top: 12px; text-align: left; }
 .pool-zusage { display: flex; align-items: baseline; gap: 10px; }
 .pool-code { font-size: var(--gr-titel); letter-spacing: .06em; user-select: all; }

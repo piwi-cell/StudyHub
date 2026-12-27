@@ -11,9 +11,11 @@ import os
 import random
 import re
 import secrets
+import threading
 import time
 import urllib.error
 import urllib.request
+from collections.abc import Callable
 from contextlib import closing
 from hashlib import sha256
 from pathlib import Path
@@ -35,6 +37,8 @@ CODE = re.compile(r"[0-9A-HJKMNP-TV-Z]{12}")
 MAX_BYTES = 8_000_000
 MAX_PAGES = 30  # Abrufe je Aktualisierung; der Dienst liefert 200 Aufgaben je Abruf
 MAX_SHARE = 40
+AUTO_INTERVAL = 60  # Sekunden zwischen zwei Prüfungen auf neue eigene Aufgaben
+AUTO_PAUSE = 900  # nach einem Fehler (offline, Tagesgrenze) so lange warten
 ORIGINAL_COVER = 0.7  # ab diesem Anteil auf einer Seite gilt eine Aufgabe als abgeschrieben
 MIN_QUESTION = 30  # kürzere Fragen („Was ist der Barwert?“) nur zusammen mit den Optionen vergleichen
 SOURCES = (".pdf", ".pptx", ".docx")
@@ -111,8 +115,8 @@ def _call(method: str, path: str, access: dict | None = None, body: dict | None 
                          "üben.") from None
 
 
-def connect(data_dir: Path, course: str, code: str | None = None) -> None:
-    """Pool anlegen (ohne Code) oder mit dem Kurscode beitreten."""
+def connect(data_dir: Path, course: str, code: str | None = None, automatic: bool = False) -> None:
+    """Pool anlegen (ohne Code) oder mit dem Kurscode beitreten, auf Wunsch mit automatischem Teilen."""
     course_id = task_pool.course_id(data_dir, course)
     if _access(course_id):
         raise ai.AIError("Dieser Kurs ist schon mit einem Aufgabenpool verbunden")
@@ -126,6 +130,7 @@ def connect(data_dir: Path, course: str, code: str | None = None) -> None:
     tasks = _load(access)  # prüft den Code, bevor er gespeichert wird
     keyring.set_password(SERVICE, course_id, json.dumps(access))
     _store(data_dir, course_id, *tasks)
+    set_automatic(data_dir, course, automatic)
 
 
 def disconnect(data_dir: Path, course: str) -> None:
@@ -194,7 +199,7 @@ def overview(data_dir: Path, course: str) -> dict:
     done = set(entry["geuebt"])
     return {
         "bereit": bool(address()), "verbunden": connected, "stand": entry.get("stand"),
-        "uebersprungen": entry.get("uebersprungen", 0),
+        "uebersprungen": entry.get("uebersprungen", 0), "automatisch": bool(entry.get("automatisch")),
         "aufgaben": [{"id": t["id"], "frage": t["frage"], "typ": t["typ"], "thema": t["thema"],
                       "herkunft": t["herkunft"], "eigene": t["eigene"], "geuebt": t["id"] in done}
                      for t in entry["aufgaben"]],
@@ -302,11 +307,83 @@ def share(data_dir: Path, course: str, ids: list[str], topic: str, files: list[P
     return {**result, "abgelehnt": rejected}
 
 
+# --- Automatisch teilen --------------------------------------------------------------------
+
+
+def set_automatic(data_dir: Path, course: str, on: bool) -> None:
+    """Schalter je Kurs. Beim Einschalten gelten alle vorhandenen Aufgaben als bekannt: Nur neue werden geteilt."""
+    course_id = task_pool.course_id(data_dir, course)
+    _require(course_id)
+    present = [t["id"] for t in candidates(data_dir, course, [])] if on else []
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        entry = courses.setdefault(course_id, {"aufgaben": [], "geuebt": []})
+        if on and not entry.get("automatisch"):
+            entry["bekannt"] = sorted({*entry.get("bekannt", []), *present})
+        entry["automatisch"] = on
+        core.save_json(file, courses)
+
+
+def share_new(data_dir: Path, course: str, files: Callable[[], list[Path]]) -> int:
+    """Teilt eigene Aufgaben, die seit dem Einschalten dazugekommen sind, höchstens MAX_SHARE je Aufruf.
+    Jede wird nur einmal versucht: Zurückgehaltene und später entfernte kommen nicht von selbst wieder."""
+    course_id = task_pool.course_id(data_dir, course)
+    entry = _entry(data_dir, course_id)
+    if not entry.get("automatisch"):
+        return 0
+    known = set(entry.get("bekannt", []))
+    ids = [t["id"] for t in candidates(data_dir, course, entry["aufgaben"]) if t["id"] not in known][:MAX_SHARE]
+    if not ids:
+        return 0
+    result = share(data_dir, course, ids, "", files())
+    _remember(data_dir, course_id, ids)
+    return result["neu"]
+
+
+def _remember(data_dir: Path, course_id: str, ids: list[str]) -> None:
+    file = data_dir / FILE_NAME
+    with core.locked(file):
+        courses = core.load_json(file, {})
+        if entry := courses.get(course_id):
+            entry["bekannt"] = sorted({*entry.get("bekannt", []), *ids})
+            core.save_json(file, courses)
+
+
+def watch(data_dir: Path, stopping: threading.Event, log: Callable[[str], None],
+          files: Callable[[], list[Path]]) -> None:
+    """Hintergrundarbeit des Bausteins: neue eigene Aufgaben verbundener Kurse teilen, solange die App läuft."""
+    paused: dict[str, float] = {}
+    while not stopping.wait(AUTO_INTERVAL):
+        share_all(data_dir, log, files, paused)
+
+
+def share_all(data_dir: Path, log: Callable[[str], None], files: Callable[[], list[Path]],
+              paused: dict[str, float]) -> None:
+    if not address():
+        return
+    active = {key for key, entry in core.load_json(data_dir / FILE_NAME, {}).items() if entry.get("automatisch")}
+    for course, course_id in core.load_json(data_dir / "aufgabenkurse.json", {}).items():
+        if course_id not in active or time.monotonic() < paused.get(course_id, 0):
+            continue
+        try:
+            if count := share_new(data_dir, course, files):
+                log(f"Aufgabenpool: {count} neue Aufgaben automatisch geteilt")
+        except Exception as error:  # ein Kurs darf die anderen und den Thread nicht aufhalten
+            paused[course_id] = time.monotonic() + AUTO_PAUSE
+            log(f"Aufgabenpool: automatisches Teilen später erneut ({error})")
+
+
+# --- Entfernen und melden ------------------------------------------------------------------
+
+
 def _forget(data_dir: Path, course_id: str, task_id: str) -> None:
     file = data_dir / FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
         if entry := courses.get(course_id):
+            gone = {_key(t["frage"], t["optionen"]) for t in entry["aufgaben"] if t["id"] == task_id}
+            entry["bekannt"] = sorted({*entry.get("bekannt", []), *gone})  # Entferntes nicht von selbst neu teilen
             entry["aufgaben"] = [t for t in entry["aufgaben"] if t["id"] != task_id]
             core.save_json(file, courses)
 
