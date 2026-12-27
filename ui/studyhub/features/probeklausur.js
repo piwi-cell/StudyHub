@@ -18,6 +18,9 @@ const PROBEKLAUSUR = (() => {
     if (antwort.altklausuren) stand.altklausuren = antwort.altklausuren;
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
   }
+  const ablauf = (stand) => Boolean(stand.versuch?.ende) && !stand.versuch.bewertung && performance.now() >= stand.frist;
+  const verwerfen = (stand) => `<button type="button" class="knopf-hell" data-klausur-verwerfen ${stand.beschaeftigt ? "disabled" : ""}
+    title="Entfernt den Versuch ohne Wertung">Verwerfen</button>`;
   const zeit = (rest) => `${Math.floor(rest / 60)}:${String(rest % 60).padStart(2, "0")}`;
   const urteile = { richtig: "Richtig", teilweise: "Teilweise richtig", falsch: "Falsch", offen: "Offen" };
 
@@ -186,7 +189,7 @@ const PROBEKLAUSUR = (() => {
           </div>`
         : `<form data-klausur-auswerten><button class="pille" ${stand.beschaeftigt ? "disabled" : ""}>
           ${stand.beschaeftigt ? "Wird ausgewertet …" : v.abgegeben || abgelaufen ? "Auswerten" : sofort ? "Übung abschließen" : "Abgeben und auswerten"}
-        </button></form>`}
+        </button></form>${abgelaufen ? `<p>${verwerfen(stand)}</p>` : ""}`}
     </section>`;
   }
 
@@ -222,14 +225,14 @@ const PROBEKLAUSUR = (() => {
     const prozent = (wert) => (wert == null ? "–" : `${wert} %`);
     const status = k.laufend
       ? `<progress max="${k.gesamt}" value="${k.beantwortet}"></progress>
-         <p class="kachel-info">Läuft: ${k.beantwortet} von ${k.gesamt} Aufgaben beantwortet</p>`
+         <p class="kachel-info">${ablauf(stand) ? "Zeit abgelaufen" : "Läuft"}: ${k.beantwortet} von ${k.gesamt} Aufgaben beantwortet</p>`
       : k.versuche
         ? `<p class="kachel-info"><b>Bestes ${prozent(k.bester)}</b> · Letztes ${prozent(k.letzter)}<br>
            ${k.versuche} ${k.versuche === 1 ? "Versuch" : "Versuche"}</p>`
         : '<p class="kachel-info">Noch nicht gemacht</p>';
     const grund = !k.passt ? "Passt nicht zum aktuellen Layout" : gesperrt ? "Erst die laufende Probeklausur beenden" : "";
     const knopf = k.laufend
-      ? '<button class="knopf-hell" data-klausur-zeigen>Fortsetzen</button>'
+      ? `<button class="knopf-hell" data-klausur-zeigen>${ablauf(stand) ? "Ansehen" : "Fortsetzen"}</button>${verwerfen(stand)}`
       : `<form data-klausur-start data-kurs="${esc(kurs)}" data-entwurf="${esc(k.id)}">
           <button class="knopf-hell" ${grund || stand.beschaeftigt ? "disabled" : ""} ${grund ? `title="${esc(grund)}"` : ""}>
             ${stand.beschaeftigt && stand.modus === "papier" ? "Bogen wird erstellt …" : k.versuche ? "Nochmal" : "Starten"}</button></form>`;
@@ -327,7 +330,7 @@ const PROBEKLAUSUR = (() => {
     const fremdLaufend = laufend && !kacheln.some((k) => k.laufend);
     const zeile = fremdLaufend
       ? `<p><b>${v.modus === "sofort" ? "Eine Übung" : "Eine Probeklausur"} läuft${v.abgegeben ? " (abgegeben, noch nicht ausgewertet)" : ""}.</b></p>
-         <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button>`
+         <button class="knopf-hell" data-klausur-zeigen>${v.abgegeben ? "Auswerten" : "Fortsetzen"}</button> ${verwerfen(stand)}`
       : v?.bewertung && stand.ergebnis?.verdeckt ? `<p>Dein Ergebnis liegt bereit.</p>
          <button class="pille" data-klausur-zeigen>Auspacken</button>`
       : v?.bewertung ? `<p>${v.modus === "sofort" ? "Letzte Übung" : "Letzte Probeklausur"}: ${esc(ergebnis(v))}</p>
@@ -580,6 +583,34 @@ const PROBEKLAUSUR = (() => {
     zeichneNeu(kurs);
     window.scrollTo({ top: 0 });
     if (zurueck) aktualisieren(kurs, stand);
+  });
+
+  // Versuch ohne Wertung entfernen: Er zählt nicht in Versuchen und Rangliste
+  document.addEventListener("click", async (event) => {
+    const knopf = event.target.closest("[data-klausur-verwerfen]");
+    if (!knopf) return;
+    const kurs = knopf.closest("[data-klausur-kurs]").dataset.klausurKurs;
+    const stand = kurse.get(kurs);
+    if (!knopf.dataset.sicher) {
+      const papier = stand.versuch.papier;
+      const zahl = stand.versuch.antworten.filter((antwort) => antwort.trim()).length;
+      knopf.dataset.sicher = "1";
+      knopf.classList.add("knopf-warnung");
+      knopf.textContent = papier?.abgabe ? "Wirklich verwerfen? Die Abgabe geht verloren."
+        : zahl ? `Wirklich verwerfen? ${zahl === 1 ? "1 Antwort geht" : `${zahl} Antworten gehen`} verloren.` : "Wirklich verwerfen?";
+      return;
+    }
+    knopf.disabled = true;
+    clearTimeout(stand.entwurfUhr);
+    stand.entwurfUhr = null;
+    stand.fehler = "";
+    try {
+      await stand.entwurf; // sonst käme ein laufendes Zwischenspeichern nach dem Löschen an
+      await api(`/api/reader/klausurbogen?${new URLSearchParams({ kurs, id: stand.versuch.id })}`, { method: "DELETE" });
+      stand.ansicht = "uebersicht";
+    } catch (error) { stand.fehler = error.message; }
+    try { uebernehmen(stand, await api(url(kurs))); } catch { /* ursprünglichen Fehler sichtbar lassen */ }
+    zeichneNeu(kurs);
   });
 
   document.addEventListener("click", async (event) => {

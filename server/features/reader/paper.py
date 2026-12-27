@@ -225,13 +225,14 @@ def change(data_dir: Path, course: str, attempt_id: str, action) -> dict:
 
 
 def discard(data_dir: Path, course: str, attempt_id: str) -> None:
-    """Nicht ausgewerteten Versuch samt Dateien entfernen (die Kopie im Austauschordner bleibt)."""
+    """Nicht ausgewerteten Versuch ohne Wertung entfernen, samt Dateien (die Kopie im Austauschordner bleibt).
+    Sofort geprüfte Antworten bleiben in Fehlerliste und Lernereignissen."""
     file = data_dir / mock_exam.FILE_NAME
     with core.locked(file):
         courses = core.load_json(file, {})
         attempt = mock_exam._attempt(courses, course, attempt_id)
-        if attempt.get("modus") != "papier" or attempt["bewertung"] is not None:
-            raise ai.AIError("Diese Probeklausur lässt sich nicht verwerfen")
+        if attempt["bewertung"] is not None:
+            raise ai.AIError("Eine ausgewertete Probeklausur lässt sich nicht verwerfen")
         del courses[course]
         core.save_json(file, courses)
     shutil.rmtree(folder(data_dir, attempt_id), ignore_errors=True)

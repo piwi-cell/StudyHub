@@ -778,5 +778,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Vor dem Lesen: Seitenübersicht, leerer Bogen wird abgelehnt; danach Hinweis auf fehlende Blätter und offene Lesestellen.
 - [x] Einspruch je Aufgabe nach dem Auspacken (auch bei getippten Klausuren); Fehlerliste, Lernereignisse und Rangliste ziehen mit.
 - [x] Nach einem Einspruch werden Folgefehler in späteren Unterfragen desselben Falls neu geprüft.
+- [x] Offene oder abgelaufene Versuche lassen sich in jedem Modus ohne Wertung verwerfen.
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Am Mac prüfen: echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.

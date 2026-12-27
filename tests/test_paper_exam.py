@@ -435,3 +435,12 @@ def test_failed_follow_up_changes_nothing_and_resumes(desk, monkeypatch):
     state = _do(desk, "einspruch", **body)
     assert state["ergebnis"]["punkte"] == 13
     assert len([p for p in prompts if "Folgeprüfung" not in p]) == 1  # die Aufgabe selbst wurde nur einmal gefragt
+
+
+def test_typed_attempt_can_be_discarded_without_a_grade(desk):
+    started = desk.post(_url("probeklausur"), headers=AUTH, json={"modus": "klausur", "layout_revision": 1})
+    assert started.status_code == 200, started.text
+    assert desk.delete(_url(BOGEN, id=started.json()["versuch"]["id"]), headers=AUTH).status_code == 200
+    state = desk.get(_url("probeklausur"), headers=AUTH).json()
+    assert state["versuch"] is None and state["kacheln"][0]["versuche"] == 0
+    _start(desk)  # Papier ist sofort wieder möglich

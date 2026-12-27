@@ -396,4 +396,6 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
   nicht mitgespeichert. Neu exportieren oder Fotos abgeben.
 - Bewertung falsch: in der korrigierten Klausur „Einspruch“ wählen. Die Aufgabe wird einzeln neu bewertet. Ändert sich
   dabei etwas, werden spätere Unterfragen desselben Falls auf Folgefehler geprüft und mit Vermerk angepasst.
+- Auswahl „Papier und iPad“ fehlt: In diesem Kurs ist noch ein Versuch offen, auch wenn seine Zeit abgelaufen ist.
+  Auswerten oder in der Übersicht „Verwerfen“. Verworfene Versuche zählen nicht in der Rangliste.
 - „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.
