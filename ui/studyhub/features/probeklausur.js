@@ -133,11 +133,12 @@ const PROBEKLAUSUR = (() => {
           ${note.musterantwort ? `<p class="klausur-loesung"><b>${aufgabe.original ? "Lösung" : "Lösungsweg"}</b> ${esc(note.musterantwort)}</p>` : ""}
           ${note.einspruch ? `<p class="klein">Nach Einspruch ${note.einspruch.vorher.punkte != null && note.einspruch.vorher.punkte === note.punkte ? "geprüft, es bleibt dabei"
             : `neu bewertet${note.einspruch.vorher.punkte == null ? "" : `, vorher ${punkteText(note.einspruch.vorher.punkte)} Punkte`}`}</p>` : ""}
+          ${note.folgepruefung ? `<p class="klein">Folgefehler neu geprüft nach Einspruch zu Aufgabe ${esc(note.folgepruefung.aufgabe)}, vorher ${punkteText(note.folgepruefung.vorher.punkte)} Punkte</p>` : ""}
           ${fertig && !sofort && !aufgabe.optionen?.length && !aufgabe.zahl && !aufgabe.original ? `<details><summary>Einspruch einlegen</summary>
             ${v.papier ? '<p class="klein">Ist deine Schrift falsch gelesen, berichtige sie über „Korrigierte Klausur ansehen“.</p>' : ""}
             <form data-klausur-einspruch="${index}"><label>Was stimmt an der Bewertung nicht?
               <textarea class="eingabe" name="grund" rows="3" maxlength="1000" required></textarea></label>
-            <p class="klein">Die neue Bewertung zählt, auch wenn sie niedriger ausfällt.</p>
+            <p class="klein">Die neue Bewertung zählt, auch wenn sie niedriger ausfällt. Spätere Teilaufgaben desselben Falls werden auf Folgefehler mitgeprüft.</p>
             <button class="knopf-hell">Neu bewerten</button></form></details>` : ""}
           ${["falsch", "teilweise"].includes(note.urteil) ? `<label>Fehlerart${note.fehlerart_von === "ki" ? " (Vorschlag der KI)" : ""}
             <select data-fehlerart="${index}"><option disabled ${note.fehlerart ? "" : "selected"}>Einordnen</option>

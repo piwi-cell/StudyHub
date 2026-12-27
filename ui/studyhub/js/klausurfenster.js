@@ -422,6 +422,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     const antwort = stand.versuch.aufgaben[i].optionen?.length
       ? [...$("kf-einspruch-optionen").querySelectorAll(":checked")].map((o) => o.value).join(",") : $("kf-einspruch-text").value;
     const vorher = stand.versuch.bewertung[i].punkte;
+    const alt = stand.versuch.bewertung;
     knopf.disabled = true;
     knopf.textContent = "Wird neu bewertet …";
     $("kf-einspruch-fehler").textContent = "";
@@ -435,8 +436,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
       rahmen.src = mitToken("/korrektur", { v: Date.now() });
       const jetzt = neu.versuch.bewertung[i].punkte;
       einspruch.close();
-      melden(jetzt == null ? "Neu bewertet." : jetzt === vorher ? "Neu bewertet, die Punkte bleiben gleich."
-        : `Neu bewertet: ${String(vorher).replace(".", ",")} → ${String(jetzt).replace(".", ",")} Punkte.`, true);
+      const p = (wert) => String(wert).replace(".", ",");
+      const folgen = neu.versuch.bewertung.flatMap((b, n) => n !== i && b.punkte !== alt[n].punkte
+        ? [`Aufgabe ${neu.versuch.aufgaben[n].nummer || n + 1}: ${p(alt[n].punkte)} → ${p(b.punkte)}`] : []);
+      melden((jetzt == null ? "Neu bewertet." : jetzt === vorher ? "Neu bewertet, die Punkte bleiben gleich."
+        : `Neu bewertet: ${p(vorher)} → ${p(jetzt)} Punkte.`) + (folgen.length ? ` Folgefehler angepasst, ${folgen.join(", ")}.` : ""), true);
     } catch (error) { $("kf-einspruch-fehler").textContent = error.message; }
     knopf.disabled = false;
     knopf.textContent = "Neu bewerten";

@@ -777,5 +777,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Ergebnis verdeckt bis zum Auspacken, mit und ohne Folgefehler, Rangliste der eigenen Klausuren, korrigierte Klausur als PDF.
 - [x] Vor dem Lesen: Seitenübersicht, leerer Bogen wird abgelehnt; danach Hinweis auf fehlende Blätter und offene Lesestellen.
 - [x] Einspruch je Aufgabe nach dem Auspacken (auch bei getippten Klausuren); Fehlerliste, Lernereignisse und Rangliste ziehen mit.
+- [x] Nach einem Einspruch werden Folgefehler in späteren Unterfragen desselben Falls neu geprüft.
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Am Mac prüfen: echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.

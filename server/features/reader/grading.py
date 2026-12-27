@@ -71,10 +71,29 @@ APPEAL = (
 )
 
 
+FOLLOW_UP = (
+    "Folgeprüfung zu Aufgabe {name}: Eine frühere Unterfrage dieses Falls wurde nach einem Einspruch neu bewertet, "
+    "oder ihre Antwort wurde berichtigt. Der neue Stand steht in <frueher>. Prüfe nur, was sich dadurch hier ändert: "
+    "Ist ein bisheriger Folgefehler keiner mehr, oder rechnet die Antwort jetzt mit einem früheren Fehler folgerichtig "
+    "weiter. "
+    "Alles andere bleibt genau wie in <bisherige_bewertung>, auch wenn du es anders bewertet hättest.\n"
+    "<bisherige_bewertung>{before}</bisherige_bewertung>"
+)
+
+
+def follow_up_note(name: str, before: dict) -> str:
+    """Hinweis für spätere Unterfragen. Die alte Bewertung steht dabei, damit nicht zufällig andere Punkte entstehen."""
+    return FOLLOW_UP.format(name=name, before=_shown_grade(before))
+
+
+def _shown_grade(grade: dict) -> str:
+    return json.dumps({k: grade[k] for k in ("urteil", "punkte", "schritte", "rueckmeldung") if k in grade},
+                      ensure_ascii=False)
+
+
 def appeal_note(reason: str, before: dict) -> str:
     """Hinweis für die neue Bewertung. Er steht getrennt von den Kursregeln, sonst gilt der Einspruch als Regel."""
-    shown = {k: before[k] for k in ("urteil", "punkte", "schritte", "rueckmeldung") if k in before}
-    return APPEAL.format(before=json.dumps(shown, ensure_ascii=False), reason=reason.replace("<", "‹"))
+    return APPEAL.format(before=_shown_grade(before), reason=reason.replace("<", "‹"))
 
 
 def case_text(case: dict) -> str:
@@ -165,7 +184,7 @@ def _earlier(tasks: list[dict], number: int, known: dict[int, dict]) -> list[int
     return [i for i in range(number) if key and i in known and group_id(tasks[i]) == key]
 
 
-def _name(task: dict, number: int) -> str:
+def task_name(task: dict, number: int) -> str:
     return str(task.get("nummer") or number + 1)
 
 
@@ -175,18 +194,19 @@ def _ask(tasks, answers, part, known, provider, model, rules, resume, drawings) 
     case = tasks[part[0]].get("gruppe")
     blocks = [f"<fall>\n{case_text(case)}\n</fall>"] if case else []
     for i in _earlier(tasks, part[0], known):
-        blocks.append(f"<frueher bezeichnung=\"{_name(tasks[i], i)}\" urteil=\"{known[i]['urteil']}\">\n"
+        blocks.append(f"<frueher bezeichnung=\"{task_name(tasks[i], i)}\" urteil=\"{known[i]['urteil']}\">\n"
                       f"<frage>{tasks[i]['frage']}</frage>\n<antwort>{_shown(tasks[i], answers[i])}</antwort>\n"
                       f"<musterloesung>{tasks[i]['loesung']}</musterloesung>\n</frueher>")
     items = []
     for nr, i in enumerate(part, 1):
         scheme = json.dumps(tasks[i]["punkteschema"], ensure_ascii=False)
-        items.append(f"<aufgabe nr=\"{nr}\" bezeichnung=\"{_name(tasks[i], i)}\">\n<frage>{tasks[i]['frage']}</frage>\n"
+        items.append(f"<aufgabe nr=\"{nr}\" bezeichnung=\"{task_name(tasks[i], i)}\">\n"
+                     f"<frage>{tasks[i]['frage']}</frage>\n"
                      f"<punkteschema>{scheme}</punkteschema>\n<musterloesung>{tasks[i]['loesung']}</musterloesung>\n"
                      f"<antwort>{answers[i]}</antwort>\n</aufgabe>")
     blocks.append("<zu_bewerten>\n" + "\n".join(items) + "\n</zu_bewerten>")
     if images:
-        drawn = ", ".join(_name(tasks[i], i) for i in part if i in drawings)
+        drawn = ", ".join(task_name(tasks[i], i) for i in part if i in drawings)
         blocks.append(f"Die Bilder zeigen die Seiten mit den Zeichnungen zu {drawn}. Bewerte dort die Zeichnung "
                       "selbst, die Beschreibung in <antwort> kann ungenau sein. Für geschriebenen Text und Zahlen gilt "
                       "<antwort>, weil die Person sie geprüft hat.")

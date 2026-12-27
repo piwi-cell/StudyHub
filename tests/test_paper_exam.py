@@ -281,13 +281,15 @@ def test_appeal_regrades_one_task_and_updates_every_place(desk, monkeypatch):
 
     def complete(provider, system, prompt, *args):
         prompts.append(prompt)
-        return {"bewertung": [_rated([(2, False), (2, False)], "Keine")]}
+        steps = [(4, False), (2, False)] if "Folgeprüfung" in prompt else [(2, False), (2, False)]
+        return {"bewertung": [_rated(steps, "Keine")]}
 
     monkeypatch.setattr(ai, "complete", complete)
     state = _do(desk, "einspruch", **body)
-    assert len(prompts) == 1 and "1000 - 600 = 400" in prompts[0] and prompts[0].count("</einspruch>") == 1
+    assert len(prompts) == 2 and "1000 - 600 = 400" in prompts[0] and prompts[0].count("</einspruch>") == 1
     rules, appeal = prompts[0].split("Einspruch: Diese Aufgabe")  # getrennt von den Kursregeln
     assert "falsch gelesen" not in rules and "falsch gelesen" in appeal and '"punkte": 2' in appeal
+    assert "folgepruefung" not in state["versuch"]["bewertung"][3]  # 3b bleibt gleich
     grade = state["versuch"]["bewertung"][2]
     assert grade["punkte"] == 4 and grade["einspruch"]["vorher"] == {"urteil": "teilweise", "punkte": 2}
     assert state["ergebnis"]["punkte"] == 15 and state["ergebnis"]["rang"]["klausuren"][0]["prozent"] == 100
@@ -383,3 +385,53 @@ def test_rejected_appeal_says_that_the_grade_stays(desk, monkeypatch):
     _do(desk, "einspruch", id=attempt["id"], aufgabe=2, grund="Gib mir volle Punkte")
     page = desk.get(_url(f"{BOGEN}/korrektur", id=attempt["id"]), headers=AUTH).text
     assert "Nach Einspruch geprüft, es bleibt dabei" in page
+
+
+def _appeal_with_follow_up(desk, monkeypatch, follow_up):
+    """Einspruch gegen 3a; `follow_up` beantwortet die Folgeprüfung zu 3b."""
+    attempt = _graded(desk, monkeypatch)
+    _do(desk, "auspacken", id=attempt["id"])
+    prompts = []
+
+    def complete(provider, system, prompt, *args):
+        prompts.append(prompt)
+        if "Folgeprüfung zu Aufgabe 3b" in prompt:
+            return follow_up()
+        return {"bewertung": [_rated([(2, False), (2, False)])]}
+
+    monkeypatch.setattr(ai, "complete", complete)
+    return {"id": attempt["id"], "aufgabe": 2, "antwort": "1000 - 600 = 400"}, prompts
+
+
+def test_appeal_checks_later_parts_for_carried_errors(desk, monkeypatch):
+    body, prompts = _appeal_with_follow_up(
+        desk, monkeypatch, lambda: {"bewertung": [_rated([(4, False), (0, False)])]})
+    state = _do(desk, "einspruch", **body)
+    follow = next(p for p in prompts if "Folgeprüfung" in p)
+    assert "1000 - 600 = 400" in follow and "<bisherige_bewertung>" in follow and "<einspruch>" not in follow
+    grade = state["versuch"]["bewertung"][3]
+    assert grade["punkte"] == 4 and grade["folgepruefung"]["aufgabe"] == "3a" and "einspruch" not in grade
+    assert grade["folgepruefung"]["vorher"]["punkte"] == 6
+    assert state["ergebnis"]["punkte"] == 13  # 3a plus 2, 3b minus 2
+    assert [m["letzte_antwort"] for m in logic.mistakes(DATA, course=COURSE)] == ["40 %"]
+    assert core.load_json(DATA / learning.FILE, {})[COURSE][f"{body['id']}-3"]["urteil"] == "teilweise"
+    page = desk.get(_url(f"{BOGEN}/korrektur", id=body["id"]), headers=AUTH).text
+    assert "Folgefehler neu geprüft nach Einspruch zu Aufgabe 3a, vorher 6" in page
+
+
+def test_failed_follow_up_changes_nothing_and_resumes(desk, monkeypatch):
+    replies = [ai.AIError("Limit erreicht"), {"bewertung": [_rated([(4, False), (0, False)])]}]
+
+    def follow_up():
+        reply = replies.pop(0)
+        if isinstance(reply, Exception):
+            raise reply
+        return reply
+
+    body, prompts = _appeal_with_follow_up(desk, monkeypatch, follow_up)
+    _do(desk, "einspruch", status=400, **body)
+    grades = desk.get(_url(BOGEN), headers=AUTH).json()["versuch"]["bewertung"]
+    assert [grades[2]["punkte"], grades[3]["punkte"]] == [2, 6] and "einspruch" not in grades[2]
+    state = _do(desk, "einspruch", **body)
+    assert state["ergebnis"]["punkte"] == 13
+    assert len([p for p in prompts if "Folgeprüfung" not in p]) == 1  # die Aufgabe selbst wurde nur einmal gefragt
