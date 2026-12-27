@@ -3,6 +3,7 @@ name = "studyhub-pool"
 main = "worker.mjs"
 compatibility_date = "2026-12-01"
 workers_dev = true
+preview_urls = false
 
 [observability]
 enabled = false
@@ -10,4 +11,4 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "studyhub-pool"
-database_id = "NACH-DEM-ANLEGEN-EINTRAGEN"
+database_id = "21a3f612-cfe1-48e6-94d1-fb7aa11cbfab"
