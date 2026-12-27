@@ -368,6 +368,11 @@ Cloudflare Pages bereitstellen. Die verschlüsselte Variable STUDYHUB_UPDATES en
 client und picker. Keine Token oder Schlüssel ins Repository schreiben. Bei Fehler 1010
 die Clientkennung der HTTP-Anfrage prüfen.
 
+### F49 · Aufgabenpool fehlt oder eigene Aufgabe wird nicht geteilt
+- **Erkennung:** `steht fast wörtlich in`
+- **Ursache:** Der Tab erscheint nur bei aktivem Reader und eingetragener Dienstadresse. Zurückgehaltene Aufgaben stimmen zu mindestens 70 % mit einer Seite der Kursunterlagen überein.
+- **Lösung:** Reader einschalten bzw. den Dienst nach `docs/aufgabenpool.md` einrichten. Abgeschriebene Aufgaben bleiben absichtlich lokal; nur eigenständige Aufgaben teilen.
+
 ### Probeklausur-Entwurf wird abgelehnt oder gilt als unsicher (H74)
 
 „Die Musterlösung geht rechnerisch nicht auf“: Ausdruck und angegebener Wert in `rechnungen` oder beide Seiten einer

@@ -755,6 +755,17 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Am Mac mit dem echten Client geprüft (26.12.): verbinden über StudyHub bei zuvor offenem Cisco-Client, danach Abgleich.
 - [ ] Automatik mit dem echten Client beobachten: Der Abgleich verbindet bei der nächsten Sperre selbst.
 
+### H73 · Gemeinsamer Aufgabenpool
+**Branch:** `claude/project-thread-vly4gf` · Wunsch Michael 26.12.
+
+- [x] Kurs-Tab „Aufgabenpool“: Pool anlegen oder mit Kurscode beitreten, Aufgaben laden, nach Thema filtern und üben (noch nicht Geübtes zuerst).
+- [x] Einzelne eigene Aufgaben teilen; Vergleich mit den Kursunterlagen hält fast wörtliche Originale zurück, importierte Altklausuren werden nie angeboten.
+- [x] Pool-Dienst für Cloudflare mit Kurscode, Mengenbegrenzung, Entfernen eigener und Melden fremder Aufgaben; lokal geprüft.
+- [x] Paketformat mit Versionsnummer, damit Fälle mit Unterfragen später dazukommen können.
+- [x] Dienst bei Cloudflare eingerichtet, Adresse eingetragen (docs/aufgabenpool.md).
+- [x] Neue eigene Aufgaben automatisch teilen; Schalter je Kurs, beim Beitritt sichtbar an.
+- [ ] Datenschutzseite um den Pool ergänzen, bevor andere ihn nutzen.
+- [ ] Am Mac mit zwei Installationen prüfen.
 
 ### H74 · Klausurtrainer: Fälle, Punkteschema, geprüfte Musterlösungen, Kursprofile
 **Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 26.12., Verfahren nach Julians MockExam-Tool
