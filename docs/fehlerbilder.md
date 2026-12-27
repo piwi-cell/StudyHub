@@ -367,3 +367,18 @@ im Konto widerrufen. Den Anmeldedienst aus tools/updates_worker.mjs als _worker.
 Cloudflare Pages bereitstellen. Die verschlüsselte Variable STUDYHUB_UPDATES enthält
 client und picker. Keine Token oder Schlüssel ins Repository schreiben. Bei Fehler 1010
 die Clientkennung der HTTP-Anfrage prüfen.
+
+### Probeklausur-Entwurf wird abgelehnt oder gilt als unsicher (H74)
+
+„Die Musterlösung geht rechnerisch nicht auf“: Ausdruck und angegebener Wert in `rechnungen` oder beide Seiten einer
+Kontrollgleichung passen nicht zusammen. Rechnung korrigieren, nicht die Toleranz erhöhen. Erlaubt sind Zahlen, frühere
+Namen desselben Falls, + - * / ** und einfache Funktionen, `^` nicht. „Musterlösung unsicher“ auf der Kachel: Die
+Zweitlösung weicht ab. Mit `read_exam_check` ansehen, nachrechnen und mit `ersetzt` korrigieren. Danach ist der
+Entwurf wieder ungeprüft.
+
+Bricht „Auswerten“ oder „Lösungen prüfen“ am Nutzungslimit der KI ab, bleiben fertige Teilantworten in
+`reader/ki-zwischenstand.json`. Nach der Rücksetzzeit denselben Knopf erneut drücken, es wird nur Fehlendes angefragt.
+
+Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträge zu einer Aufgabe mit Teilen (i) und
+(ii)), fragt StudyHub einmal neu. Bleibt sie bei „Lösungen prüfen“ unbrauchbar, stehen nur diese Aufgaben als
+„Noch ungeprüft“ auf der Kachel. Erneut starten fragt nur sie nach.

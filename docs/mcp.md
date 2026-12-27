@@ -170,8 +170,9 @@ nennen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt er nach.
 
 1. `save_exam_layout(course, update)` übernimmt `{revision, layout}`. Eine neue Vorlage beginnt
    mit Revision 0. Das Layout enthält `schema_version: 1`, `minuten`, `punkte`, `abschnitte`
-   und `belege`. Je Abschnitt stehen `titel`, `format` (`multiple-choice` oder `freitext`),
-   `anzahl` und `punkte_pro_aufgabe`. Je Beleg stehen `art`, `pfad` für eine Kursdatei oder
+   und `belege`. Je Abschnitt stehen `titel`, `format` (`multiple-choice`, `freitext`, `gemischt` oder `fall`),
+   `anzahl` und entweder `punkte_pro_aufgabe` oder `punkte` als Summe des Abschnitts. Bei `fall` zählt `anzahl` die
+   Fälle, nicht die Unterfragen, und `punkte` ist Pflicht. Je Beleg stehen `art`, `pfad` für eine Kursdatei oder
    `externe_datei` für ein im Client gelesenes Dokument, optional `seite`, `belegt` (Dauer, Punkte und/oder Abschnitte als `dauer`, `punkte`, `abschnitte`) und `nachweis`.
    Zulässige Belegarten sind `altklausur`, `mock-examen`, `lernstrategie` und `vorgabe`.
 2. `save_exam_draft(course, draft)` übernimmt `{revision, aufgaben, titel?}` zur gespeicherten Revision. Jeder Aufruf legt einen weiteren Entwurf an (bis 30, gleiche Aufgaben nur einmal); jeder erscheint als Kachel in der Probeklausur-Übersicht.
@@ -182,6 +183,37 @@ nennen. Für fehlende Zeit-, Punkt- oder Formatangaben fragt er nach.
    Änderungen an Zeit und Punkten gelten ab dem nächsten Start. Ein strukturell passender
    Entwurf bleibt verwendbar. Bei geänderten Formaten oder Anzahlen wird ein passender Entwurf benötigt.
    Layout und Entwurf lassen sich auch als JSON importieren. Das Layout lässt sich exportieren.
+
+### Fälle, Punkteschema und geprüfte Musterlösungen (H74)
+
+Vor dem Erstellen `get_exam_profile(course)` lesen. Es liefert das allgemeine Verfahren und, falls vorhanden, ein
+Kursprofil mit üblichem Aufbau, Stil und Bewertungsregeln. Profile sind übernommen und nicht belegt. Das Layout
+braucht weiterhin einen Beleg aus dem Kurs.
+
+Zusätzliche, optionale Felder eines Entwurfs:
+
+| Feld | Bedeutung |
+| --- | --- |
+| `gruppen` | Fälle: `id`, `kontext`, optional `titel` und `tabellen` (`spalten`, `zeilen`) |
+| `aufgaben[].gruppe_id`, `nummer`, `punkte`, `themen` | Zugehöriger Fall, Anzeige „3a“, eigene Punkte (halbe Schritte), bis zu drei Themen als Vorschlag |
+| `aufgaben[].punkteschema` | Schritte mit `schritt` und `punkte`, Summe = Punkte der Aufgabe. Nur bei Freitext |
+| `aufgaben[].zahl` | Zahlenantwort mit `wert`, `toleranz`, `einheit`. Wird ohne KI verglichen, keine Teilpunkte |
+| `aufgaben[].rechnungen` | `name`, `bezeichnung`, `ausdruck`, `wert`, optional `toleranz`, `einheit`, `ergebnis`. Unterfragen eines Falls dürfen frühere Namen verwenden |
+| `aufgaben[].pruefungen` | Kontrollgleichungen mit `links` und `rechts`, z. B. Bilanzsumme |
+| `ersetzt` | ID eines Entwurfs, der an Ort und Stelle korrigiert wird |
+
+Beim Speichern rechnet StudyHub `rechnungen` und `pruefungen` nach und lehnt den Entwurf bei Abweichungen ab. Der Knopf
+„Lösungen prüfen“ (Kachel, „Verwalten“) lässt die in StudyHub eingestellte KI den Entwurf ohne Musterlösung lösen und
+vergleicht. `read_exam_check(course, draft_id)` liefert die Abweichungen samt Lösungen zur Korrektur. Übereinstimmung
+ist ein Hinweis, kein Beweis. `punkteschema`, `rechnungen`, `pruefungen` und der Wert von `zahl` verlassen die API vor
+der Auswertung nicht.
+
+Bei der Bewertung schlägt die KI Punkte je Schritt vor. StudyHub begrenzt sie auf das Schema und bildet Summe und Urteil.
+Folgefehler zählen nur, wenn vorher im selben Fall etwas falsch war. Volle Punkte über einen Folgefehler gelten als
+„teilweise“, damit die Aufgabe in der Fehlerliste bleibt. Die Fehlerart ist ein Vorschlag der KI und änderbar.
+
+Ein weiterer Kurs braucht nur eine JSON-Datei in `server/features/reader/profile/` (Format: `profiles.Profile`), keinen
+neuen Code. Dort stehen nur Formatregeln, nie Kursmaterial oder Aufgaben.
 
 Beispielauftrag für den KI-Client: „Lies die Altklausur, das Mock-Examen und meine Lernstrategie im
 Kurs. Ermittle Zeit, Gesamtpunkte und Aufgabenabschnitte mit überprüfbaren Quellen. Frage mich, wenn

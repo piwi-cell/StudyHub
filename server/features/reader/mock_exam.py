@@ -7,7 +7,8 @@ from uuid import uuid4
 
 import ai
 import core
-from features.reader import exam_layout, learning, logic, past_exams, task_pool
+from features.reader import exam_layout, grading, learning, logic, past_exams, profiles, task_pool
+from features.reader.resume import Resume
 
 TASK_COUNT = 3
 FILE_NAME = "probeklausuren.json"
@@ -43,7 +44,7 @@ def start_from_layout(data_dir: Path, course: str, config: dict, revision: int, 
         raise ai.AIError("Es fehlt ein belegtes Klausurlayout oder ein passender Entwurf aus dem KI-Client")
     draft = exam_layout.pick(config, draft_id)
     layout = exam_layout.Layout.model_validate(config["layout"])
-    tasks = exam_layout.ordered_tasks(layout, [exam_layout.Task.model_validate(item) for item in draft["aufgaben"]])
+    tasks = exam_layout.tasks_of(config, draft)
     pool = task_pool.draft_tasks(task_pool.course_id(data_dir, course), draft["id"], revision, tasks)
     for task, entry in zip(tasks, pool, strict=True):
         task.update(task_pool.reference(entry.model_dump()))
@@ -146,8 +147,9 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
             core.save_json(file, courses)
         checked = attempt.get("sofortfeedback", {})
         pending = [i for i in range(len(attempt["aufgaben"])) if str(i) not in checked]
-        remainder = _grade({"aufgaben": [attempt["aufgaben"][i] for i in pending],
-                            "antworten": [attempt["antworten"][i] for i in pending]}, provider, model)
+        resume = Resume(data_dir)  # nach einem Abbruch nur Fehlendes nachfragen
+        remainder = _grade(attempt, provider, model, numbers=pending, rules=profiles.grading_rules(course),
+                           resume=resume)
         results = iter(remainder)
         rated = [checked[str(i)] if str(i) in checked else next(results) for i in range(len(attempt["aufgaben"]))]
         with core.locked(file):
@@ -159,6 +161,7 @@ def evaluate(data_dir: Path, course: str, attempt_id: str, provider: str, model:
             attempt["bewertung"] = rated
             core.save_json(file, courses)
             _record_history(data_dir, current_course, attempt)
+            resume.done()
             return attempt
 
 
@@ -185,8 +188,8 @@ def feedback(data_dir: Path, course: str, attempt_id: str, number: int, answer: 
                 raise ai.AIError("Dieser Übungsversuch wurde bereits abgegeben")
             if not answer.strip():
                 raise ai.AIError("Gib zuerst eine Antwort ein oder wähle eine Option")
-            task = attempt["aufgaben"][number]
-        grade, = _grade({"aufgaben": [task], "antworten": [answer]}, provider, model)
+            attempt["antworten"][number] = answer
+        grade, = _grade(attempt, provider, model, numbers=[number], rules=profiles.grading_rules(course))
         with core.locked(file):
             courses = core.load_json(file, {})
             current_course, attempt = _find_attempt(courses, course, attempt_id)
@@ -213,6 +216,7 @@ def _record_feedback(data_dir: Path, course: str, attempt: dict, number: int, gr
     if options:
         selected = set(answer.split(","))
         answer = ", ".join(option for i, option in enumerate(options) if str(i) in selected)
+    item["frage"] = _with_case(task)  # die Fehlerliste zeigt Aufgaben einzeln, der Fall gehört dort dazu
     verdict = {"rueckmeldung": "", "musterantwort": "", **grade}
     logic.record_mistakes(data_dir, path, [item], [verdict], [answer], attempt_id=attempt["id"])
     return True
@@ -259,14 +263,28 @@ def _find_attempt(courses: dict, course: str, attempt_id: str) -> tuple[str, dic
     return course, _attempt(courses, course, attempt_id)
 
 
-def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
-    pairs = list(zip(attempt["aufgaben"], attempt["antworten"], strict=True))
-    answered = [(task, answer) for task, answer in pairs
-                if answer.strip() and not task.get("optionen") and not task.get("original")]
+def _grade(attempt: dict, provider: str, model: str | None, *, numbers: list[int] | None = None,
+           rules: list[str] | None = None, resume: Resume | None = None) -> list[dict]:
+    """Bewertet die Aufgaben `numbers` (sonst alle). Schon geprüfte Unterfragen dienen als Kontext für Folgefehler."""
+    tasks, answers = attempt["aufgaben"], attempt["antworten"]
+    numbers = list(range(len(tasks))) if numbers is None else numbers
+    rubric = [i for i in numbers if tasks[i].get("punkteschema") and answers[i].strip()]
+    simple = [i for i in numbers if i not in rubric]
+    done = dict(zip(simple, _grade_simple([(tasks[i], answers[i]) for i in simple], provider, model), strict=True))
+    if rubric:
+        known = {int(i): grade for i, grade in attempt.get("sofortfeedback", {}).items()} | done
+        done |= grading.rubric_grades(tasks, answers, rubric, known, provider, model, rules or [], resume)
+    return [done[i] for i in numbers]
+
+
+def _grade_simple(pairs: list[tuple[dict, str]], provider: str, model: str | None) -> list[dict]:
+    """Auswahl und Zahlen lokal, Freitext ohne Punkteschema als richtig, teilweise oder falsch."""
+    answered = [(task, answer) for task, answer in pairs if answer.strip() and not task.get("optionen")
+                and not task.get("original") and not task.get("zahl")]
     results = []
     if answered:
         prompt = "\n\n".join(
-            f"<aufgabe>{task['frage']}</aufgabe>\n<antwort>{answer}</antwort>\n"
+            f"<aufgabe>{_with_case(task)}</aufgabe>\n<antwort>{answer}</antwort>\n"
             f"<erwartung>{task.get('loesung', '')}</erwartung>" for task, answer in answered
         )
         prompt += ("\n\nBewerte jede Antwort in der gegebenen Reihenfolge als richtig, teilweise oder falsch. "
@@ -295,6 +313,8 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
                 grade.update(urteil="offen", rueckmeldung=unanswered["rueckmeldung"])
         elif not answer.strip():
             grade = dict(unanswered)
+        elif task.get("zahl"):
+            grade = grading.number_grade(task, answer)
         else:
             grade = dict(next(rated))
         if task.get("loesungsquelle"):
@@ -304,6 +324,10 @@ def _grade(attempt: dict, provider: str, model: str | None) -> list[dict]:
             grade.update(punkte=task["punkte"] * factor, max_punkte=task["punkte"])
         grades.append(grade)
     return grades
+
+
+def _with_case(task: dict) -> str:
+    return f"{grading.case_text(task['gruppe'])}\n\n{task['frage']}" if task.get("gruppe") else task["frage"]
 
 
 def rename_course(data_dir: Path, old: str, new: str) -> None:
@@ -347,7 +371,7 @@ def similar(data_dir, course, ident, index):
         raise ai.AIError("Bitte zuerst die Klausur auswerten")
     source = attempt["aufgaben"][index]
     topics = {t["thema_id"] for t in source.get("themen", [])}
-    years = set(re.findall(r"20[0-9]{2}", source.get("frage", "") + " " + attempt.get("titel", "")))
+    years = set(re.findall(r"20[0-9]{2}", _with_case(source) + " " + attempt.get("titel", "")))
     if not years:
         years = set(re.findall(r"20[0-9]{2}", source.get("klausur_id", "")))
     exams = core.load_json(data_dir / past_exams.FILE_NAME, {}).get(course, {})

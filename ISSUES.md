@@ -754,3 +754,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Knopf „Uni-VPN verbinden“ auf der Startseite, solange der Abgleich pausiert.
 - [x] Am Mac mit dem echten Client geprüft (26.12.): verbinden über StudyHub bei zuvor offenem Cisco-Client, danach Abgleich.
 - [ ] Automatik mit dem echten Client beobachten: Der Abgleich verbindet bei der nächsten Sperre selbst.
+
+
+### H74 · Klausurtrainer: Fälle, Punkteschema, geprüfte Musterlösungen, Kursprofile
+**Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 26.12., Verfahren nach Julians MockExam-Tool
+
+- [x] Aufgaben mit Falltext, Tabellen und Unterfragen mit eigenen Punkten; gleiche Struktur wie Gruppen importierter Altklausuren; ältere Layouts und Entwürfe laufen unverändert.
+- [x] Punkteschema je Schritt mit Teilpunkten, Folgefehlern und vorgeschlagener Fehlerart; Grenzen und Summe rechnet der Server. Zahlenantworten ohne KI.
+- [x] Musterlösungen werden beim Speichern nachgerechnet; unabhängige Zweitlösung auf Knopfdruck, Ergebnis auf der Kachel ohne Lösungen zu verraten.
+- [x] Kursprofile als Daten für Accounting, VWL und Management plus allgemeines Verfahren für jeden anderen Kurs; kein Kursmaterial im Repo.
+- [ ] Mit echter KI am Mac prüfen: Entwurf über Claude Desktop erstellen, prüfen, bearbeiten und Bewertung mit einer Korrektur aus Julians Tool vergleichen.
+- [ ] Später: Themenwahl nach Punktverlust und Rotation aus den gespeicherten Punkten.

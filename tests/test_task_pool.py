@@ -66,7 +66,7 @@ def test_group_and_rename(sample):
     old = save(sample)
     assert all(t["punkte"] is None and not t["loesung"] for t in old)
     assert old[0]["gruppe"]["punkte"] == 9
-    assert past_exams.questions(past_exams.get(DATA, "Test", "test"))[1]["frage"].startswith("Gemeinsamer Fall")
+    assert past_exams.questions(past_exams.get(DATA, "Test", "test"))[1]["gruppe"]["kontext"] == "Gemeinsamer Fall"
     (core.MIRROR_DIR / "Test").rename(core.MIRROR_DIR / "Neu")
     past_exams.rename_course(DATA, "Test", "Neu")
     task_pool.rename_course(DATA, "Test", "Neu")

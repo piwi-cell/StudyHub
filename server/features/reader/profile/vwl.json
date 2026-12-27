@@ -1,0 +1,23 @@
+{
+  "name": "Grundlagen der Volkswirtschaftslehre (GVWL)",
+  "erkennung": ["grundlagendervolkswirtschaftslehre", "gvwl"],
+  "stand": "HWS 2026",
+  "hinweis": "Formatregeln aus Julians MockExam-Tool. Dort wurde nur mit Altklausuren geübt, nie generiert: Entwürfe besonders prüfen.",
+  "aufbau": [
+    "120 Minuten, 30 Teilaufgaben aus Mikro- und Makroökonomie.",
+    "Multiple Choice mit vier Optionen und genau einer richtigen, dazu Rechenaufgaben mit ganzzahligem Ergebnis. Abschnittsformat „gemischt“.",
+    "Zuerst echte Altklausuren üben, sofern sie im Kurs liegen. Entwürfe ergänzen sie nur."
+  ],
+  "aufgaben": [
+    "Rechenergebnisse als zahl mit toleranz 0 und ganzzahligem wert.",
+    "Mehrere Teilaufgaben zu einem gemeinsamen Modell als Fall mit gruppen anlegen.",
+    "Falsche Optionen aus typischen Fehlern ableiten, zum Beispiel Vorzeichen oder verwechselte Kurve."
+  ],
+  "kontrollen": [
+    "Jedes Rechenergebnis ist ganzzahlig und über rechnungen nachgerechnet.",
+    "Bei Multiple Choice ist genau eine Option richtig, auch bei strenger Lesart."
+  ],
+  "bewertung": [
+    "Keine Teilpunkte: Falsche oder leere Antworten ergeben null Punkte."
+  ]
+}
