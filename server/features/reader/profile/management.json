@@ -1,0 +1,33 @@
+{
+  "name": "Strategic and International Management (MAN 301)",
+  "erkennung": ["strategicandinternationalmanagement", "man301"],
+  "stand": "HWS 2026",
+  "hinweis": "Formatregeln aus Julians MockExam-Tool, dort als erster Testlauf gekennzeichnet und noch nicht an einer Originalklausur geprüft.",
+  "aufbau": [
+    "Klausursprache Englisch, 90 Minuten, 90 Punkte, keine Multiple Choice.",
+    "Part I, 45 Punkte, Vorlesungen 1 bis 6: 3 bis 4 voneinander unabhängige Fälle, Stichpunkte sind erlaubt.",
+    "Part II, 45 Punkte, Vorlesungen 7 bis 12: ein durchgehender Fall mit drei Fragen, Antworten in ganzen Sätzen.",
+    "Beide Teile als Abschnitte im Format „fall“ mit punkte 45."
+  ],
+  "aufgaben": [
+    "Falltexte mit 150 bis 400 Wörtern über erfundene Unternehmen, mit konkreten Zahlen und Aussagen zum Zitieren.",
+    "Unterfragen a bis e mit steigender Schwierigkeit.",
+    "Mindestens drei Rechnungen, davon mindestens eine je Teil.",
+    "Je Klausur mindestens eine Aussage, die zu prüfen ist, eine Frage mit Beleg aus dem Fall, ein vollständig anzuwendendes Framework und eine reine Wissensfrage.",
+    "Kein Thema trägt mehr als 20 Prozent der Punkte."
+  ],
+  "kontrollen": [
+    "Jede Anwendungsfrage lässt sich nur mit Angaben aus dem Fall vollständig beantworten.",
+    "Das Punkteschema trennt Konzept und Anwendung auf den Fall in eigene Schritte."
+  ],
+  "bewertung": [
+    "Anwendungsfragen brauchen einen Bezug zum Fall. Reine Theorie ohne Fallbezug erhält nur die Konzeptpunkte, Fehlerart „Anwendung“.",
+    "Ein richtiges Rechenergebnis ohne erkennbaren Rechenweg erhält die halben Punkte.",
+    "Verlangt die Frage ganze Sätze und die Antwort besteht aus Stichpunkten, 0,5 Punkte Abzug für die Aufgabe, Fehlerart „Format“ nur, wenn sonst nichts fehlt.",
+    "Der Operator zählt: Bei „evaluate“ oder „discuss“ gehört ein begründetes Urteil zur vollen Punktzahl."
+  ],
+  "stufen": {
+    "normal": "Framework ist in der Frage genannt, Angaben im Fall sind eindeutig.",
+    "streng": "Framework selbst wählen, widersprüchliche Angaben im Fall abwägen."
+  }
+}

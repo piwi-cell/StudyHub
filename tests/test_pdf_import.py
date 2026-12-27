@@ -199,7 +199,7 @@ def test_shared_case_text_from_an_earlier_page_becomes_a_group(monkeypatch):
     exam = past_exams.get(DATA, "Statistik", result["id"])
     assert len(exam["gruppen"]) == 1 and exam["gruppen"][0]["seiten"] == [1]
     shown = past_exams.questions(exam)[1]
-    assert shown["frage"].startswith(CASE) and "Schließung" in shown["frage"] and shown["seiten"] == [1, 3]
+    assert shown["gruppe"]["kontext"] == CASE and "Schließung" in shown["frage"] and shown["seiten"] == [1, 3]
 
 
 def test_later_chunks_see_the_pages_before(monkeypatch):

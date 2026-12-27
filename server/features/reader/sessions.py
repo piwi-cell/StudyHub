@@ -84,7 +84,8 @@ def search(folder, course, topic, due, limit):
     for key in choose(rows, topic, due)[:limit]:
         task, _, ready, title = rows[key]
         items.append({"ref": key, "klausur": title, "faellig": ready,
-                      **{k: task[k] for k in ("nummer", "seite", "frage", "optionen", "themen")}})
+                      **{k: task[k] for k in ("nummer", "seite", "gruppe", "frage", "optionen", "themen")
+                         if k in task}})
     return {"aufgaben": items}
 
 

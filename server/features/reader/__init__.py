@@ -29,9 +29,11 @@ from features.reader import (
     logic,
     mock_exam,
     past_exams,
+    profiles,
     radar,
     sessions,
     shared_pool,
+    solution_check,
     task_pool,
 )
 
@@ -276,7 +278,7 @@ def get_mock_exam(ctx: FeatureContext, kurs: str) -> dict:
     archive = radar.overview(ctx.data_dir, course)
     return {
         **_exam_response(attempt),
-        "vorlage": template,
+        "vorlage": {**template, "profil": profiles.label(course)},
         "radar": archive,
         "training": sessions.overview(ctx.data_dir, course, archive),
         "altklausuren": past_exams.listing(ctx.data_dir, course),
@@ -342,12 +344,20 @@ def evaluate_mock_exam(ctx: FeatureContext, kurs: str, body: MockExamAnswers) ->
     return _exam_response(attempt)
 
 
+SECRET = {"richtig", "loesung", "loesungsquelle", "punkteschema", "rechnungen", "pruefungen"}
+
+
+def _open_task(task: dict) -> dict:
+    """Aufgabe ohne alles, was die Lösung verrät. Von einer Zahlenantwort bleibt nur die Einheit."""
+    shown = {key: value for key, value in task.items() if key not in SECRET}
+    if "zahl" in shown:
+        shown["zahl"] = {"einheit": shown["zahl"].get("einheit")}
+    return shown
+
+
 def _exam_response(attempt: dict | None) -> dict:
     if attempt:
-        attempt = {**attempt, "aufgaben": [
-            {key: value for key, value in task.items() if key not in {"richtig", "loesung", "loesungsquelle"}}
-            for task in attempt["aufgaben"]
-        ]}
+        attempt = {**attempt, "aufgaben": [_open_task(task) for task in attempt["aufgaben"]]}
     return {"versuch": attempt, "serverzeit": time.time()}
 
 
@@ -370,6 +380,17 @@ def save_exam_draft(ctx: FeatureContext, kurs: str, body: exam_layout.Draft) -> 
     course = deps.require_course(kurs)
     try:
         return exam_layout.save_draft(ctx.data_dir, course, body)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+
+
+@router.post("/api/reader/klausurentwurf/pruefen")
+def check_exam_draft(ctx: FeatureContext, kurs: str, id: str) -> dict:
+    """Unabhängige Zweitlösung durch die KI und Abgleich mit der Musterlösung (dauert bis zu einigen Minuten)."""
+    course = deps.require_course(kurs)
+    provider, model = _ai()
+    try:
+        return solution_check.run(ctx.data_dir, course, id, provider, model)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 

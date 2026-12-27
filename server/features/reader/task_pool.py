@@ -101,7 +101,8 @@ def kind(options, correct):
 
 def draft_tasks(course_id: str, draft_id: str, revision: int, tasks: list[dict]) -> list[Task]:
     return [Task(kurs_id=course_id, klausur_id=draft_id, aufgabe_id=f"{course_id}:{draft_id}:{i}",
-                 revision=1, nummer=str(i), typ=kind(t["optionen"], t["richtig"]), frage=t["frage"],
+                 revision=1, nummer=str(i), typ="rechnung" if t.get("zahl") else kind(t["optionen"], t["richtig"]),
+                 frage=t["frage"], themen=[Topic(thema_id=name, von="ki") for name in t.get("themen", [])],
                  optionen=t["optionen"], punkte=t["punkte"], quelle=Source(art="entwurf", layout_revision=revision),
                  loesung=Key(richtig=t["richtig"], erklaerung=t["loesung"], erklaerung_von="unbekannt",
                              herkunft="entwurf", pruefung="ungeprueft"))

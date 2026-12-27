@@ -1,0 +1,33 @@
+{
+  "name": "Introduction to Financial Accounting (ACC 300)",
+  "erkennung": ["financialaccounting", "acc300"],
+  "stand": "HWS 2026",
+  "hinweis": "Formatregeln aus Julians MockExam-Tool, für StudyHub neu formuliert. Mit dem Mock Exam HWS 2026 verglichen, noch nicht mit einer Originalklausur.",
+  "aufbau": [
+    "Klausursprache Englisch, 90 Minuten, 90 Punkte, ein Punkt entspricht etwa einer Minute.",
+    "Quizteil mit etwa 20 Punkten: 6 bis 8 kurze Aufgaben zu je 2 bis 3 Punkten, Multiple Choice nur, wenn das Original es zeigt (Mock Exam HWS 2026: keine). Abschnittsformat „gemischt“ mit punkte als Summe.",
+    "Danach 3 bis 4 Rechenblöcke als Fälle, mindestens einer mit Abschluss. Income Statement, Balance Sheet und Cash Flow Statement über mehrere Entwürfe abwechseln."
+  ],
+  "aufgaben": [
+    "Die Blöcke sind voneinander unabhängig.",
+    "Ein Statement nur verlangen, wenn alle Posten gegeben oder vorher erarbeitet sind.",
+    "Kein einzelnes Thema trägt mehr als 25 Prozent der Punkte. Ein Block über mehrere Themen darf mehr haben.",
+    "Als Zusatzmaterial (Supplement) gekennzeichnete Folien sind kein Prüfungsstoff."
+  ],
+  "kontrollen": [
+    "Jeder Buchungssatz: Summe Soll gleich Summe Haben.",
+    "Bilanz: Assets gleich Liabilities plus Equity.",
+    "Retained Earnings: Anfangsbestand plus Net Income minus Dividends gleich Endbestand.",
+    "Cash Flow Statement: Summe der drei Bereiche gleich Veränderung der liquiden Mittel.",
+    "Diese Gleichungen als pruefungen eintragen."
+  ],
+  "bewertung": [
+    "Bei Buchungssätzen zählen Konto, Seite und Betrag getrennt, soweit das Punkteschema es vorsieht.",
+    "Vertauschte Soll- und Haben-Seite ist kein Rechenfehler, sondern ein Verständnisfehler."
+  ],
+  "stufen": {
+    "leicht": "Ein Verfahren je Block, alle Angaben direkt verwendbar.",
+    "mittel": "Klausurniveau, einzelne Angaben müssen erst umgerechnet oder zugeordnet werden.",
+    "schwer": "Mehrere Verfahren je Block, dazu nicht benötigte Angaben."
+  }
+}

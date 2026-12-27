@@ -25,7 +25,7 @@ from pydantic import Field, ValidationError, model_validator
 import ai
 import core
 import search_index
-from features.reader import exam_layout, importer, mock_exam, past_exams, task_pool
+from features.reader import exam_layout, grading, importer, mock_exam, past_exams, task_pool
 
 # Eigener Dienst (docs/aufgabenpool.md), ohne Schrägstrich am Ende. Leer = Tab verborgen.
 URL = "https://studyhub-pool.juliuspiwaronas.workers.dev"
@@ -217,7 +217,8 @@ def _key(question: str, options: list[str]) -> str:
 def candidates(data_dir: Path, course: str, shared: list[dict]) -> list[dict]:
     """Eigene Entwürfe und KI-Übungen aus Folien, die noch nicht im Pool sind. Importierte Altklausuren nie."""
     known = {_key(t["frage"], t["optionen"]) for t in shared}
-    rows = [(draft["titel"], task, "") for draft in exam_layout.drafts(exam_layout.get(data_dir, course))
+    rows = [(draft["titel"], task, next(iter(task.get("themen") or []), ""))
+            for draft in exam_layout.drafts(exam_layout.get(data_dir, course))
             for task in draft["aufgaben"]]
     for exam in core.load_json(data_dir / past_exams.FILE_NAME, {}).get(course, {}).values():
         if exam.get("art") == "entwurf":
@@ -228,15 +229,17 @@ def candidates(data_dir: Path, course: str, shared: list[dict]) -> list[dict]:
                                                  "loesung": solution["loesungsweg"]}, topic))
     result = []
     for title, task, topic in rows:
-        if task.get("fall") or task.get("gruppe_id"):
+        if task.get("gruppe") or task.get("gruppe_id"):
             continue  # Unterfragen gehören zu ihrem Fall und lassen sich einzeln nicht lösen
-        options, right = task.get("optionen") or [], task.get("richtig") or []
+        options, right, solution = task.get("optionen") or [], task.get("richtig") or [], task["loesung"]
+        if task.get("zahl"):  # Format 1 kennt keinen Zahlenschlüssel, das Ergebnis steht deshalb in der Lösung
+            solution = grading.number_solution(task)
         key = _key(task["frage"], options)
         if key in known:
             continue
         try:
             content = SharedTask(typ=task_pool.kind(options, right), frage=task["frage"], optionen=options,
-                                 richtig=right, loesung=task["loesung"], thema=topic[:80])
+                                 richtig=right, loesung=solution, thema=topic[:80])
         except ValidationError:
             continue
         known.add(key)

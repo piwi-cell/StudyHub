@@ -92,7 +92,7 @@ def call(method, action="", **kwargs):
 
 def test_share_sends_only_independent_tasks_without_paths(service):
     copied = draft(SLIDE[:-1] + "?", options=(), right=())
-    case = draft("Teilfrage a) zum Fall", fall="f1")
+    case = draft("Teilfrage a) zum Fall", gruppe_id="f1")
     drafts(draft(QUESTION), copied, case)
     offered = call("POST", json={}).json()["teilbar"]
     assert [t["frage"] for t in offered] == [QUESTION, copied["frage"]]
@@ -105,6 +105,19 @@ def test_share_sends_only_independent_tasks_without_paths(service):
     assert sent["inhalt"]["thema"] == "Anleihen"
     assert KURS not in json.dumps(sent)
     assert [t["frage"] for t in result["pool"]["teilbar"]] == [copied["frage"]]  # Geteiltes nicht erneut anbieten
+
+
+def test_draft_details_stay_out_of_the_pool(service):
+    drafts(draft("Wie hoch ist der Barwert der Zahlung?", options=(), right=(), themen=["Barwert"], punkte=4,
+                 zahl={"wert": 1234.5, "einheit": "€", "toleranz": 0.01},
+                 rechnungen=[{"name": "geheim", "ausdruck": "1", "wert": 1}]),
+           draft("Teilfrage b) zum Fall", gruppe={"id": "f1", "kontext": "Fall"}))
+    offered, = call("POST", json={}).json()["teilbar"]  # ohne Lösung, Zahlenschlüssel und Rechnungen
+    assert set(offered) == {"id", "titel", "frage", "typ", "thema"} and offered["thema"] == "Barwert"
+    assert call("POST", "/teilen", json={"ids": [offered["id"]], "eigenstaendig": True}).json()["neu"] == 1
+    sent, = next(b for m, p, b in service.calls if b and "aufgaben" in b)["aufgaben"]
+    assert sent["inhalt"]["loesung"].startswith("1234,5 €. ")
+    assert "geheim" not in json.dumps(sent) and set(sent["inhalt"]) == set(shared_pool.SharedTask.model_fields)
 
 
 def test_share_needs_confirmation_and_readable_material(service):

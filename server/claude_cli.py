@@ -28,6 +28,7 @@ import core
 WORK_DIR = core.APP_DIR / "KI" / "claude-arbeitsordner"  # leer: keine CLAUDE.md, keine Projekt-Hooks
 TIMEOUT = 900  # Sekunden; Kurs-Skills über viele Dokumente dauern
 MAX_STDIN = 9_500_000  # Claude Code nimmt höchstens 10 MB über stdin
+SCHEMA_TURNS = 3  # die Antwort im festen Format braucht manchmal eine zweite Runde (sonst error_max_turns)
 EXPIRED_FILE = core.APP_DIR / "KI" / "claude-anmeldung-abgelaufen"
 PROBE_MODEL = "claude-haiku-5-5"  # günstigster Probeaufruf nach abgelaufener Anmeldung
 STATUS_TTL = 60  # Sekunden, so lange gilt ein geprüfter Anmeldestatus
@@ -107,6 +108,8 @@ def run(prompt: str, system: str, model: str, schema: dict | None = None, read_d
         max_turns: int = 1) -> dict:
     """Eine Anfrage an Claude. read_dirs: Ordner, aus denen Claude Dateien lesen darf (Werkzeug Read).
     Liefert {output, model, tokens_in, tokens_out, cache_read, cache_write, cost_usd_estimate}."""
+    if schema:
+        max_turns = max(max_turns, SCHEMA_TURNS)
     claude = binary()
     if not claude:
         raise CLIError("Claude Code ist nicht installiert (StudyHub-Installer erneut ausführen)")

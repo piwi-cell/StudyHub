@@ -2169,7 +2169,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .fehler-eintrag:first-child { border-top: 0; }
 .fehler-eintrag.ist-erledigt { opacity: .6; }
 .fehler-eintrag p { margin: 0 0 4px; }
-.fehler-frage { font-weight: 600; color: var(--ink); white-space: pre-wrap; }
+.fehler-frage { font-weight: 600; color: var(--ink); white-space: pre-wrap; max-height: 16em; overflow-y: auto; }
 .fehler-eintrag details { margin: 6px 0; }
 .fehler-knoepfe { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
 .fehler-knoepfe .icon-knopf { margin-left: auto; }
@@ -2221,6 +2221,14 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .klausur-aufgabe { display: grid; gap: 10px; }
 .klausur-aufgabe > button, .klausur > button { justify-self: start; }
 .klausur-frage { white-space: pre-wrap; overflow-wrap: anywhere; }
+.klausur-fall { display: grid; gap: 10px; }
+.klausur-fall h3, .klausur-fall p { margin: 0; }
+.klausur-tabelle { overflow-x: auto; }
+.klausur-tabelle table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.klausur-tabelle caption { text-align: left; font-weight: 600; padding-bottom: 4px; }
+.klausur-tabelle th, .klausur-tabelle td { padding: 6px 12px; border-bottom: 1px solid var(--trenner); text-align: left; }
+.klausur-loesung { white-space: pre-wrap; }
+.klausur-schritte { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
 .klausur-optionen { min-width: 0; border: 0; padding: 0; margin: 0; display: grid; gap: 6px; }
 .klausur-option { display: flex; align-items: baseline; gap: 10px; padding: 8px 10px; border: 1px solid var(--trenner);
   border-radius: var(--r-10); cursor: pointer; }

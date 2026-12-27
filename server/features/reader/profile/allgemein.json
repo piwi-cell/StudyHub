@@ -1,0 +1,29 @@
+{
+  "name": "Allgemeines Verfahren",
+  "stand": "2026-12-26",
+  "hinweis": "Gilt für jeden Kurs. Ein Kursprofil geht bei Widersprüchen vor, belegte Kursunterlagen gehen beiden vor.",
+  "ablauf": [
+    "Layout klären: get_exam_layout lesen. Fehlt es, Dauer, Punkte und Aufbau aus einer Altklausur oder einem Mock-Examen des Kurses belegen und mit save_exam_layout speichern. Fehlende Angaben erfragen, nicht schätzen.",
+    "Themenplan: Themen des Kurses mit read_course_context und read_learning_state lesen. Prüfungsrelevante Themen abdecken, Themen mit vielen Fehlern stärker gewichten, zuletzt geprüfte Themen seltener. Kein Thema über ein Viertel der Punkte.",
+    "Quellen lesen: Zu jedem geplanten Thema die Folien und Übungen im Kurs öffnen. Nur Stoff aus dem Kurs prüfen, Aufgaben neu formulieren und keine Originalaufgabe abschreiben.",
+    "Aufgaben schreiben: Gemeinsame Fälle in gruppen (Text, Tabellen), Unterfragen mit gruppe_id, nummer, punkte und themen. Jede benötigte Angabe steht in der Aufgabe.",
+    "Musterlösung schreiben: loesung mit vollständigem Weg, bei Freitext ein punkteschema aus einzeln prüfbaren Schritten. Jede Rechnung in rechnungen, das Endergebnis mit ergebnis = true, Kontrollgleichungen in pruefungen.",
+    "Speichern mit save_exam_draft. StudyHub rechnet nach und meldet Rechenfehler. Diese beheben, nie die Toleranz erhöhen, um eine Meldung zu umgehen.",
+    "Die Person bitten, in StudyHub auf der Kachel unter „Verwalten“ auf „Lösungen prüfen“ zu klicken. Dann löst eine zweite KI den Entwurf ohne Musterlösung.",
+    "Abweichungen mit read_exam_check lesen, selbst nachrechnen und den Entwurf mit ersetzt korrigieren. Mehrdeutige Fragen umformulieren."
+  ],
+  "aufgaben": [
+    "Unterfragen möglichst so stellen, dass ein früher Fehler nicht alle weiteren Punkte kostet.",
+    "Der Operator bestimmt die erwartete Antwort: nennen, berechnen, begründen, beurteilen.",
+    "Zahlen so wählen, dass sie ohne Hilfsmittel rechenbar sind, die in der Klausur nicht erlaubt sind.",
+    "Rundung und Einheit in der Frage nennen."
+  ],
+  "kontrollen": [
+    "Die Punkte je Aufgabe passen zur Bearbeitungszeit.",
+    "Keine Unterfrage verrät die Lösung einer anderen."
+  ],
+  "bewertung": [
+    "Alternative, fachlich richtige Lösungswege erhalten die gleichen Punkte.",
+    "Ein bloßer Ansatz ohne prüfbaren Inhalt ergibt keine Punkte."
+  ]
+}

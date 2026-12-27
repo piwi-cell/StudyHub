@@ -47,7 +47,7 @@ import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 from features.artefakte import logic as artefakte  # noqa: E402
 from features.lernseiten import logic as lernseiten  # noqa: E402
-from features.reader import exam_layout, past_exams  # noqa: E402
+from features.reader import exam_layout, past_exams, profiles, solution_check  # noqa: E402
 from features.reader import logic as reader  # noqa: E402
 
 PROVIDER = "claude-desktop"
@@ -628,6 +628,23 @@ def get_exam_layout(course: Annotated[str, Field(description="Kursname wie in li
     return {"kurs": name, **exam_layout.public(core.APP_DIR / "reader", name)}
 
 
+@mcp.tool(annotations=READ_ONLY)
+def get_exam_profile(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
+    """Vor dem Erstellen einer Probeklausur lesen: Kursprofil (üblicher Aufbau, Stil, Pflichtteile, Bewertung) und der
+    Ablauf vom Themenplan bis zur geprüften Musterlösung. Ohne eigenes Profil gilt das allgemeine Verfahren.
+    Angaben im Profil sind übernommen und nicht belegt: Layout immer an Originalen des Kurses prüfen."""
+    name = _course_name(course)
+    return {"kurs": name, **profiles.guide(name)}
+
+
+@mcp.tool(annotations=READ_ONLY)
+def read_exam_check(course: str, draft_id: str) -> dict:
+    """Entwurf samt Lösungen und Ergebnis der unabhängigen Zweitlösung (in StudyHub „Lösungen prüfen“), um ihn zu
+    korrigieren. Jede Abweichung selbst nachrechnen: Auch die Zweitlösung kann falsch sein. Korrigierte Fassung mit
+    save_exam_draft und `ersetzt` = draft_id speichern. Lösungen der Person nicht ungefragt nennen."""
+    return _package_call(solution_check.details, core.APP_DIR / "reader", _course_name(course), draft_id)
+
+
 @mcp.tool(annotations=WRITE)
 def save_exam_layout(course: str, update: exam_layout.LayoutUpdate) -> dict:
     """Speichert ein quellenbelegtes Layout. Revision aus get_exam_layout verwenden.
@@ -641,7 +658,11 @@ def save_exam_layout(course: str, update: exam_layout.LayoutUpdate) -> dict:
 @mcp.tool(annotations=WRITE)
 def save_exam_draft(course: str, draft: exam_layout.Draft) -> dict:
     """Legt einen extern erstellten, zum aktuellen Layout passenden Probeklausurentwurf ab.
-    Multiple Choice: richtige Optionen als Indizes ab 0. Jede Aufgabe enthält die Lösung bzw. Erwartung.
+    Zuerst get_exam_profile lesen. Multiple Choice: richtige Optionen als Indizes ab 0. Jede Aufgabe enthält die
+    Lösung bzw. Erwartung. Fälle stehen in `gruppen` (Text und Tabellen), Unterfragen verweisen mit `gruppe_id`.
+    Freitext mit `punkteschema` (Schritte, Summe = Punkte der Aufgabe) wird mit Teilpunkten und Folgefehlern bewertet,
+    `zahl` ohne KI verglichen. Rechenschritte in `rechnungen` und `pruefungen` rechnet StudyHub beim Speichern nach und
+    lehnt Entwürfe mit Rechenfehlern ab. `ersetzt` korrigiert einen vorhandenen Entwurf an Ort und Stelle.
     Jeder Aufruf legt einen weiteren Entwurf an (optional `titel`, z. B. „Altklausur 2024“); er erscheint in StudyHub
     als eigene Kachel, ältere Entwürfe bleiben erhalten. Identische Aufgaben werden nicht doppelt gespeichert.
     Der Versuch und sein Timer starten erst, wenn die Person in StudyHub auf „Starten“ klickt."""
@@ -680,7 +701,7 @@ def read_course_context(course: str) -> dict:
         "lernplan": {k: basis.get(k) for k in ("erledigt", "gesamt", "nochmal")},
         "termin": exam_date, "termin_vergangen": bool(exam_date and exam_date < date.today().isoformat()),
         "probeklausur": {"minuten": layout["minuten"], "punkte": layout["punkte"],
-                         "abschnitte": [{"format": s["format"], "anzahl": s["anzahl"]}
+                         "abschnitte": [{k: s[k] for k in ("format", "anzahl", "punkte") if k in s}
                                         for s in layout["abschnitte"]]} if layout else None,
         "letzter_versuch": {"abgegeben": attempt["abgegeben"],
                             "beantwortet": sum(bool(a.strip()) for a in attempt["antworten"]),
