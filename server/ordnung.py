@@ -31,7 +31,7 @@ KLAUSUR = re.compile(r"klausur|\bexams?\b|midterm|probeklausur", re.I)
 ORGA = re.compile(r"deckblatt|raum|zoom|organisat|termin|anmeld|syllabus|modulbeschreibung|semesterplan|"
                   r"taschenrechner|hilfsmittel|pr(?:ü|ue)fungsordnung|informationen zur|wochenplan|auslastung|"
                   r"konzeptsprechstunde", re.I)
-UEBUNG = re.compile(r"tutori|übung|uebung|aufgabe|exercise|tutorial|blatt", re.I)
+UEBUNG = re.compile(r"tutori|übung|uebung|aufgabe|exercise|tutorial|blatt|quiz", re.I)  # Quiz auch im Vorlesungsordner
 VORLESUNG = re.compile(r"vorlesung|folien|skript|lecture|slides|\blec\s?\d|kapitel|chapter", re.I)
 FORMEL = re.compile(r"formelsammlung|spickzettel|merkblatt|cheat ?sheet", re.I)
 FOLDER_ORGA = re.compile(r"informationen zur|organisat|taschenrechner|hilfsmittel", re.I)  # „Ersttermin“ ist keins

@@ -22,9 +22,9 @@ const DATEN = {
       name: "HWS 2026",
       status: "aktuell",
       module: [
-        { id: "fima", name: "Finanzmathematik", fortschritt: 24, info: "12 Karten fällig", zeile: "52 von 217 Einträgen", neu: 3 },
-        { id: "stat1", name: "Statistik I", fortschritt: 41, info: "5 Karten fällig", zeile: "38 von 92 Einträgen", neu: 1 },
-        { id: "mikro", name: "Mikroökonomik", fortschritt: 12, info: "Kapitel 2 wartet", zeile: "9 von 74 Einträgen", neu: 0 },
+        { id: "fima", name: "Finanzmathematik", fortschritt: 24, info: "12 Karten fällig", zeile: "52 von 217 erledigt", neu: 3 },
+        { id: "stat1", name: "Statistik I", fortschritt: 41, info: "5 Karten fällig", zeile: "38 von 92 erledigt", neu: 1 },
+        { id: "mikro", name: "Mikroökonomik", fortschritt: 12, info: "Kapitel 2 wartet", zeile: "9 von 74 erledigt", neu: 0 },
         { id: "winf", name: "Wirtschaftsinformatik", fortschritt: null, info: "Noch nicht gestartet", zeile: "Dokumente importiert", neu: 0 },
       ],
     },

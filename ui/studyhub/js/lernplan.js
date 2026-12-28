@@ -83,14 +83,15 @@ const LERNPLAN = (() => {
     const fehler = stand.fehler ? `<p role="alert">${esc(stand.fehler)}</p>` : "";
     const wissen = `<details><summary>Was über die Klausur bekannt ist</summary>${angaben(p)}</details>
       ${einstellungen(m, p, stand)}`;
-    if (!p.termin) { // ohne Termin gibt es keinen Plan: nur eine Zeile, damit die Dateien oben beginnen
+    const vorbei = p.termin && !p.phasen.length && p.tage < 0;
+    if (!p.termin || vorbei) { // ohne anstehenden Termin gibt es keinen Plan: nur eine Zeile, damit die Dateien oben beginnen
       return `<details class="glas lernplan-karte lernplan-ohne-termin" data-lernplan-kurs="${esc(kurs)}">
-        <summary>${icon("lernplan", 18)} <b>Lernplan</b> <span class="klein">Mit Klausurtermin (oben eintragen) rechnet StudyHub rückwärts.</span></summary>
+        <summary>${icon("lernplan", 18)} <b>Lernplan</b> <span class="klein">${vorbei ? `Die Klausur am ${datum(p.termin)} liegt hinter dir.` : "Mit Klausurtermin (oben eintragen) rechnet StudyHub rückwärts."}</span></summary>
         ${fehler}${wissen}</details>`;
     }
     let koerper;
     if (!p.phasen.length) {
-      koerper = `<p class="klein">${p.tage === 0 ? "Heute ist Klausur." : "Die Klausur am " + datum(p.termin) + " liegt hinter dir."}</p>`;
+      koerper = `<p class="klein">Heute ist Klausur.</p>`;
     } else {
       koerper = `${p.noch_nicht ? `<p class="klein">Der Plan beginnt am ${datum(p.start)} (${p.vorlauf} Tage vor der Klausur).</p>` : ""}
         ${p.verkuerzt ? `<p class="klein">Bis zur Klausur sind es weniger Tage als der Vorlauf (${p.vorlauf}). Der Plan ist verkürzt.</p>` : ""}

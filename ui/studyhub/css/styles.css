@@ -615,7 +615,7 @@ button { font: inherit; color: inherit; }
 .semester-kopf .icon { transition: transform var(--dauer) var(--ease); }
 .semester-kopf[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 
-.modul-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+.modul-name { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; font-size: 14px; }
 .modul-prozent { font-size: var(--gr-klein); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .modul-link.aktiv .modul-prozent { color: var(--gruen-dunkel); }
 
@@ -1839,6 +1839,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   .zf-themen ul { display: flex; overflow-x: auto; gap: 4px; scrollbar-width: none; }
   .zf-themen .thema-knopf { white-space: nowrap; width: auto; }
   .zf-themen .thema-knopf .zeile-titel { white-space: nowrap; }
+  /* Sehr viele „Weitere Unterlagen“ umbrechen und in der Höhe scrollen statt eine endlose Querzeile zu bilden */
+  .zf-themen .zf-uebrige ul { flex-wrap: wrap; max-height: 40vh; overflow-y: auto; }
+  .zf-themen .zf-uebrige li { min-width: 0; max-width: 100%; }
   .zf-legende { display: none; }
 }
 @media (max-width: 600px) {
@@ -2287,7 +2290,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 #startguide li::marker { color: var(--gruen); font-weight: 700; }
 .guide-kopf, .guide-weg { display: flex; align-items: center; gap: 12px; justify-content: space-between; }
 .guide-kopf { flex-wrap: wrap; }
-.guide-weg { width: 100%; padding: 15px 10px; text-align: left; border-top: 1px solid var(--trenner); color: var(--gruen); }
+.guide-weg { width: 100%; padding: 15px 10px; text-align: left; background: transparent; border: 0;
+  border-top: 1px solid var(--trenner); color: var(--gruen); }
 .guide-weg span { flex: 1; color: var(--ink); }
 .guide-weg small { display: block; margin-top: 4px; color: var(--muted); font-size: 13px; }
 .guide-weg:hover, .guide-weg:focus-visible { background: var(--glas); }
