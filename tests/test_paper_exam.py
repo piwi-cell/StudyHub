@@ -513,10 +513,22 @@ def test_unreadable_pdf_and_missing_permission(desk, downloads, monkeypatch):
     assert not paper.watches_downloads(DATA)
 
 
-@pytest.mark.parametrize(("changes", "suspicious"), [([3, 40], True), ([3, 400], False), ([3, None], False)])
+@pytest.mark.parametrize(("changes", "suspicious"), [([0, 10], True), ([0, 32], False), ([0, None], False)])
 def test_resaved_blank_sheet_only_warns(desk, monkeypatch, changes, suspicious):
     attempt = _start(desk)
     values = iter(changes)
-    monkeypatch.setattr(page_images, "changed_pixels", lambda image, page: next(values))
+    monkeypatch.setattr(page_images, "new_ink", lambda image, page: next(values))
     sent = _hand_in(desk, attempt)
     assert sent.status_code == 200 and sent.json()["versuch"]["papier"]["abgabe"]["leer"] is suspicious
+
+
+def test_only_ink_on_free_paper_counts():
+    width, blank = 20, bytearray([255] * 400)
+    blank[100:120] = bytes(20)  # gedruckte Linie in Zeile 5
+    shifted = bytearray(blank)
+    shifted[120:140] = bytes([120] * 20)  # neu gerastert: Linie franst in Zeile 6 aus
+    assert page_images.count_ink(shifted, blank, width) == 0
+    pencil = bytearray(blank)
+    pencil[305:315] = bytes([190] * 10)  # dünner Bleistift in Zeile 15
+    pencil[0] = 0  # Ecke der Seite
+    assert page_images.count_ink(pencil, blank, width) == 11

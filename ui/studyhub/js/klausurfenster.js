@@ -456,10 +456,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   // Lesen oder Bewerten läuft auf dem Server weiter, auch wenn das Fenster zwischendurch zu war
   setInterval(() => { if (!arbeit && stand?.arbeitet && phase() !== "ergebnis") laden(); }, 3000);
   // Beim Schreiben nachsehen, ob die beschriebene Fassung im Austauschordner oder in „Downloads“ angekommen ist
-  const nachsehen = () => { if (stand && !arbeit && !document.hidden && phase() === "schreiben" && (stand.versuch.papier.geteilt || stand.airdrop)) laden(); };
-  setInterval(nachsehen, 5000);
+  const nachsehen = () => { if (stand && !arbeit && phase() === "schreiben" && (stand.versuch.papier.geteilt || stand.airdrop)) laden(); };
+  setInterval(() => { if (!document.hidden) nachsehen(); }, 5000);
   window.addEventListener("focus", nachsehen); // zurück vom Finder: nicht erst auf die nächste Runde warten
-  document.addEventListener("visibilitychange", nachsehen);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) nachsehen(); });
   api(adresse("/wege")).then((w) => { wege = w; zeichnen(); }).catch(() => {});
   laden();
 })();

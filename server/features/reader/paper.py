@@ -32,7 +32,7 @@ MAX_PAGES = 60
 MAX_BYTES = 100_000_000
 MAX_CHECKED = 20  # neueste PDFs in „Downloads“, deren Text nach der Kennung durchsucht wird
 CHECKED_PAGES = 3
-BLANK_PIXELS = 40  # so viele deutlich andere Punkte je Seite gelten noch als leer
+BLANK_PIXELS = 10  # so viele neue Punkte je Seite gelten noch als leer (siehe page_images.new_ink)
 TEXTS = {
     "de": {"minuten": "Bearbeitungszeit", "min": "Minuten", "punkte": "Punkte", "name": "Name", "datum": "Datum",
            "aufgabe": "Aufgabe", "abschnitt": "Abschnitt", "erreicht": "Erreicht", "summe": "Summe",
@@ -455,8 +455,8 @@ def _looks_blank(images: list[bytes], empty: list[bytes]) -> bool:
     deshalb warnt das Fenster und lehnt nicht ab."""
     if len(images) != len(empty):
         return False
-    changes = (page_images.changed_pixels(image, page) for image, page in zip(images, empty, strict=True))
-    return all(change is not None and change <= BLANK_PIXELS for change in changes)
+    ink = (page_images.new_ink(image, page) for image, page in zip(images, empty, strict=True))
+    return all(points is not None and points <= BLANK_PIXELS for points in ink)
 
 
 def fields(data_dir: Path, attempt_id: str) -> list[dict]:

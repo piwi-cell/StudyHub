@@ -65,5 +65,5 @@ def test_pen_strokes_stand_out_from_the_empty_page(tmp_path):
     for name, writer in (("leer.pdf", empty), ("stift.pdf", inked)):
         writer.write(tmp_path / name)
         pages += page_images.pdf_pages(tmp_path / name)[1]
-    assert page_images.changed_pixels(pages[0], pages[0]) == 0
-    assert page_images.changed_pixels(pages[0], pages[1]) > 500
+    assert page_images.new_ink(pages[0], pages[0]) == 0
+    assert page_images.new_ink(pages[1], pages[0]) > 500

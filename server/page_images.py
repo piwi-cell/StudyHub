@@ -122,16 +122,25 @@ def photo(file: Path, edge: int = PAGE_EDGE) -> bytes:
     return _jpeg(quartz, image)
 
 
-def changed_pixels(image: bytes, other: bytes, width: int = 784, contrast: int = 80) -> int | None:
-    """Wie viele Punkte zweier Seitenbilder sich deutlich unterscheiden. Neu gesicherte PDFs weichen nur an den Rändern
-    der Buchstaben schwach ab, Stiftstriche deutlich. None ohne Quartz oder bei anderem Seitenformat."""
+def new_ink(image: bytes, empty: bytes, width: int = 784) -> int | None:
+    """Punkte, die gegenüber der leeren Seite dunkler geworden sind, wo vorher weit und breit nichts gedruckt war.
+    Neu gesicherte oder gerasterte PDFs weichen nur an gedruckten Rändern ab, auch dünner Bleistift dagegen auf freier
+    Fläche. None ohne Quartz oder bei anderem Seitenformat."""
     quartz = _quartz()
     if quartz is None:
         return None
-    first, second = (_gray(quartz, data, width) for data in (image, other))
-    if not first or not second or len(first) != len(second):
+    pixels, blank = (_gray(quartz, data, width) for data in (image, empty))
+    if not pixels or not blank or len(pixels) != len(blank):
         return None
-    return sum(abs(a - b) > contrast for a, b in zip(first, second, strict=True))
+    return count_ink(pixels, blank, width)
+
+
+def count_ink(pixels: bytearray, blank: bytearray, width: int) -> int:
+    """Schwellen am Mac gemessen: leere Seiten 0 Punkte, ein dünnes kleines Kreuz ab 32."""
+    pairs = enumerate(zip(pixels, blank, strict=True))
+    darker = [i for i, (now, before) in pairs if before > 200 and before - now > 40]
+    return sum(all(min(blank[max(0, i + row * width - 2):i + row * width + 3], default=255) >= 150
+                   for row in range(-2, 3) if i + row * width >= 0) for i in darker)
 
 
 def _gray(quartz, data: bytes, width: int) -> bytearray | None:
