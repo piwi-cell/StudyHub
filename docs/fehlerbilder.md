@@ -357,6 +357,10 @@ bleiben die Zeitknöpfe ausgeblendet. Nach einem geänderten Import die betroffe
 Die App braucht einmalig einen Installer mit Update-Unterstützung. Die Versionsfolge steht
 in SEQUENCE.txt. Ohne gültige Drive-Berechtigung und signierte Metadaten gibt es keinen
 Installationsknopf. Ein Abgleich oder eine zeitgesteuerte Prüfung blockiert den Neustart.
+Bis Version 1.2.78 bot die Karte auch ohne neue Fassung ein Update ohne Versionsnummer an
+(„StudyHub ist verfügbar“); der Klick endete mit „Installation abgebrochen“, im Protokoll
+`App-Update: ValueError`. Die Installation war dabei unversehrt (H77). Seitdem nennt die Karte
+den Grund, das Protokoll zusätzlich die fehlgeschlagene Prüfung.
 Das Installationsprotokoll und die letzte Programmversion liegen unter
 `~/Library/Application Support/StudyHub/Update-*/`. Der Lernordner bleibt getrennt.
 
@@ -405,7 +409,7 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
   Auswerten oder in der Übersicht „Verwerfen“. Verworfene Versuche zählen nicht in der Rangliste.
 - „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.
 
-### Tab „Fragen“ im Reader fehlt oder antwortet zur falschen Seite (H77)
+### Tab „Fragen“ im Reader fehlt oder antwortet zur falschen Seite (H78)
 - **Tab fehlt:** Der Baustein „Chat mit Claude“ ist aus (Einstellungen › Bausteine) oder in diesem Fach abgeschaltet (Tab „+“ im Kurs).
 - **Antwort passt nicht zur Seite:** Es gilt die Seitenzahl im Feld über dem Gespräch, nicht die Stelle, an die in der PDF gescrollt wurde. Gemeint
   ist die Seite der PDF; die auf der Folie gedruckte Nummer kann abweichen.
