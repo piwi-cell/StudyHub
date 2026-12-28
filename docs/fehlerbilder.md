@@ -357,6 +357,10 @@ bleiben die Zeitknöpfe ausgeblendet. Nach einem geänderten Import die betroffe
 Die App braucht einmalig einen Installer mit Update-Unterstützung. Die Versionsfolge steht
 in SEQUENCE.txt. Ohne gültige Drive-Berechtigung und signierte Metadaten gibt es keinen
 Installationsknopf. Ein Abgleich oder eine zeitgesteuerte Prüfung blockiert den Neustart.
+Bis Version 1.2.78 bot die Karte auch ohne neue Fassung ein Update ohne Versionsnummer an
+(„StudyHub ist verfügbar“); der Klick endete mit „Installation abgebrochen“, im Protokoll
+`App-Update: ValueError`. Die Installation war dabei unversehrt (H77). Seitdem nennt die Karte
+den Grund, das Protokoll zusätzlich die fehlgeschlagene Prüfung.
 Das Installationsprotokoll und die letzte Programmversion liegen unter
 `~/Library/Application Support/StudyHub/Update-*/`. Der Lernordner bleibt getrennt.
 
