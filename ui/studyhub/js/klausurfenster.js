@@ -121,13 +121,18 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
           ${stand.versuch.papier.geteilt ? `<p class="klein">Liegt in <b>${esc(stand.ordner)}</b>. Öffne die Datei auf dem iPad in „Dateien“ und
             schreibe hinein, oder importiere sie in deine Notiz-App und exportiere sie danach als PDF in diesen Ordner. Lass
             <b>${esc(stand.versuch.papier.code)}</b> im Dateinamen stehen.</p>`
-            : `<p class="klein">${stand.ordner ? `„Aufs iPad legen“ kopiert den Bogen nach <b>${esc(stand.ordner)}</b>.` : "Kein iCloud Drive gefunden. Wähle einen Ordner, den dein Tablet auch sieht."}</p>`}
+            : `<p class="klein">${stand.ordner ? `„Aufs iPad legen“ kopiert den Bogen nach <b>${esc(stand.ordner)}</b>.` : "Kein iCloud Drive gefunden. Wähle einen Ordner, den dein Tablet auch sieht, oder öffne den Bogen zum Drucken und schicke ihn in der Vorschau über „Teilen“ per AirDrop ans iPad."}</p>`}
           <button type="button" class="kf-link" data-weg="ordner">Anderen Ordner wählen</button></section>
         <section><h2>2. Abgeben</h2>
-          ${fund ? `<div class="kf-fund"><p><b>Beschriebene Klausur gefunden</b><br><span class="klein">Zuletzt geändert um
+          ${fund ? `<div class="kf-fund"><p><b>Deine Klausur ist da</b><br><span class="klein">„${esc(fund.name)}“ in ${esc(fund.ordner)}, zuletzt geändert um
             ${new Date(fund.zeit * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr</span></p>
             <button type="button" class="pille" data-kf="gefunden">Diese abgeben</button></div>` : ""}
-          ${zone("Fertig? Gib deine bearbeitete Klausur hier ab.")}</section>
+          ${zone("Fertig? Gib deine bearbeitete Klausur hier ab.")}
+          ${stand.airdrop ? `<p class="klein"><b>Vom iPad per AirDrop:</b> In der Notiz-App als PDF exportieren, AirDrop wählen und an diesen Mac
+              senden. StudyHub findet sie in „Downloads“ und fragt hier, ob du sie abgeben willst.</p>
+            <button type="button" class="kf-link" data-weg="airdrop-aus">„Downloads“ nicht mehr durchsuchen</button>`
+            : `<button type="button" class="knopf-hell" data-weg="airdrop">Vom iPad per AirDrop abgeben</button>
+            <p class="klein">StudyHub sucht deine Klausur dann von selbst in „Downloads“. macOS fragt dafür einmal um Erlaubnis.</p>`}</section>
         <button type="button" class="kf-link" data-kf="verwerfen">Klausur verwerfen</button>
       </aside>`;
   }
@@ -141,7 +146,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   function abgegeben() {
     const a = stand.versuch.papier.abgabe;
     return `<section class="kf-pruefen"><header><div><h2>Ist alles da?</h2>
-        <p>${a.seiten} ${a.seiten === 1 ? "Seite" : "Seiten"} aus „${esc(a.name)}“. Prüfe, ob deine Schrift auf jeder Seite zu sehen ist. Die Reihenfolge ist egal.</p></div>
+        <p>${a.seiten} ${a.seiten === 1 ? "Seite" : "Seiten"} aus „${esc(a.name)}“. Prüfe, ob deine Schrift auf jeder Seite zu sehen ist. Die Reihenfolge ist egal.</p>
+        ${a.leer ? '<p class="kf-warnung">Hier ist kaum Schrift zu sehen. Ist das der leere Bogen? Exportiere dann die beschriebene Fassung in deiner Notiz-App neu und gib sie unten noch einmal ab.</p>' : ""}</div>
         <button type="button" class="pille" data-kf="lesen">Handschrift lesen</button></header>
       <div class="kf-raster">${Array.from({ length: a.seiten }, (_, n) => `<figure>${seite(n + 1)}<figcaption>${n + 1}</figcaption></figure>`).join("")}</div>
       <details><summary>Etwas fehlt oder falsche Datei</summary>${zone("Neue Fassung abgeben. Sie ersetzt die bisherige.")}</details></section>`;
@@ -228,7 +234,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     uhr();
     // Nur neu aufbauen, wenn sich etwas Sichtbares ändert: Der Bogen soll beim Lesen nicht zurückspringen
     const laeuft = arbeit || (stand.arbeitet && p !== "ergebnis" && v?.papier ? (v.abgegeben ? "bewerten" : "lesen") : "");
-    const bild = JSON.stringify([p, laeuft, v?.id, v?.papier?.abgabe, v?.papier?.lesung?.zeit, v?.papier?.geteilt, stand.gefunden, stand.ordner, beginn(), wege, stand.ergebnis?.verdeckt]);
+    const bild = JSON.stringify([p, laeuft, v?.id, v?.papier?.abgabe, v?.papier?.lesung?.zeit, v?.papier?.geteilt, stand.airdrop, stand.gefunden, stand.ordner, beginn(), wege, stand.ergebnis?.verdeckt]);
     if (bild === gezeigt) return;
     const seitenwechsel = JSON.parse(gezeigt || "[]")[0] !== p || JSON.parse(gezeigt || "[]")[1] !== laeuft;
     gezeigt = bild;
@@ -449,8 +455,11 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   setInterval(uhr, 250);
   // Lesen oder Bewerten läuft auf dem Server weiter, auch wenn das Fenster zwischendurch zu war
   setInterval(() => { if (!arbeit && stand?.arbeitet && phase() !== "ergebnis") laden(); }, 3000);
-  // Beim Schreiben nachsehen, ob die beschriebene Fassung im Austauschordner angekommen ist
-  setInterval(() => { if (!arbeit && !document.hidden && phase() === "schreiben" && stand.versuch.papier.geteilt) laden(); }, 5000);
+  // Beim Schreiben nachsehen, ob die beschriebene Fassung im Austauschordner oder in „Downloads“ angekommen ist
+  const nachsehen = () => { if (stand && !arbeit && phase() === "schreiben" && (stand.versuch.papier.geteilt || stand.airdrop)) laden(); };
+  setInterval(() => { if (!document.hidden) nachsehen(); }, 5000);
+  window.addEventListener("focus", nachsehen); // zurück vom Finder: nicht erst auf die nächste Runde warten
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) nachsehen(); });
   api(adresse("/wege")).then((w) => { wege = w; zeichnen(); }).catch(() => {});
   laden();
 })();

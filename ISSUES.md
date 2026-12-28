@@ -794,6 +794,17 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
 
 
+### H76 · Klausur vom iPad per AirDrop abgeben
+**Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 27.12.
+
+- [x] Nach einmaligem Einschalten sucht das Klausurfenster in „Downloads“ und fragt vor der Abgabe nach. Kein Cloud-Dienst nötig.
+- [x] Erkannt wird die Kennung `SH-…` im Dateinamen oder im gedruckten Text der PDF, nie der leere Bogen selbst.
+- [x] Fehlende macOS-Erlaubnis wird mit dem Weg in die Systemeinstellungen gemeldet.
+- [ ] Am Mac prüfen: Erlaubnisfrage. Mit echtem iPad: Export aus GoodNotes und „Dateien“.
+- [ ] Später: QR-Code je Seite, damit auch Fotos und Exporte ohne Textebene erkannt werden.
+
+
+
 ### H77 · Update-Karte nur bei echtem Update, Abbruch mit Grund
 **Branch:** `claude/project-thread-filyge` · Befund Michael 28.12.: „ich kann nicht updaten“
 
