@@ -20,6 +20,8 @@ const EINSTELLUNGEN = {
   umbenennen: null, // Kurs-Titel, der gerade umbenannt wird
   ecoreps: null, // Antwort von /api/ecoreps
   bausteine: null, // Liste aus /api/features (Katalog)
+  protokoll: null, // Zeilen aus /api/log
+  zumProtokoll: false, // einmal zum Protokoll springen (Knopf auf der Startseite)
 };
 
 const KI_NAMEN = { "claude-abo": "Claude (Abo)", claude: "Claude (API-Key)", openai: "ChatGPT", gemini: "Gemini", gemma: "Gemma" };
@@ -35,9 +37,10 @@ async function einstellungenLaden() {
   if (EINSTELLUNGEN.laedt) return;
   EINSTELLUNGEN.laedt = true;
   try {
-    const [settings, providers, kurse, nutzung, ecoreps, katalog] = await Promise.all([api("/api/settings"), api("/api/ai/providers"),
+    const [settings, providers, kurse, nutzung, ecoreps, katalog, log] = await Promise.all([api("/api/settings"), api("/api/ai/providers"),
       api("/api/courses"), api("/api/ai/usage").catch(() => null), api("/api/ecoreps").catch(() => null),
-      api("/api/features").catch(() => null)]);
+      api("/api/features").catch(() => null), api("/api/log").catch(() => null)]);
+    EINSTELLUNGEN.protokoll = log?.lines || null;
     Object.assign(EINSTELLUNGEN, { settings, providers, kurse, nutzung, ecoreps, bausteine: katalog?.features || null, fehler: null });
     if (ecoreps?.laeuft) ecorepsBeobachten();
   } catch (fehler) {
@@ -45,7 +48,36 @@ async function einstellungenLaden() {
   }
   EINSTELLUNGEN.laedt = false;
   neuZeichnen();
+  zumProtokollSpringen();
 }
+
+// Protokoll der letzten Ereignisse, neueste zuerst; Fehlerzeilen hervorgehoben
+const PROTOKOLL_FEHLER = /fehler|fehlgeschlagen|abgelehnt|nicht erreichbar|nicht kopiert|nicht aktualisiert|traceback|error/i;
+
+function protokollKarte() {
+  const zeilen = EINSTELLUNGEN.protokoll;
+  if (!zeilen) return "";
+  const liste = zeilen.slice().reverse()
+    .map((z) => `<span${PROTOKOLL_FEHLER.test(z) ? ' class="protokoll-fehler"' : ""}>${esc(z)}</span>`).join("\n");
+  return karte("Protokoll", "dokument", `
+    <details class="protokoll"><summary>Letzte Ereignisse anzeigen</summary>
+      ${zeilen.length ? `<pre>${liste}</pre>` : '<p class="klein">Noch keine Einträge.</p>'}
+    </details>`, "Was Abgleich und Hintergrundaufgaben zuletzt gemeldet haben, neueste Einträge oben.");
+}
+
+function zumProtokollSpringen() {
+  const el = EINSTELLUNGEN.zumProtokoll && document.querySelector("details.protokoll");
+  if (!el) return;
+  EINSTELLUNGEN.zumProtokoll = false;
+  el.open = true;
+  setTimeout(() => el.scrollIntoView({ block: "center" }), 0); // nach dem Verteilen der Spalten
+}
+
+EINSTELLUNGEN.protokollZeigen = function () {
+  EINSTELLUNGEN.zumProtokoll = true;
+  EINSTELLUNGEN.settings = null; // frisch laden, sonst fehlt der letzte Fehler
+  location.hash = "#/einstellungen";
+};
 
 // Gemeinsamer Rahmen: ohne App ein Hinweis, beim ersten Öffnen kurz „Lade …“
 function rahmen(titel, unterzeile, inhalt) {
@@ -276,7 +308,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
         '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}`);
 
-    return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}</div>`;
+    return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}${protokollKarte()}</div>`;
   });
 };
 
@@ -462,17 +494,12 @@ function ecorepsBeobachten() {
   }, 2000);
 }
 
-// Neu zeichnen, ohne Eingaben zu verlieren: Solange ein Textfeld den Fokus hat, wartet der Fortschritt
-// (sonst schlösse die Vorschlagsliste und der Cursor spränge raus); sonst bleiben getippte Werte stehen.
+// Solange ein Textfeld den Fokus hat, wartet der Fortschritt (sonst schlösse die Vorschlagsliste).
+// Getippte Werte bleiben beim Neuzeichnen ohnehin stehen (eingaben.js).
 function neuZeichnenMitEingaben() {
   const aktiv = document.activeElement;
   if (aktiv?.matches?.("input:not([type=hidden]):not([type=checkbox]), textarea, select")) return;
-  const werte = new Map([...document.querySelectorAll("input.tutor-feld[aria-label]")].map((f) => [f.getAttribute("aria-label"), f.value]));
   neuZeichnen();
-  for (const f of document.querySelectorAll("input.tutor-feld[aria-label]")) {
-    const wert = werte.get(f.getAttribute("aria-label"));
-    if (wert !== undefined) f.value = wert;
-  }
 }
 
 async function ecorepsAktion(pfad, optionen, meldung) {
@@ -754,6 +781,8 @@ document.addEventListener("submit", async (e) => {
       }
       break;
     case "einst-zugang": {
+      const eingaben = EINGABEN.festhalten(form); // nach einem Fehler nicht alles neu tippen
+      let fehlgeschlagen = false;
       EINSTELLUNGEN.busy = "account";
       neuZeichnen();
       try {
@@ -763,10 +792,12 @@ document.addEventListener("submit", async (e) => {
         if (form.dataset.weiter) EINRICHTUNG.schritt = Number(form.dataset.weiter); // in der Einrichtung: weiter zu „Kurse“
         await kurseNeuLaden();
       } catch (fehler) {
+        fehlgeschlagen = true;
         zeigeToast(fehler.message);
       }
       EINSTELLUNGEN.busy = "";
       neuZeichnen();
+      if (fehlgeschlagen) eingaben();
       break;
     }
     case "einst-eco-kurs":
@@ -821,7 +852,4 @@ new MutationObserver(() => {
   const raster = document.querySelector(".einst-raster:not(.verteilt)");
   if (raster) einstellungenAusgleichen();
 }).observe(document.getElementById("inhalt"), { childList: true, subtree: true });
-window.addEventListener("resize", () => {
-  const raster = document.querySelector(".einst-raster.verteilt");
-  if (raster) { raster.classList.remove("verteilt"); einstellungenAusgleichen(); }
-});
+window.addEventListener("resize", einstellungenAusgleichen);

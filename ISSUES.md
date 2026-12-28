@@ -792,3 +792,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Offene oder abgelaufene Versuche lassen sich in jedem Modus ohne Wertung verwerfen.
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
+
+### H78 · Holprige Stellen der Oberfläche glätten
+**Branch:** `claude/project-thread-yt2v46` · Wunsch Michael 28.12.
+
+- [x] Getipptes, aufgeklappte Abschnitte und Scrollstand bleiben beim Neuzeichnen erhalten (`js/eingaben.js`).
+- [x] Fehlgeschlagener ILIAS-Abgleich ist sichtbar (Hinweis auf der Startseite, roter Punkt am Knopf); Protokoll unter Einstellungen lesbar.
+- [x] Einstellungen bleiben beim Ändern der Fensterhöhe in Spalten; leere Leiste auf der Startseite entfernt.
+- [x] Lernplan ohne Klausurtermin nur eine Zeile; Zusammenfassung zeigt zuerst Vorlesungen.
+- [x] Schein-Knopf „Karte als falsch melden“ entfernt; Einzahl, Zurück-Pfeil, Überspringen-Symbol, Reader-Name, Tabs im kleinen Fenster.
+- [ ] Am Mac im App-Fenster prüfen.

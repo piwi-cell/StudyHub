@@ -62,7 +62,7 @@ def test_overview_matches_mock_format():
     assert semester == [("HWS 2026", "aktuell"), ("FSS 2026", "abgeschlossen")]
     accounting = daten["semester"][0]["module"][0]
     assert accounting["id"] == "accounting" and accounting["fortschritt"] == 33 and accounting["neu"] == 1
-    assert accounting["zeile"] == "1 von 3 Einträgen" and accounting["info"] == "1 Karten fällig"
+    assert accounting["zeile"] == "1 von 3 erledigt" and accounting["info"] == "1 Karte fällig"
 
     lp = details["accounting"]["lernplan"]
     assert [k["titel"] for k in lp["kapitel"]] == ["Vorlesung"]

@@ -524,6 +524,10 @@ button { font: inherit; color: inherit; }
   background: var(--gruen);
   box-shadow: 0 0 0 4px var(--gruen-hell);
 }
+.sync-status.fehler .sync-punkt { background: var(--warn-text); box-shadow: none; }
+#sync-knopf { position: relative; }
+#sync-knopf.fehler::after { content: ""; position: absolute; top: 4px; right: 4px; width: 9px; height: 9px;
+  border-radius: 50%; background: var(--warn-text); }
 .sync-status.laedt .sync-punkt { animation: pulsieren 1s var(--ease) infinite; }
 #sync-knopf.laedt .icon { animation: drehen .9s linear infinite; }
 
@@ -611,7 +615,7 @@ button { font: inherit; color: inherit; }
 .semester-kopf .icon { transition: transform var(--dauer) var(--ease); }
 .semester-kopf[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 
-.modul-name { flex: 1; font-size: 14px; }
+.modul-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
 .modul-prozent { font-size: var(--gr-klein); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .modul-link.aktiv .modul-prozent { color: var(--gruen-dunkel); }
 
@@ -1608,6 +1612,8 @@ button.ls-quelle:hover { color: var(--gruen-dunkel); background: var(--gruen-hel
   border-radius: var(--r-26);
 }
 .hinweis-leiste b { color: var(--ink); }
+.hinweis-leiste[hidden] { display: none; }
+.hinweis-fehler { box-shadow: inset 4px 0 0 var(--warn-text), var(--schatten-1); }
 
 .leer-karte {
   display: flex;
@@ -1852,6 +1858,12 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 @media (min-width: 601px) {
   /* Tabs brechen in eine zweite Zeile um, statt unsichtbar seitlich abgeschnitten zu werden */
   .tabbar { flex-wrap: wrap; row-gap: 6px; overflow-x: visible; }
+}
+@media (min-width: 601px) and (max-width: 1100px) { /* Tabs sollen auch im kleinsten Fenster in eine Zeile passen */
+  .tabbar { padding-inline: 8px; }
+  .tabbar .tab { padding: 0 8px; font-size: 13px; }
+  .tabbar .tab-trenner { margin-inline: 0; }
+  .tabbar .tab-gruppe-tabs { gap: 0; }
 }
 @media (max-width: 1320px) {
   .sync-status { display: none; } /* Stand steht dann im Tooltip von „Synchronisieren“ */
@@ -2190,6 +2202,12 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .dok-krumen { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-bottom: 4px; }
 .dok-krumen h2 { font-size: 1.35em; }
 .dok-art + .dok-art { margin-top: 20px; }
+.dok-zurueck .icon { transform: rotate(180deg); }
+.zf-uebrige > summary { cursor: pointer; padding: 6px 8px; }
+@media (min-width: 1001px) { /* lange Dateilisten scrollen in der Spalte, die Seite bleibt kurz */
+  .zf-themen { max-height: calc(100vh - 110px); overflow-y: auto; }
+  .zf-themen > * { flex-shrink: 0; }
+}
 .dok-art-titel { font-size: 1.2em; margin-bottom: 4px; }
 
 /* Mehrfachauswahl im Tab „Dokumente“: rund und blau, damit es nicht mit dem Erledigt-Haken (eckig, grün) verwechselt wird */
@@ -2290,6 +2308,13 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Lernplan (js/lernplan.js) */
 .lernplan-karte { padding: 16px 18px; margin-block: 14px; }
+.lernplan-ohne-termin { padding-block: 10px; }
+.lernplan-ohne-termin > summary { cursor: pointer; }
+.lernplan-ohne-termin > summary .icon { vertical-align: -3px; }
+.protokoll > summary { cursor: pointer; }
+.protokoll pre { max-height: 320px; overflow: auto; margin-top: 10px; font-size: 11.5px; line-height: 1.5;
+  white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.protokoll-fehler { color: var(--warn-text); font-weight: 600; }
 .lernplan-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; }
 .lernplan-kopf h2 { display: flex; align-items: center; gap: 8px; margin: 0; }
 .lernplan-hinweis { margin: 8px 0; font-weight: 600; }

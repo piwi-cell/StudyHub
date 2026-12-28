@@ -81,10 +81,15 @@ const LERNPLAN = (() => {
     const kopf = `<header class="lernplan-kopf"><h2>${icon("lernplan", 20)} Lernplan</h2>
       <span class="klein">Strategie: ${esc(p.strategie.quelle)} (${STATUS[p.strategie.status] || p.strategie.status})</span></header>`;
     const fehler = stand.fehler ? `<p role="alert">${esc(stand.fehler)}</p>` : "";
+    const wissen = `<details><summary>Was über die Klausur bekannt ist</summary>${angaben(p)}</details>
+      ${einstellungen(m, p, stand)}`;
+    if (!p.termin) { // ohne Termin gibt es keinen Plan: nur eine Zeile, damit die Dateien oben beginnen
+      return `<details class="glas lernplan-karte lernplan-ohne-termin" data-lernplan-kurs="${esc(kurs)}">
+        <summary>${icon("lernplan", 18)} <b>Lernplan</b> <span class="klein">Mit Klausurtermin (oben eintragen) rechnet StudyHub rückwärts.</span></summary>
+        ${fehler}${wissen}</details>`;
+    }
     let koerper;
-    if (!p.termin) {
-      koerper = '<p class="klein">Trag oben den Klausurtermin ein, dann rechnet StudyHub den Plan rückwärts vom Termin.</p>';
-    } else if (!p.phasen.length) {
+    if (!p.phasen.length) {
       koerper = `<p class="klein">${p.tage === 0 ? "Heute ist Klausur." : "Die Klausur am " + datum(p.termin) + " liegt hinter dir."}</p>`;
     } else {
       koerper = `${p.noch_nicht ? `<p class="klein">Der Plan beginnt am ${datum(p.start)} (${p.vorlauf} Tage vor der Klausur).</p>` : ""}
@@ -93,8 +98,7 @@ const LERNPLAN = (() => {
     }
     return `<section class="glas lernplan-karte" data-lernplan-kurs="${esc(kurs)}">${kopf}
       ${p.hinweis ? `<p class="lernplan-hinweis">${esc(p.hinweis)}</p>` : ""}${fehler}${koerper}
-      <details><summary>Was über die Klausur bekannt ist</summary>${angaben(p)}</details>
-      ${einstellungen(m, p, stand)}</section>`;
+      ${wissen}</section>`;
   }
 
   const kursVon = (el) => el.dataset.kurs;
