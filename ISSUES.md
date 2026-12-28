@@ -792,3 +792,12 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Offene oder abgelaufene Versuche lassen sich in jedem Modus ohne Wertung verwerfen.
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
+
+### H77 · Update-Karte nur bei echtem Update, Abbruch mit Grund
+**Branch:** `claude/project-thread-filyge` · Befund Michael 28.12.: „ich kann nicht updaten“
+
+- [x] Ohne neue Fassung keine Karte auf der Startseite und kein Installationsknopf.
+- [x] Abbruch nennt den Grund (Verbindung, Drive-Zugriff, Prüfung, Speicherplatz), Protokoll ohne Adressen.
+- [x] Neuere Fassung seit der letzten Prüfung: Karte zeigt sie, statt abzubrechen.
+- [x] Zurückgenommenes Update wird nach dem Neustart gemeldet.
+- [ ] Echtes Update am Mac über die Karte installieren.

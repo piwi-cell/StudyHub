@@ -1,6 +1,7 @@
 """Private, signierte Mac-Updates. Keine Download-URL oder Befehle aus dem Frontend."""
 
 import base64
+import errno
 import hashlib
 import json
 import re
@@ -9,9 +10,11 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 import keyring
+from cryptography.exceptions import InvalidSignature
 from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 import app_platform
@@ -28,6 +31,7 @@ LIMIT = 128 * 1024 * 1024
 mutex = threading.Lock()
 latest = {}
 message = ""
+notice = ""
 restart = None
 busy = None
 startup = True
@@ -116,10 +120,48 @@ def state():
         version=f"1.2.{sequence() - 31}",
         auto=pref.get("auto", False),
         later=pref.get("later") == latest.get("build"),
-        update=latest,
+        update=latest or None,  # nie {}: das wäre in JavaScript wahr und die Karte böte ein leeres Update an
         message=message,
+        notice=notice,
         running=mutex.locked(),
     )
+
+
+def reason(error):
+    """Grund eines Abbruchs in Alltagssprache, ohne Adressen oder Zugangsdaten."""
+    if isinstance(error, urllib.error.HTTPError):
+        if error.code in (401, 403, 404):
+            return "Google Drive verweigert den Zugriff. Prüfe die Google-Verbindung in den Einstellungen."
+        return f"Google Drive antwortet mit Fehler {error.code}. Bitte später noch einmal versuchen."
+    if isinstance(error, (urllib.error.URLError, TimeoutError, ConnectionError)):
+        return "Keine Verbindung zu Google Drive. Prüfe das Internet und versuche es noch einmal."
+    if isinstance(error, OSError) and error.errno == errno.ENOSPC:
+        return "Auf dem Mac ist zu wenig Speicherplatz frei."
+    if isinstance(error, (ValueError, KeyError, InvalidSignature, zipfile.BadZipFile)):
+        return "Das geladene Paket hat die Prüfung nicht bestanden. Bitte später noch einmal versuchen."
+    return "Das Paket ließ sich nicht vorbereiten. Details stehen im Protokoll."
+
+
+def log_failure(label, error):
+    """Eigene Prüfungen nennen ihren Namen, alles andere nur Art und Code (Texte könnten Adressen enthalten)."""
+    detail = error.code if isinstance(error, urllib.error.HTTPError) else ""
+    if type(error) is ValueError and str(error) in ("Datei", "Version", "Größe", "Prüfsumme", "Paket"):
+        detail = str(error)
+    core.log(f"{label}: {type(error).__name__} {detail}".rstrip())
+
+
+def failed_update():
+    """Meldung nach einem zurückgenommenen Update: Der Helfer startet die alte Fassung sofort wieder."""
+    file = FOLDER / "update-result"
+    try:
+        fresh = time.time() - file.stat().st_mtime < 600
+        failed = file.read_text(encoding="utf-8").startswith("Update fehlgeschlagen")
+        file.unlink()
+    except OSError:
+        return ""
+    if not (fresh and failed):
+        return ""
+    return f"Das Update ist fehlgeschlagen. Installiert ist weiterhin Version 1.2.{sequence() - 31}."
 
 
 def check(automatic=False, connect=False):
@@ -149,7 +191,7 @@ def check(automatic=False, connect=False):
     except Exception as error:
         latest = {}
         message = "Updateprüfung fehlgeschlagen. Prüfe Internet und Drive-Freigabe."
-        core.log("Updateprüfung: " + type(error).__name__)
+        log_failure("Updateprüfung", error)
     finally:
         startup = False
         mutex.release()
@@ -176,16 +218,18 @@ def install(token, fields):
 
 
 def action(kind, build=""):
-    global message
+    global message, notice
+    global connected, latest
     if not installed():
         return {"enabled": False}
     if kind == "start" and (ROOT / "BUILD.txt").exists():
         # Erst nach dem Laden der Live-Daten bestätigt die Oberfläche den Neustart.
         (FOLDER / "ready").write_text((ROOT / "BUILD.txt").read_text(encoding="utf-8"), encoding="utf-8")
+    # notice hält die Karte auch ohne Update auf der Startseite; jede weitere Aktion räumt sie ab.
+    notice = failed_update() if kind == "start" else ""
     if kind == "connect":
         return check(connect=True)
     if kind == "disconnect" and mutex.acquire(False):
-        global connected, latest
         try:
             if keyring.get_password(update_auth.SERVICE, "drive"):
                 keyring.delete_password(update_auth.SERVICE, "drive")
@@ -207,13 +251,24 @@ def action(kind, build=""):
     elif kind == "install" and mutex.acquire(False):
         try:
             token = access()
+            if not token:
+                connected = False
+                latest = {}
+                notice = message = "Die Google-Verbindung fehlt. Bitte in den Einstellungen neu verbinden."
+                return dict(state(), running=False)
             fields = verify(fetch(token))
-            if fields != latest or build != fields["build"] or int(fields["sequence"]) <= sequence():
-                raise ValueError("Veraltete Auswahl")
-            install(token, fields)
+            if int(fields["sequence"]) <= sequence():
+                latest = {}
+                notice = message = "StudyHub ist aktuell."
+            elif fields != latest or build != fields["build"]:
+                # Seit der letzten Prüfung ist eine neuere Fassung erschienen: erst zeigen, dann installieren.
+                latest = fields
+                message = f"Inzwischen gibt es Version {fields['version']}. Zum Installieren noch einmal klicken."
+            else:
+                install(token, fields)
         except Exception as error:
-            message = "Installation abgebrochen. Bitte erneut nach Updates suchen."
-            core.log("App-Update: " + type(error).__name__)
+            message = "Installation abgebrochen. " + reason(error)
+            log_failure("App-Update", error)
         finally:
             mutex.release()
     return state()

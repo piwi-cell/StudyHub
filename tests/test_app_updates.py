@@ -1,7 +1,12 @@
 import base64
 import hashlib
 import json
+import os
+import shutil
+import subprocess
 import time
+import urllib.error
+from pathlib import Path
 from types import SimpleNamespace
 
 import pytest
@@ -20,6 +25,7 @@ def signed(monkeypatch, tmp_path):
     monkeypatch.setattr(updates, "access", lambda: "demo")
     monkeypatch.setattr(updates, "startup", True)
     monkeypatch.setattr(updates, "message", "")
+    monkeypatch.setattr(updates, "notice", "")
     monkeypatch.setattr(updates, "latest", {})
     monkeypatch.setattr(updates, "FOLDER", tmp_path)
     monkeypatch.setattr(updates, "sequence", lambda: 31)
@@ -148,3 +154,74 @@ def test_wait_for_grading(signed):
     with updates.core.locked(folder / "auswertung-beispiel"):
         assert updates.active_exam()
     assert not updates.active_exam()
+
+
+def test_no_empty_update_offer(signed, monkeypatch):
+    # {} wäre in JavaScript wahr: Die Karte bot allen mit aktueller Fassung ein leeres Update an.
+    monkeypatch.setattr(updates, "sequence", lambda: 32)
+    state = updates.action("check")
+    assert state["update"] is None
+    assert state["message"] == "StudyHub ist aktuell."
+
+
+def test_install_when_already_current(signed, monkeypatch):
+    monkeypatch.setattr(updates, "sequence", lambda: 32)
+    monkeypatch.setattr(updates, "install", lambda *a: pytest.fail("Installation"))
+    state = updates.action("install")
+    assert state["update"] is None and state["notice"] == "StudyHub ist aktuell."
+    assert not updates.action("check")["notice"]
+    monkeypatch.setattr(updates, "access", lambda: None)
+    state = updates.action("install")
+    assert not state["connected"] and not state["running"] and "Google-Verbindung" in state["notice"]
+
+
+def test_newer_release_since_check(signed, monkeypatch):
+    called = []
+    monkeypatch.setattr(updates, "install", lambda token, fields: called.append(fields["version"]))
+    monkeypatch.setattr(updates, "latest", dict(build="b" * 40, version="1.2.0"))
+    state = updates.action("install", "b" * 40)
+    assert not called
+    assert state["update"]["version"] == "1.2.1" and "1.2.1" in state["message"]
+    updates.action("install", state["update"]["build"])
+    assert called == ["1.2.1"]
+
+
+def test_install_names_reason(signed, monkeypatch):
+    logs = []
+    monkeypatch.setattr(updates.core, "log", logs.append)
+    monkeypatch.setattr(updates, "busy", lambda: False)
+    monkeypatch.setattr(updates, "restart", lambda: pytest.fail("Neustart"))
+    build = updates.check()["update"]["build"]
+    meta = updates.fetch("demo")
+    monkeypatch.setattr(updates, "fetch", lambda token, download=False: b"falsch" if download else meta)
+    assert "Prüfung nicht bestanden" in updates.action("install", build)["message"]
+    assert logs == ["App-Update: ValueError Prüfsumme"]
+
+    def offline(*args):
+        raise urllib.error.URLError("https://geheim.example")
+
+    monkeypatch.setattr(updates, "fetch", offline)
+    assert "Keine Verbindung" in updates.action("install", build)["message"]
+    assert "geheim" not in str(logs)
+    assert not updates.mutex.locked()
+
+
+def test_failed_update_is_reported_once(signed):
+    file = updates.FOLDER / "update-result"
+    file.write_text("Update fehlgeschlagen. Bitte die Installation prüfen.", encoding="utf-8")
+    assert "fehlgeschlagen" in updates.action("start")["notice"]
+    assert not file.exists() and not updates.action("start")["notice"]
+    file.write_text("Update fehlgeschlagen.", encoding="utf-8")
+    os.utime(file, (0, 0))
+    assert not updates.action("start")["notice"]
+    file.write_text("StudyHub wurde aktualisiert.", encoding="utf-8")
+    assert not updates.action("start")["notice"]
+
+
+def test_update_card():
+    node = shutil.which("node")
+    if not node:
+        pytest.skip("Node.js fehlt")
+    root = Path(__file__).resolve().parent.parent
+    run = subprocess.run([node, "--test", "tests/js/updates.test.cjs"], cwd=root, capture_output=True, text=True)
+    assert run.returncode == 0, run.stdout
