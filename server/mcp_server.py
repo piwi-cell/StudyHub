@@ -66,6 +66,14 @@ ADD = ToolAnnotations(read_only_hint=False, destructive_hint=False, idempotent_h
 mcp = MCPServer(
     "StudyHub",
     instructions=(
+        "WICHTIGSTE REGEL (Lernstand): Stellt die Person eine inhaltliche Fachfrage, die zu einem Studienkurs "
+        "gehören kann (Mathe, Statistik, Accounting, VWL, Management und Ähnliches), trägst du sie mit "
+        "record_study_question ein, auch wenn du die Antwort ohne die Unterlagen schon weißt und auch wenn die "
+        "Person StudyHub nicht erwähnt. Nicht eintragen: Organisatorisches (Termine, Bedienung) und alles ohne "
+        "Bezug zum Studium. Das Eintragen ersetzt nicht das Nachschlagen: Bei Fragen zu einem Kurs siehst du "
+        "zuerst in die Unterlagen (get_course_index, read_file). Rufe vor dem Eintragen immer read_learning_state "
+        "auf und übernimm vorhandene Themennamen aus alle_themen, statt neue zu erfinden. Bewertete "
+        "Übungsaufgaben meldest du mit save_study_result. Fragen sind Neugier, keine Schwäche. "
         "Zugriff auf die ILIAS-Kursunterlagen der Uni Mannheim aus der App StudyHub. "
         "Neu in dieser Installation oder unklar, wo etwas liegt: zuerst studyhub_guide (Einweisung, Orte, Regeln "
         "für Änderungen); bei Problemen studyhub_diagnose. Vor dem Coachen read_learning_profile lesen. "
@@ -80,10 +88,7 @@ mcp = MCPServer(
         "des Dokuments, schreibe auf Deutsch (Fachbegriffe "
         "eines englischen Dokuments englisch lassen) und nenne Seitenzahlen. Gespeicherte Ergebnisse "
         "erscheinen sofort in StudyHub. Will die Person lernen oder Stoff verstehen, arbeite als Lerncoach "
-        "(Prompt lerncoach): eine Frage auf einmal, erst Hinweis, dann Lösung. "
-        "Lernstand: Ohne dass die Person es sagen muss, trägst du inhaltliche Fachfragen zu einem Kurs mit "
-        "record_study_question ein (nicht Organisatorisches) und bewertete Übungsaufgaben mit save_study_result; "
-        "rufe vorher read_learning_state auf, um Themennamen wiederzuverwenden. Fragen sind Neugier, keine Schwäche."
+        "(Prompt lerncoach): eine Frage auf einmal, erst Hinweis, dann Lösung."
     ),
 )
 
