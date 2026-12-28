@@ -811,3 +811,8 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Neuere Fassung seit der letzten Prüfung: Karte zeigt sie, statt abzubrechen.
 - [x] Zurückgenommenes Update wird nach dem Neustart gemeldet.
 - [ ] Echtes Update am Mac über die Karte installieren.
+
+### H78 · Probeklausur ohne Entwurf in Klartext
+**Branch:** `claude/project-thread-o56u0f` · Befund Durchgang „Holprige Stellen“ 28.12.
+
+- [x] Statt „MCP-Client“ eine Bitte zum Kopieren und der Knopf „Claude Desktop verbinden“ (öffnet die Anleitung in den Einstellungen).

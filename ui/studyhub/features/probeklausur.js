@@ -20,6 +20,28 @@ const PROBEKLAUSUR = (() => {
     stand.frist = performance.now() + (antwort.versuch?.ende - antwort.serverzeit) * 1000;
   }
   const ablauf = (stand) => Boolean(stand.versuch?.ende) && !stand.versuch.bewertung && performance.now() >= stand.frist;
+  // Ohne Entwurf erklärt die Seite den Weg in Klartext: verbinden, Bitte kopieren, in Claude einfügen
+  function claudeBitte(kurs, lage, bitte, danach) {
+    const verbinden = typeof LIVE !== "undefined" && !LIVE.sync?.demo;
+    return `<p>${esc(lage)}</p>
+      <blockquote class="klausur-bitte">${esc(bitte)}</blockquote>
+      <p><button type="button" class="pille" data-klausur-bitte="${esc(bitte)}">Bitte kopieren</button>
+        ${verbinden ? '<button type="button" class="knopf-hell" data-claude-verbinden>Claude Desktop verbinden</button>' : ""}</p>
+      <p class="klein">${esc(danach)} Claude Desktop muss dafür einmal mit StudyHub verbunden sein.</p>`;
+  }
+
+  document.addEventListener("click", async (event) => {
+    const knopf = event.target.closest("[data-klausur-bitte]");
+    if (!knopf) return;
+    try {
+      await navigator.clipboard.writeText(knopf.dataset.klausurBitte);
+      zeigeToast("Kopiert. Füge es in Claude Desktop ein");
+    } catch {
+      getSelection().selectAllChildren(knopf.closest("[data-klausur-kurs]").querySelector(".klausur-bitte"));
+      zeigeToast("Mit ⌘C kopieren");
+    }
+  });
+
   // Die Rückfrage steht im Stand: Ein Neuzeichnen zwischen den Klicks setzt sie sonst zurück
   function verwerfen(stand) {
     const v = stand.versuch;
@@ -349,8 +371,11 @@ const PROBEKLAUSUR = (() => {
       ${trainingAnsicht(stand.training, gesperrt)}
       ${layout ? `<p>${layout.minuten} Minuten · ${layout.punkte} Punkte · Layoutversion ${vorlage.revision}</p>
         ${vorlage.profil ? `<p class="klein" title="${esc(vorlage.profil.hinweis)}">Kursprofil: ${esc(vorlage.profil.name)}, Stand ${esc(vorlage.profil.stand)}, nicht belegt</p>` : ""}`
-        : '<p>Für eine neue Probeklausur fehlt in diesem Kurs ein belegtes Klausurlayout. Gib Claude oder einem anderen MCP-Client die Altklausur, das Mock-Examen und deine Lernstrategie. Fehlende Angaben kann der Client bei dir erfragen.</p>'}
-      ${layout && !kacheln.length ? '<p>Das Layout ist bereit. Lass im KI-Client einen dazu passenden Klausurentwurf speichern. Jeder Entwurf erscheint hier als eigene Probeklausur.</p>' : ""}
+        : claudeBitte(kurs, "In diesem Kurs gibt es noch keine Probeklausur. Claude erstellt sie aus einer Altklausur oder Beispielklausur der Uni.",
+          `Lege in StudyHub für den Kurs „${kurs}“ das Klausurlayout und einen Klausurentwurf an. Nutze dafür die Klausur, die ich hier anhänge.`,
+          "Hänge die Klausur an, füge die Bitte ein und beantworte Rückfragen, etwa zur Bearbeitungszeit.")}
+      ${layout && !kacheln.length ? claudeBitte(kurs, "Zeit und Punkte stehen fest, es fehlt noch die Klausur selbst.",
+        `Speichere in StudyHub einen Klausurentwurf für den Kurs „${kurs}“, passend zum Klausurlayout.`, "Füge die Bitte in einen Chat ein.") : ""}
       ${!laufend && kacheln.length ? `<div class="klausur-modus">
         <div class="segment" role="group" aria-label="Übungsmodus">
           <button type="button" class="segment-knopf" data-klausur-modus="papier" aria-pressed="${stand.modus === "papier"}">Papier und iPad</button>

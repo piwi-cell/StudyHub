@@ -2176,7 +2176,9 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 
 /* Probeklausur: Kopfleiste und eingeklappte Werkzeuge */
 .klausur-leiste { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; position: sticky; top: 0; z-index: 2; padding: 8px 0; }
+.claude-hilfe { scroll-margin-top: 90px; }
 .klausur-erweitert { margin-top: 16px; }
+.klausur-bitte { max-width: 46ch; margin: 12px auto; padding: 12px 16px; border-radius: var(--r-14); background: var(--gruen-hell); color: var(--gruen-dunkel); user-select: text; }
 .klausur-erweitert > summary { cursor: pointer; color: var(--muted); }
 .klausur-werkzeug { display: flex; align-items: center; gap: 12px; margin-top: 8px; flex-wrap: wrap; }
 .klausur-werkzeug .knopf-hell { cursor: pointer; }
