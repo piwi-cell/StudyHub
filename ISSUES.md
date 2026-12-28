@@ -792,3 +792,16 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Offene oder abgelaufene Versuche lassen sich in jedem Modus ohne Wertung verwerfen.
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
+
+
+### H77 · Fragen direkt neben der Vorlesung (Tab „Fragen“ im Reader)
+**Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 22.12., Konzept freigegeben 27.12.
+
+- [x] Der Chat zum Dokument steht im Reader als Tab neben „Teste mich“, bleibt gespeichert und kennt die aufgeschlagene Seite.
+- [x] Die Seite geht als Bild mit: Formeln, Grafiken und gescannte PDFs; Fragen und Bewertung unter „Teste mich“ gehen damit auch bei Scans.
+- [x] Allgemeinwissen und stoffunabhängige Lerntipps stehen getrennt von der Antwort, Erfahrungsberichte nur mit hinterlegter Quelle.
+- [x] Fachfragen kommen von selbst in den Lernstand (Nachfrage, Thema vermutet, korrigierbar).
+- [x] Einzelne Fragen ändern, neu stellen und löschen; Seitenangaben springen im Dokument; „Dazu üben“.
+- [x] „Mit Claude besprechen“ nimmt die letzten Fragen und Antworten mit.
+- [ ] Am Mac mit echter KI prüfen: Qualität der Lerntipps, Handschrift und schlechte Scans.
+- [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.

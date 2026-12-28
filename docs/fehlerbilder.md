@@ -404,3 +404,12 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
 - Auswahl „Papier und iPad“ fehlt: In diesem Kurs ist noch ein Versuch offen, auch wenn seine Zeit abgelaufen ist.
   Auswerten oder in der Übersicht „Verwerfen“. Verworfene Versuche zählen nicht in der Rangliste.
 - „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.
+
+### Tab „Fragen“ im Reader fehlt oder antwortet zur falschen Seite (H77)
+- **Tab fehlt:** Der Baustein „Chat mit Claude“ ist aus (Einstellungen › Bausteine) oder in diesem Fach abgeschaltet (Tab „+“ im Kurs).
+- **Antwort passt nicht zur Seite:** Es gilt die Seitenzahl im Feld über dem Gespräch, nicht die Stelle, an die in der PDF gescrollt wurde. Gemeint
+  ist die Seite der PDF; die auf der Folie gedruckte Nummer kann abweichen.
+- **„Dieses Dokument ist gescannt …“:** „Ganzes Dokument“ braucht eine Textfassung. Fragen zu einer einzelnen Seite gehen trotzdem, außer mit
+  Gemma (liest keine Bilder).
+- **„Ohne Bild der Seite beantwortet“:** Die Seite ließ sich nicht als Bild erzeugen; Formeln und Grafiken können in der Antwort fehlen.
+- **Falsches Thema im Lernstand:** Die Zuordnung ist vermutet und unter „Meine Fehler“ › Lernstand änderbar.

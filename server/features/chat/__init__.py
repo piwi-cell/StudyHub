@@ -1,6 +1,7 @@
 """Baustein „Chat mit Claude“: Panel rechts, Fragen zum angesehenen Dokument oder Kurs (Werkzeug).
 
-Fachlogik in logic.py, Endpunkte /api/chat (GET Verlauf, POST Frage, DELETE Verlauf löschen).
+Im Reader steht dasselbe Gespräch als Tab „Fragen“ neben der Vorlesung und kennt die aufgeschlagene Seite.
+Fachlogik in logic.py, Endpunkte /api/chat (GET Verlauf, POST Frage, DELETE Verlauf oder einzelne Frage löschen).
 Daten: APP_DIR/chat/chat.json (Version 1); Version 0 lag in APP_DIR/KI/chat.json.
 """
 
@@ -23,6 +24,8 @@ class ChatRequest(BaseModel):
     kurs: str
     pfad: str | None = None
     text: str = Field(min_length=1, max_length=4000)
+    seite: int | None = Field(default=None, ge=1, le=5000)  # aufgeschlagene Seite, nur mit pfad
+    ersetzt: str = Field(default="", max_length=40)  # Kennung der Frage, die geändert und neu gestellt wird
 
 
 def _target(kurs: str, pfad: str | None) -> tuple[str, Path | None, str | None]:
@@ -63,14 +66,19 @@ def ask(ctx: FeatureContext, body: ChatRequest) -> dict:
     files = [(p, core.nfc(p.relative_to(core.MIRROR_DIR).as_posix())) for p in deps.mirror_files()] if not path else []
     try:
         return logic.ask(ctx.data_dir, course, body.text, files, provider, deps.provider_model(config, provider),
-                         path, relative)
+                         path, relative, body.seite if path else None, body.ersetzt)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 
 
 @router.delete("/api/chat")
-def clear(ctx: FeatureContext, kurs: str, pfad: str | None = None) -> dict:
+def clear(ctx: FeatureContext, kurs: str, pfad: str | None = None, id: str | None = None) -> dict:
+    """Ganzen Verlauf löschen, mit `id` nur diese Frage samt Antwort."""
     course, _, relative = _target(kurs, pfad)
+    if id is not None:
+        if not logic.remove(ctx.data_dir, course, relative, id):
+            raise HTTPException(404, "Diese Frage gibt es nicht mehr")
+        return {"ok": True}
     logic.clear(ctx.data_dir, course, relative)
     return {"ok": True}
 

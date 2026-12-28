@@ -19,6 +19,7 @@ from time import time
 from uuid import uuid4
 
 import core
+import lernfragen
 from features.reader import importer, learning, sessions
 
 FILE = "lernstand.json"
@@ -134,9 +135,12 @@ def record_results(folder: Path, course: str, items: list[dict]) -> None:
 
 
 def record_question(folder: Path, course: str, question: str, topic: str = "", difficulty: str = "",
-                    path: str = "", page: int | None = None, repeat: str = "", reason: str = "") -> dict:
+                    path: str = "", page: int | None = None, repeat: str = "", reason: str = "",
+                    guessed: bool = False) -> dict:
     """Eine normale Frage aus dem Chat: Hinweis (vermutet), kein Beleg für Können oder Nichtkönnen."""
     thema, how = resolve(folder, course, topic, f"{question} {difficulty}")
+    if guessed and thema:  # Thema von der KI nebenbei gewählt: prüfbar unter „vermutete Zuordnungen“
+        how = "vermutet"
     hint = {"id": uuid4().hex[:12], "zeit": time(), "frage": str(question)[:300], "thema": thema, "zuordnung": how,
             "schwierigkeit": str(difficulty)[:300], "pfad": path[:300], "seite": page,
             "wiederholung": repeat if repeat in REPEAT else "", "grund": str(reason)[:200]}
@@ -154,6 +158,24 @@ def record_question(folder: Path, course: str, question: str, topic: str = "", d
                              "grund": hint["grund"] or recall.get(thema, {}).get("grund", "")}
         core.save_json(file, data)
     return hint
+
+
+def forget_question(folder: Path, course: str, ident: str) -> None:
+    """Eintrag einer Frage zurücknehmen (im Tab „Fragen“ gelöscht oder neu gestellt). War sie der einzige Anlass zum
+    Auffrischen ihres Themas, entfällt auch der Vorschlag."""
+    file = folder / FILE
+    with core.locked(file):
+        data = core.load_json(file, {})
+        hints = data.get(course, {}).get("hinweise", [])
+        gone = next((h for h in hints if h["id"] == ident), None)
+        if not gone:
+            return
+        hints.remove(gone)
+        recall = _recall(data, course)
+        entry = recall.get(gone["thema"])
+        if entry and entry["stufe"] == 0 and not any(h["thema"] == gone["thema"] for h in hints):
+            del recall[gone["thema"]]
+        core.save_json(file, data)
 
 
 def _topic_rows(folder: Path, course: str) -> dict:
@@ -270,6 +292,20 @@ def correct(folder: Path, course: str, ident: str, topic: str) -> dict:
 def courses(folder: Path) -> list[str]:
     names = set(core.load_json(folder / learning.FILE, {})) | set(core.load_json(folder / FILE, {}))
     return sorted(names)
+
+
+def register() -> None:
+    """Der Reader führt den Lernstand: Fragen aus dem Chat (Tab „Fragen“) landen hier als „nachgefragt“."""
+    folder = core.APP_DIR / "reader"
+
+    def record(course: str, question: str, topic: str, path: str, page: int | None, repeat: bool) -> str:
+        return record_question(folder, course, question, topic, path=path, page=page,
+                               repeat="sinnvoll" if repeat else "", guessed=True)["id"]
+
+    lernfragen.register(lernfragen.Keeper(
+        active=lambda: bool(core.load_config().get("features", {}).get("reader", {}).get("enabled")),
+        topics=lambda course: known_topics(folder, course), record=record,
+        forget=lambda course, ident: forget_question(folder, course, ident)))
 
 
 def rename_course(folder: Path, old: str, new: str) -> None:

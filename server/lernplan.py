@@ -128,6 +128,11 @@ def settings(course: str, lead: int | None, notes: list[dict]) -> None:
     _update(course, change)
 
 
+def experience(course: str) -> dict | None:
+    """Strategie aus einer hinterlegten Lernstrategie (Kurs, sonst „Allgemein“); None, wenn es keine gibt."""
+    return _load(course).get("strategie") or _load(GLOBAL).get("strategie")
+
+
 def clear_strategy(course: str) -> None:
     _update(course, lambda entry: entry.pop("strategie", None))
 

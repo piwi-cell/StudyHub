@@ -16,7 +16,7 @@ Für uns als Team heißt das, dass jede Lernfunktion einen verständlichen näch
 
 ### Lernen
 
-- **Reader** – PDF und Lernwerkzeuge stehen nebeneinander. „Teste mich“ erzeugt mit KI Fragen zu einer konkreten Seite. „Passende Übung“ sucht eine Aufgabe im vorhandenen Material.
+- **Reader** – PDF und Lernwerkzeuge stehen nebeneinander. Im Tab „Fragen“ antwortet Claude zur aufgeschlagenen Seite, auch bei Formeln, Grafiken und Scans. „Teste mich“ erzeugt mit KI Fragen zu einer konkreten Seite. „Passende Übung“ sucht eine Aufgabe im vorhandenen Material.
 - **Fehlerliste** – Falsche und teilweise richtige Antworten lassen sich mit der zugehörigen Seite wiederfinden. So kannst du die Erklärung gezielt nachlesen.
 - **Karteikarten** – Eigene Karten schreiben, Anki- oder Textdateien importieren und Karten aus Kursmaterial erstellen lassen. Die eigene Bewertung bestimmt, wann die Karte wieder fällig wird.
 - **Lernseiten** – Eine Formelsammlung, ein Glossar oder ein Übungsblatt als eigenen Kurstab anlegen lassen. Aufgaben mit „gekonnt“ oder „nochmal“ markieren. Offene Aufgaben erscheinen unter „Heute dran“.

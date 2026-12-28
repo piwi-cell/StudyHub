@@ -2110,13 +2110,45 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-kopf { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .reader-titel { margin: 0; font-size: var(--gr-ueberschrift); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .reader-knoepfe { display: flex; gap: 8px; flex-shrink: 0; }
-.reader-koerper { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(280px, 360px); gap: 10px; }
+.reader-koerper { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 10px; }
 .reader-seite { min-height: 0; border-radius: var(--r-14); overflow: hidden; background: var(--trenner); }
 .reader-rahmen { display: block; width: 100%; height: 100%; border: 0; }
-.reader-leiste { min-height: 0; overflow: auto; padding: 16px 18px; border-radius: var(--r-20); display: flex; flex-direction: column; gap: 12px;
+.reader-leiste { min-height: 0; overflow: hidden; padding: 16px 18px; border-radius: var(--r-20); display: flex; flex-direction: column; gap: 12px;
   box-shadow: var(--glas-rim), var(--schatten-2); }
 .reader-leiste h3 { display: flex; align-items: center; gap: 8px; margin: 0; }
+.reader-tabs { display: flex; flex-shrink: 0; }
+.reader-tabs .segment-knopf { flex: 1; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.reader-hinweis { margin: -6px 0 0; }
+.reader-tab { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 12px;
+  margin: 0 -18px -16px; padding: 4px 18px 16px; } /* bis an den Rand, damit der Fokusring nicht abgeschnitten wird */
+.reader-tab > * { flex-shrink: 0; }
 .reader-seitenwahl { display: flex; align-items: flex-end; gap: 8px; }
+.reader-leiste > .reader-seitenwahl { align-items: center; }
+.reader-leiste > .reader-seitenwahl label { flex-direction: row; align-items: center; justify-content: center; font-size: 14px; }
+.reader-leiste > .reader-seitenwahl .eingabe { width: 72px; text-align: center; }
+/* Tab „Fragen“ (features/chat.js): Gespräch scrollt, Eingabe bleibt unten stehen */
+.reader-tab[data-zeigt="fragen"] { overflow: hidden; padding: 0; gap: 0; }
+.reader-tab .chat-verlauf { flex: 1; padding: 12px 18px 14px; border-top: 1px solid var(--trenner); }
+.reader-tab .chat-beitrag { max-width: 96%; }
+.chat-verlauf > * { flex-shrink: 0; }
+.chat-bezug { align-self: flex-end; display: flex; align-items: center; gap: 2px; margin-bottom: -6px; font-size: 12px; color: var(--muted); }
+.chat-bezug span { margin-right: 4px; }
+.chat-bezug .icon-knopf { width: 26px; height: 26px; box-shadow: none; background: none; }
+.chat-seite { border: 0; padding: 2px 9px; border-radius: var(--r-pille); background: rgba(var(--tint), .07); font: inherit;
+  font-size: 12px; color: var(--body); cursor: pointer; }
+.chat-seiten li { padding: 0; background: none; }
+.chat-seite:hover { background: var(--gruen-hell); color: var(--gruen-dunkel); }
+.chat-extra { margin-top: 10px; padding: 8px 10px; border-radius: var(--r-10); background: rgba(var(--tint), .05); }
+.chat-extra h4 { margin: 0 0 2px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.chat-extra.chat-tipp { background: var(--sand-bg); }
+.chat-extra.chat-tipp h4 { color: var(--sand-text); }
+.chat-extra blockquote { margin: 4px 0 0; font-size: 12px; color: var(--muted); }
+.chat-fuss { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 10px; font-size: 12px; color: var(--muted); }
+.chat-fuss .knopf-hell { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
+.chat-beitrag > .klein { margin: 8px 0 0; }
+.chat-umfang { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px 0; border-top: 1px solid var(--trenner); font-size: 12px; color: var(--muted); }
+.chat-umfang .segment-knopf { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+:is(.chat-umfang, .chat-tab-umfang) + .chat-form { border-top: 0; padding-top: 8px; }
 .reader-seitenwahl label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .reader-seitenwahl .icon-knopf:first-child .icon { transform: scaleX(-1); }
 .reader-fragen { list-style: decimal; margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 14px; }
@@ -2130,7 +2162,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-ergebnis { margin: 0; font-weight: 600; color: var(--ink); }
 .reader-fehler { margin: 0; padding: 8px 10px; border-radius: var(--r-10); background: var(--warn-bg); color: var(--warn-text); font-size: 14px; }
 @media (max-width: 900px) {
-  .reader-koerper { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 45%); }
+  .reader-koerper { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) minmax(0, 55%); }
+  .reader-hinweis { display: none; }
 }
 .reader-stand { margin: 0; flex: 1; text-align: right; color: var(--muted); font-size: 14px; white-space: nowrap; }
 .reader-schwerpunkt { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }

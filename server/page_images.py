@@ -94,7 +94,10 @@ def _pdf_pages_poppler(file: Path, start: int, count: int, edge: int) -> tuple[i
         raise PageImageError("Seiten als Bild gibt es nur in der Mac-App")
     from pypdf import PdfReader
 
-    total = len(PdfReader(file).pages)
+    try:
+        total = len(PdfReader(file).pages)
+    except Exception:  # pypdf wirft je nach Schaden sehr verschiedene Fehler
+        raise PageImageError("PDF nicht lesbar") from None
     with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run([program, "-jpeg", "-scale-to", str(edge), "-f", str(start), "-l",
                                  str(min(total, start + count - 1)), str(file), f"{tmp}/s"], capture_output=True)

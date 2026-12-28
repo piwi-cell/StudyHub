@@ -69,7 +69,7 @@ const TOUR = (() => {
         ["Eigene Unterlagen ergänzen", "Lege zum Beispiel dein Übungsblatt im Kurs unter Eigene Dateien ab. Für zusätzliche Materialien von ecoreps brauchst du dort einen eigenen Zugang.", "ecoreps"],
       ] },
       { titel: "Aus einem Skript lernen", bild: "karten", kurz: "Reader, Karteikarten und Wiederholung", tipps: [
-        ["Eine Seite verstehen", "Öffne eine PDF im Reader und wähle „Teste mich“. Mit einer eingerichteten KI bekommst du Fragen zur Seite. Beantworte sie zuerst aus dem Gedächtnis.", "reader"],
+        ["Eine Seite verstehen", "Öffne eine PDF im Reader. Unter „Fragen“ erklärt dir eine eingerichtete KI die Seite, unter „Teste mich“ stellt sie dir Fragen dazu. Beantworte sie zuerst aus dem Gedächtnis.", "reader"],
         ["Fehler gezielt üben", "Öffne im Reader die Fehlerliste. Versuche dieselbe Frage noch einmal und prüfe danach die Erklärung. Für Fachbegriffe kannst du eigene Karteikarten anlegen oder Anki-Karten importieren.", "cards"],
         ["Claude in StudyHub nutzen", "Wähle unter Einstellungen › KI „Claude (Abo)“, melde dich mit einem passenden Claude-Konto an und wähle „Prüfen“. Dieser Weg nutzt Claude Code. Externe KI kann Text oder PDFs erhalten. Teile nur freigegebene Inhalte."],
       ] },

@@ -15,6 +15,11 @@
 //   dokumentKnoepfe: [{ zeichnen: (m, d, gruppe) => html }]   Knöpfe über der Gruppe „Nicht einsortiert“ im Tab „Dokumente“
 //   dateiHinweise: [{ zeichnen: (m, d, f) => html }]          Zeile unter einer Datei im Tab „Dokumente“ (leer = nichts)
 //   themaKnoepfe: [{ ort: "aktionen" | "weitergabe", zeichnen: (m, d, t) => html }]  im Tab „Zusammenfassung“
+//   readerTabs: [{ id, name, icon, rang, zeichnen: (el, { pfad, seite, seiten }) => {},   Tab neben „Teste mich“ im Reader;
+//                  zuletzt: async (pfad) => ({ seite, zeit }) | null,    wo zuletzt gearbeitet wurde (Reader öffnet dort)
+//                  gespraech: (pfad) => [{ frage, antwort, seite }] }]   geht bei „Mit Claude besprechen“ mit
+//             zeichnen läuft bei jedem Blättern neu, el bleibt dabei dasselbe (Eingaben nicht wegwerfen). Aus dem Tab heraus:
+//             data-aktion „reader-seite“ und „reader-ueben“ mit data-pfad, data-seite (und data-schwerpunkt)
 //   aktionen: { "<data-aktion>": (ds, event) => {} }
 //   tasten:   (event, route) => true, wenn verbraucht
 //   ablage:   { ziel: (route) => bool, ablegen: (dateien, route) => {}, text }  Ziehen und Ablegen außerhalb eines Kurses
@@ -42,7 +47,7 @@ const FEATURES = (() => {
       return;
     }
     for (const name of Object.keys(def.aktionen || {})) aktionsBesitzer[name] = def.id;
-    alle.push({ kursTabs: [], kopfChips: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], dokumentKnoepfe: [], dateiHinweise: [], aktionen: {}, tour: [], ...def });
+    alle.push({ kursTabs: [], kopfChips: [], plusAbschnitte: [], seiten: [], panels: [], themaKnoepfe: [], dokumentKnoepfe: [], dateiHinweise: [], readerTabs: [], aktionen: {}, tour: [], ...def });
   }
 
   function eingeschaltet(id) {
@@ -105,6 +110,11 @@ const FEATURES = (() => {
     return sammelnImKurs("dateiHinweise", d).map((k) => k.zeichnen(m, d, f)).join("");
   }
 
+  // Tabs der Bausteine im Reader, d = Kurs des Dokuments
+  function readerTabs(d) {
+    return sammelnImKurs("readerTabs", d).sort(nachRang);
+  }
+
   function seiten() {
     return sammeln("seiten");
   }
@@ -153,6 +163,6 @@ const FEATURES = (() => {
     }
   }
 
-  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, kopfChips, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, dateiHinweise, seiten, seite, aktion, tasten, ablage,
+  return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, kopfChips, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, dateiHinweise, readerTabs, seiten, seite, aktion, tasten, ablage,
            beiRoute, tour, knoepfeZeichnen };
 })();

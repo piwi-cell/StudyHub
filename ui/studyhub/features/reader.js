@@ -1,5 +1,6 @@
 // =====================================================
 // Baustein „Reader“: PDF im App-Fenster, Vollbild, Seitenleiste „Teste mich“ (server/features/reader/)
+// Andere Bausteine hängen Tabs daneben (readerTabs in js/features.js), z. B. „Fragen“ aus dem Baustein Chat.
 //
 // Ein Klick auf ein PDF im Tab „Dokumente“ (live.js, live-dokument) öffnet es hier statt in der Vorschau-App.
 // Die PDF kommt aus /api/file im Rahmen. Welche Seite der Rahmen gerade zeigt, verrät er nicht; deshalb gilt das
@@ -19,6 +20,7 @@ const READER = {
   runden: [], // Verlauf des Dokuments vom Server, älteste zuerst: { id, art, seite, fragen, antworten, bewertung, … }
   stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 },
   fehlerliste: [], // Einträge der Fehlerliste dieses Dokuments (nicht zu verwechseln mit fehler = Fehlermeldung)
+  tab: "ueben", // "ueben" oder ID eines readerTabs-Eintrags
   schwerpunkt: "", // Wunschfeld, gilt für die nächste Runde
   wartet: "", // "fragen" | "altklausur" | "bewerten", solange die KI arbeitet
   fehler: "",
@@ -34,16 +36,24 @@ READER.kannOeffnen = (pfad) => Boolean(pfad) && LIVE.aktiv && FEATURES.eingescha
 READER.url = () =>
   `/api/file?path=${encodeURIComponent(READER.pfad)}&t=${encodeURIComponent(LIVE.token)}#page=${READER.seite}`;
 
-READER.oeffnen = async function (pfad, seite) {
+// Ohne Seite und Tab: dort weiter, wo zuletzt gefragt oder geübt wurde
+READER.oeffnen = async function (pfad, seite, tab) {
   if (READER.offen) READER.schliessen();
-  Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "", importMeldung: "", importOffen: false });
+  Object.assign(READER, { offen: true, pfad, seite: 1, seiten: null, runden: [], stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 }, fehlerliste: [], wartet: "", fehler: "", importMeldung: "", importOffen: false, schwerpunkt: "" });
+  const zuletzt = seite ? [] : await Promise.all(READER.tabs().map(async (t) => ({ tab: t.id, ...(await t.zuletzt?.(pfad)) })));
+  if (!READER.offen || READER.pfad !== pfad) return;
   try {
     const verlauf = await api(`/api/reader/verlauf?pfad=${encodeURIComponent(pfad)}`);
     if (!READER.offen || READER.pfad !== pfad) return;
     READER.uebernehmen(verlauf);
     READER.seiten = verlauf.seiten || null;
-    READER.seite = Math.min(seite || verlauf.zuletzt || 1, READER.seiten || 9999); // dort weiter, wo die letzte Runde war (oder wohin ein Fehler zeigt)
+    const runde = verlauf.runden[verlauf.runden.length - 1];
+    if (runde) zuletzt.push({ tab: "ueben", seite: runde.seite, zeit: runde.zeit });
   } catch (_) { /* ohne Verlauf starten: der Server meldet sich beim ersten Knopfdruck */ }
+  if (!READER.offen || READER.pfad !== pfad) return;
+  const dort = zuletzt.filter((z) => z.zeit).sort((a, b) => b.zeit - a.zeit)[0] || {};
+  READER.seite = Math.min(seite || dort.seite || 1, READER.seiten || 9999);
+  READER.tab = tab || dort.tab || (seite ? "ueben" : READER.tabs()[0]?.id || "ueben");
   if (!READER.offen || READER.pfad !== pfad || readerEl()) return; // zu, anderes Dokument oder Doppelklick
   const huelle = document.createElement("div");
   huelle.id = "reader";
@@ -57,14 +67,14 @@ READER.oeffnen = async function (pfad, seite) {
       <h2 class="reader-titel" title="${esc(READER.pfad)}">${esc(readerName())}</h2>
       <p class="reader-stand" id="reader-stand" role="status"></p>
       <div class="reader-knoepfe">
-        <button class="knopf-hell" data-aktion="reader-claude" title="Öffnet Claude Desktop mit Kurs, Dokument und Seite im Eingabefeld">${icon("funken", 16)} Mit Claude besprechen</button>
+        <button class="knopf-hell" data-aktion="reader-claude" title="Öffnet Claude Desktop mit Kurs, Dokument, Seite und deinen letzten Fragen im Eingabefeld">${icon("funken", 16)} Mit Claude besprechen</button>
         <button class="knopf-hell" data-aktion="reader-extern">In Vorschau öffnen</button>
         <button class="knopf-hell" data-aktion="reader-schliessen" aria-label="Reader schließen (Esc)">${icon("schliessen", 16)} Schließen</button>
       </div>
     </header>
     <div class="reader-koerper">
       <div class="reader-seite" id="reader-seite"></div>
-      <aside class="reader-leiste glas-stark" id="reader-leiste" aria-label="Teste mich"></aside>
+      <aside class="reader-leiste glas-stark" id="reader-leiste" aria-label="Fragen und üben"></aside>
     </div>`;
   document.body.append(huelle);
   document.body.classList.add("reader-offen");
@@ -148,8 +158,8 @@ const readerDatum = (zeit) => new Date(zeit * 1000).toLocaleDateString("de-DE", 
 
 READER.statusText = function () {
   const { offen, richtig, gesamt, fehler } = READER.stand;
-  if (!offen && !gesamt && !fehler) return "Noch keine Fragen";
-  return [offen ? `${offen} ${offen === 1 ? "Frage" : "Fragen"} offen` : "", gesamt ? `${richtig} von ${gesamt} richtig` : "",
+  if (!offen && !gesamt && !fehler) return "Noch nicht geübt";
+  return [offen ? `${offen} ${offen === 1 ? "Übungsfrage" : "Übungsfragen"} offen` : "", gesamt ? `${richtig} von ${gesamt} richtig` : "",
     fehler ? `${fehler} Fehler offen` : ""].filter(Boolean).join(" · ");
 };
 
@@ -203,23 +213,70 @@ READER.rundeZeichnen = function (r) {
     </section>`;
 };
 
+// Kurs des offenen Dokuments (für die Schalter „Bausteine in diesem Fach“)
+READER.tabs = () => {
+  const kurs = READER.pfad.split("/")[0];
+  return FEATURES.readerTabs(Object.values(MODUL_DETAILS).find((d) => d.live && d.kurs === kurs));
+};
+
+// Leiste: Tabs („Fragen“ aus dem Baustein Chat, „Teste mich“), gemeinsame Seitenwahl, darunter der gewählte Tab.
+// Der Rahmen bleibt beim Blättern stehen, damit getippter Text und Scrollstand des Tabs erhalten bleiben.
 READER.leisteZeichnen = function () {
   const leiste = document.getElementById("reader-leiste");
   if (!leiste) return;
   const stand = document.getElementById("reader-stand");
   if (stand) stand.textContent = READER.statusText();
+  const tabs = READER.tabs();
+  if (!tabs.some((t) => t.id === READER.tab)) READER.tab = "ueben";
+  if (!document.getElementById("reader-tab")) {
+    leiste.innerHTML = `
+      ${tabs.length ? `<div class="segment reader-tabs" role="group" aria-label="Seitenleiste">
+        ${[...tabs, { id: "ueben", name: "Teste mich", icon: "funken" }].map((t) => `
+          <button class="segment-knopf" data-aktion="reader-tab" data-tab="${esc(t.id)}">${icon(t.icon, 16)} ${esc(t.name)}</button>`).join("")}
+      </div>` : `<h3>${icon("funken", 18)} Teste mich</h3>`}
+      <div class="reader-seitenwahl">
+        <button class="icon-knopf klein-knopf" data-aktion="reader-blaettern" data-schritt="-1" aria-label="Eine Seite zurück" title="Eine Seite zurück (← ↑)">${icon("pfeil", 16)}</button>
+        <label title="Seite der PDF, nicht die auf der Folie gedruckte Nummer">Seite
+          <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="${READER.seiten || 9999}" inputmode="numeric">
+          ${READER.seiten ? `von ${READER.seiten}` : ""}</label>
+        <button class="icon-knopf klein-knopf" data-aktion="reader-blaettern" data-schritt="1" aria-label="Eine Seite weiter" title="Eine Seite weiter (→ ↓)">${icon("pfeil", 16)}</button>
+      </div>
+      <p class="klein reader-hinweis">Scrollst du in der PDF selbst, trag die Seite hier ein.</p>
+      <div class="reader-tab" id="reader-tab"></div>`;
+  }
+  leiste.querySelectorAll("[data-tab]").forEach((k) => k.setAttribute("aria-pressed", String(k.dataset.tab === READER.tab)));
+  document.getElementById("reader-seitenfeld").value = READER.seite;
+  const platz = document.getElementById("reader-tab");
+  if (platz.dataset.zeigt !== READER.tab) {
+    platz.replaceChildren();
+    platz.dataset.zeigt = READER.tab;
+  }
+  if (READER.tab === "ueben") READER.uebenZeichnen(platz);
+  else tabs.find((t) => t.id === READER.tab).zeichnen(platz, { pfad: READER.pfad, seite: READER.seite, seiten: READER.seiten });
+};
+
+READER.tabSetzen = function (id) {
+  READER.antwortenLesen();
+  READER.tab = id;
+  READER.leisteZeichnen();
+};
+
+// Aus einem Tab oder dem Chat-Panel heraus zur Seite springen, mit `tab` und `schwerpunkt` gleich zum Üben
+READER.zeigen = async function (pfad, seite, tab, schwerpunkt) {
+  if (!READER.kannOeffnen(pfad)) return;
+  if (!READER.offen || READER.pfad !== pfad) await READER.oeffnen(pfad, seite, tab);
+  READER.antwortenLesen();
+  if (schwerpunkt !== undefined) READER.schwerpunkt = schwerpunkt;
+  if (tab) READER.tab = tab;
+  if (seite && seite !== READER.seite) READER.seiteSetzen(seite);
+  else READER.leisteZeichnen();
+};
+
+READER.uebenZeichnen = function (platz) {
   const neu = [...READER.runden].reverse(); // neueste zuerst
   const aelter = neu.slice(1);
   const wartetText = { import: "Aufgaben werden gelesen und gegen den PDF-Text geprüft. Das kann ein bis zwei Minuten dauern …", fragen: "Claude stellt Fragen …", altklausur: "Claude sucht eine Altklausuraufgabe …", uebung: "Passende Übung wird gesucht …", bewerten: "Claude prüft deine Antworten …" }[READER.wartet];
-  leiste.innerHTML = `
-    <h3>${icon("funken", 18)} Teste mich</h3>
-    <div class="reader-seitenwahl">
-      <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="-1" aria-label="Eine Seite zurück" title="Eine Seite zurück">${icon("pfeil", 16)}</button>
-      <label>Ich bin auf Seite
-        <input class="eingabe" id="reader-seitenfeld" type="number" min="1" max="${READER.seiten || 9999}" inputmode="numeric" value="${READER.seite}"></label>
-      <button class="icon-knopf" data-aktion="reader-blaettern" data-schritt="1" aria-label="Eine Seite weiter" title="Eine Seite weiter">${icon("pfeil", 16)}</button>
-    </div>
-    <p class="klein">Pfeiltasten: → ↓ weiter, ← ↑ zurück. Blätterst du in der Anzeige selbst, trag die Seite hier ein.</p>
+  platz.innerHTML = `
     <label class="reader-schwerpunkt">Schwerpunkt (optional)
       <input class="eingabe" id="reader-schwerpunkt" type="text" maxlength="200" value="${esc(READER.schwerpunkt)}"
         placeholder="z. B. vor allem Rechenaufgaben"></label>
@@ -422,9 +479,9 @@ document.addEventListener("keydown", (e) => {
 
 // Claude Desktop mit Kurs, Dokument und Seite öffnen (Link claude://claude.ai/new?q=…, gesendet wird erst nach deiner Bestätigung).
 // Klappt das Öffnen nicht, liegt der Auftragstext in der Zwischenablage.
-async function claudeOeffnen(pfad, seite, fehlerId) {
+async function claudeOeffnen(pfad, seite, fehlerId, gespraech = []) {
   try {
-    const antwort = await api("/api/reader/claude", { method: "POST", body: { pfad, seite: seite || null, fehler_id: fehlerId || null } });
+    const antwort = await api("/api/reader/claude", { method: "POST", body: { pfad, seite: seite || null, fehler_id: fehlerId || null, gespraech } });
     try { await navigator.clipboard?.writeText(antwort.text); } catch (_) { /* Zwischenablage nicht erlaubt */ }
     zeigeToast("Claude Desktop öffnet sich. Der Auftrag steht im Eingabefeld, Text auch in der Zwischenablage.");
   } catch (fehler) {
@@ -536,7 +593,7 @@ window.addEventListener("hashchange", () => { if (!location.hash.startsWith("#/f
 FEHLER.springen = function (id) {
   const e = FEHLER.eintrag(id);
   if (!e) return;
-  if (READER.kannOeffnen(e.pfad)) READER.oeffnen(e.pfad, e.seite);
+  if (READER.kannOeffnen(e.pfad)) READER.oeffnen(e.pfad, e.seite, "ueben");
   else api("/api/open", { method: "POST", body: { path: e.pfad } }).catch((f) => zeigeToast(f.message));
 };
 
@@ -550,7 +607,7 @@ FEHLER.ueben = async function (id) {
     return;
   }
   FEHLER.frisch = false;
-  if (READER.kannOeffnen(e.pfad)) READER.oeffnen(e.pfad, e.seite); // die neue Wiederholungsrunde steht oben in der Seitenleiste
+  if (READER.kannOeffnen(e.pfad)) READER.oeffnen(e.pfad, e.seite, "ueben"); // die neue Wiederholungsrunde steht oben in der Seitenleiste
   else zeigeToast("Die Wiederholungsrunde liegt im Reader bereit (nur für PDFs).");
 };
 
@@ -603,7 +660,13 @@ FEATURES.register({
       neuZeichnen();
     },
     "fehler-erledigte": () => { FEHLER.erledigte = !FEHLER.erledigte; neuZeichnen(); },
-    "reader-claude": () => { READER.antwortenLesen(); claudeOeffnen(READER.pfad, READER.seite); },
+    "reader-claude": () => {
+      READER.antwortenLesen();
+      claudeOeffnen(READER.pfad, READER.seite, null, READER.tabs().flatMap((t) => t.gespraech?.(READER.pfad) || []));
+    },
+    "reader-tab": (ds) => READER.tabSetzen(ds.tab),
+    "reader-seite": (ds) => READER.zeigen(ds.pfad, Number(ds.seite) || undefined),
+    "reader-ueben": (ds) => READER.zeigen(ds.pfad, Number(ds.seite) || undefined, "ueben", ds.schwerpunkt),
     "reader-schliessen": () => READER.schliessen(),
     "reader-extern": () => api("/api/open", { method: "POST", body: { path: READER.pfad } }).catch((f) => zeigeToast(f.message)),
     "reader-blaettern": (ds) => READER.seiteSetzen(READER.seite + Number(ds.schritt)),
