@@ -1842,6 +1842,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   /* Sehr viele „Weitere Unterlagen“ umbrechen und in der Höhe scrollen statt eine endlose Querzeile zu bilden */
   .zf-themen .zf-uebrige ul { flex-wrap: wrap; max-height: 40vh; overflow-y: auto; }
   .zf-themen .zf-uebrige li { min-width: 0; max-width: 100%; }
+  .zf-themen .zf-uebrige .thema-knopf, .zf-themen .zf-uebrige .zeile-titel { white-space: normal; max-width: 100%; }
+  .zf-themen .zf-uebrige .zeile-text { min-width: 0; overflow-wrap: anywhere; }
   .zf-legende { display: none; }
 }
 @media (max-width: 600px) {
