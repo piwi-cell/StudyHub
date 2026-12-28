@@ -254,7 +254,7 @@ def action(kind, build=""):
             if not token:
                 connected = False
                 latest = {}
-                notice = message = "Die Google-Verbindung fehlt. Verbinde sie in den Einstellungen unter Softwareupdate."
+                notice = message = "Die Google-Verbindung fehlt. Bitte in den Einstellungen neu verbinden."
                 return dict(state(), running=False)
             fields = verify(fetch(token))
             if int(fields["sequence"]) <= sequence():
