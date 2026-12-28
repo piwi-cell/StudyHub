@@ -120,3 +120,39 @@ def photo(file: Path, edge: int = PAGE_EDGE) -> bytes:
     if image is None:
         raise PageImageError("Das Bild ist nicht lesbar")
     return _jpeg(quartz, image)
+
+
+def new_ink(image: bytes, empty: bytes, width: int = 784) -> int | None:
+    """Punkte, die gegenüber der leeren Seite dunkler geworden sind, wo vorher weit und breit nichts gedruckt war.
+    Neu gesicherte oder gerasterte PDFs weichen nur an gedruckten Rändern ab, auch dünner Bleistift dagegen auf freier
+    Fläche. None ohne Quartz oder bei anderem Seitenformat."""
+    quartz = _quartz()
+    if quartz is None:
+        return None
+    pixels, blank = (_gray(quartz, data, width) for data in (image, empty))
+    if not pixels or not blank or len(pixels) != len(blank):
+        return None
+    return count_ink(pixels, blank, width)
+
+
+def count_ink(pixels: bytearray, blank: bytearray, width: int) -> int:
+    """Schwellen am Mac gemessen: leere Seiten 0 Punkte, ein dünnes kleines Kreuz ab 32."""
+    pairs = enumerate(zip(pixels, blank, strict=True))
+    darker = [i for i, (now, before) in pairs if before > 200 and before - now > 40]
+    return sum(all(min(blank[max(0, i + row * width - 2):i + row * width + 3], default=255) >= 150
+                   for row in range(-2, 3) if i + row * width >= 0) for i in darker)
+
+
+def _gray(quartz, data: bytes, width: int) -> bytearray | None:
+    from Foundation import NSData
+
+    source = quartz.CGImageSourceCreateWithData(NSData.dataWithBytes_length_(data, len(data)), None)
+    image = quartz.CGImageSourceCreateImageAtIndex(source, 0, None) if source else None
+    if image is None:
+        return None
+    height = round(width * quartz.CGImageGetHeight(image) / quartz.CGImageGetWidth(image))
+    pixels = bytearray(width * height)
+    context = quartz.CGBitmapContextCreate(pixels, width, height, 8, width, quartz.CGColorSpaceCreateDeviceGray(),
+                                           quartz.kCGImageAlphaNone)
+    quartz.CGContextDrawImage(context, quartz.CGRectMake(0, 0, width, height), image)
+    return pixels

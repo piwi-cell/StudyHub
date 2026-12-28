@@ -3,9 +3,12 @@
 Alle Dateien eines Versuchs liegen unter `APP_DIR/reader/klausuren/<Versuch>/`: bogen.html, bogen.pdf, felder.json
 (Lage der Antwortfelder), seiten/NN.jpg (Abgabe als Bilder), korrektur.html und korrektur.pdf. Der Stand steht am
 Versuch in `papier`. Einzige Schreibstelle außerhalb, nur auf Klick: der Austauschordner (iCloud Drive oder
-selbst gewählt).
+selbst gewählt). „Downloads“ wird nur gelesen, und nur nach Einschalten.
 """
 
+import contextlib
+import functools
+import os
 import re
 import shutil
 import time
@@ -27,6 +30,9 @@ TEMPLATE = Path(__file__).parent / "bogen.html"
 IMAGES = {".jpg", ".jpeg", ".png", ".heic"}
 MAX_PAGES = 60
 MAX_BYTES = 100_000_000
+MAX_CHECKED = 20  # neueste PDFs in „Downloads“, deren Text nach der Kennung durchsucht wird
+CHECKED_PAGES = 3
+BLANK_PIXELS = 10  # so viele neue Punkte je Seite gelten noch als leer (siehe page_images.new_ink)
 TEXTS = {
     "de": {"minuten": "Bearbeitungszeit", "min": "Minuten", "punkte": "Punkte", "name": "Name", "datum": "Datum",
            "aufgabe": "Aufgabe", "abschnitt": "Abschnitt", "erreicht": "Erreicht", "summe": "Summe",
@@ -272,6 +278,8 @@ def exchange_folder(data_dir: Path) -> Path | None:
 
 def folder_label(target: Path) -> str:
     """Ordner so nennen, wie ihn Finder und „Dateien“ zeigen."""
+    if target == app_platform.downloads_dir():
+        return "Downloads"
     cloud = app_platform.cloud_dir()
     if cloud and target.is_relative_to(cloud):
         return " › ".join(["iCloud Drive", *target.relative_to(cloud).parts])
@@ -314,20 +322,75 @@ def print_copy(data_dir: Path, attempt: dict) -> Path:
     return target
 
 
+def watches_downloads(data_dir: Path) -> bool:
+    return bool(core.load_json(data_dir / SETTINGS, {}).get("downloads"))
+
+
+def watch_downloads(data_dir: Path, on: bool) -> None:
+    """Per AirDrop geschickte Klausuren in „Downloads“ erkennen. macOS fragt beim ersten Zugriff um Erlaubnis,
+    deshalb nur auf Klick."""
+    if on:
+        try:
+            next(os.scandir(app_platform.downloads_dir()), None)
+        except PermissionError:
+            raise ai.AIError("StudyHub darf „Downloads“ nicht lesen. Erlaube es unter Systemeinstellungen › "
+                             "Datenschutz & Sicherheit › Dateien & Ordner › StudyHub und klicke noch einmal") from None
+        except OSError:
+            raise ai.AIError("Der Ordner „Downloads“ wurde nicht gefunden") from None
+    core.update_json(data_dir / SETTINGS, {"downloads": on})
+
+
 def found(data_dir: Path, attempt: dict) -> Path | None:
-    """Neueste beschriebene Fassung im Austauschordner: gleiche Kennung im Namen, anderer Inhalt als der Bogen."""
+    """Neueste beschriebene Fassung im Austauschordner oder in „Downloads“, nie der leere Bogen selbst."""
     paper = attempt.get("papier") or {}
-    if not paper.get("geteilt") or paper.get("abgabe"):
+    if paper.get("abgabe"):
         return None
-    source, target = folder(data_dir, attempt["id"]) / "bogen.pdf", exchange_folder(data_dir)
+    hits = _named(exchange_folder(data_dir), paper["code"]) if paper.get("geteilt") else []
+    if watches_downloads(data_dir):
+        hits += _named(app_platform.downloads_dir(), paper["code"], _created(data_dir, attempt))
     try:
-        hits = [p for p in target.glob("*.pdf") if paper["code"].casefold() in p.name.casefold()]
-        hits.sort(key=lambda p: p.stat().st_mtime, reverse=True)
+        source = folder(data_dir, attempt["id"]) / "bogen.pdf"
         original = (source.stat().st_size, ai.file_hash(source))
-        return next((p for p in hits if p.stat().st_size and
-                     (p.stat().st_size != original[0] or ai.file_hash(p) != original[1])), None)
-    except (OSError, AttributeError):
+        hits = sorted(((p.stat().st_mtime, p) for p in hits if p.stat().st_size), reverse=True)
+        return next((p for _, p in hits if p.stat().st_size != original[0] or ai.file_hash(p) != original[1]), None)
+    except OSError:
         return None
+
+
+def _created(data_dir: Path, attempt: dict) -> float:
+    try:
+        return (folder(data_dir, attempt["id"]) / "bogen.pdf").stat().st_mtime
+    except OSError:
+        return time.time()
+
+
+def _named(target: Path | None, code: str, since: float | None = None) -> list[Path]:
+    """PDFs mit der Kennung im Namen. Mit `since` zählt auch die gedruckte Kennung in neueren Dateien, denn
+    Notiz-Apps benennen den Export manchmal um."""
+    try:
+        with os.scandir(target) if target else contextlib.nullcontext([]) as entries:
+            files = [(Path(e.path), e.stat()) for e in entries if e.name.lower().endswith(".pdf") and e.is_file()]
+    except OSError:
+        return []
+    named = [file for file, _ in files if code.casefold() in core.nfc(file.name).casefold()]
+    if since is None:
+        return named
+    recent = sorted(((info.st_mtime_ns, info.st_size, file) for file, info in files
+                     if file not in named and info.st_mtime >= since and 0 < info.st_size <= MAX_BYTES), reverse=True)
+    return named + [file for changed, size, file in recent[:MAX_CHECKED] if code in _printed(file, changed, size)]
+
+
+@functools.lru_cache(maxsize=200)
+def _printed(file: Path, changed: int, size: int) -> str:
+    """Text der ersten Seiten ohne Leerraum. `changed` und `size` gehören zum Schlüssel: Jede Fassung wird nur
+    einmal gelesen, obwohl das Fenster alle paar Sekunden nachsieht."""
+    from pypdf import PdfReader
+
+    try:
+        return "".join("".join(page.extract_text().split()) for page in PdfReader(file).pages[:CHECKED_PAGES])
+    except Exception as error:  # fremde Dateien: pypdf scheitert an defekten PDFs auf viele Arten
+        core.log(f"Klausur: eine PDF in „Downloads“ ist nicht lesbar ({type(error).__name__})")
+        return ""
 
 
 # --- Abgabe ---------------------------------------------------------------------
@@ -354,9 +417,11 @@ def submit(data_dir: Path, course: str, attempt: dict, files: list[Path]) -> dic
         raise ai.AIError(str(error)) from None
     if not 0 < len(images) <= MAX_PAGES:
         raise ai.AIError(f"Eine Abgabe hat 1 bis {MAX_PAGES} Seiten")
-    if _blank(data_dir, attempt, images):
+    empty = _empty_pages(data_dir, attempt)
+    if empty and set(images) <= set(empty):  # gleicher Zeichenweg, gleiches Bild
         raise ai.AIError("Auf diesen Seiten ist keine Schrift zu sehen, es ist der leere Bogen. Sichere die "
                          "beschriebene Fassung in deiner Notiz-App und gib sie noch einmal ab, notfalls als Fotos")
+    blank = _looks_blank(images, empty)
     target = folder(data_dir, attempt["id"]) / "seiten"
     fresh = target.with_name("seiten.neu")
     shutil.rmtree(fresh, ignore_errors=True)
@@ -371,21 +436,27 @@ def submit(data_dir: Path, course: str, attempt: dict, files: list[Path]) -> dic
         _stop(paper)
         paper.pop("lesung", None)
         paper["abgabe"] = {"zeit": time.time(), "seiten": len(images), "name": ", ".join(f.name for f in files)[:200],
-                            "pdf": all(f.suffix.lower() == ".pdf" for f in files)}
+                            "pdf": all(f.suffix.lower() == ".pdf" for f in files), "leer": blank}
         shutil.rmtree(target, ignore_errors=True)
         fresh.rename(target)
 
     return change(data_dir, course, attempt["id"], hand_in)
 
 
-def _blank(data_dir: Path, attempt: dict, images: list[bytes]) -> bool:
-    """Nur unbeschriebene Bogenseiten: gleicher Zeichenweg, gleiches Bild. Verlorene Stiftstriche fallen so vor dem
-    Lesen auf. Neu gerasterte Fassungen erkennt der Vergleich nicht, dafür zeigt das Fenster die Seiten."""
+def _empty_pages(data_dir: Path, attempt: dict) -> list[bytes]:
     try:
-        empty = set(page_images.pdf_pages(folder(data_dir, attempt["id"]) / "bogen.pdf", 1, MAX_PAGES + 1)[1])
+        return page_images.pdf_pages(folder(data_dir, attempt["id"]) / "bogen.pdf", 1, MAX_PAGES + 1)[1]
     except page_images.PageImageError:
+        return []
+
+
+def _looks_blank(images: list[bytes], empty: list[bytes]) -> bool:
+    """Leerer Bogen, den eine App neu gesichert hat. Nur ein Verdacht: Ein einzelnes kleines Kreuz fällt auch darunter,
+    deshalb warnt das Fenster und lehnt nicht ab."""
+    if len(images) != len(empty):
         return False
-    return set(images) <= empty
+    ink = (page_images.new_ink(image, page) for image, page in zip(images, empty, strict=True))
+    return all(points is not None and points <= BLANK_PIXELS for points in ink)
 
 
 def fields(data_dir: Path, attempt_id: str) -> list[dict]:

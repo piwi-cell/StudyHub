@@ -28,7 +28,8 @@ Musterlösungen beschreibt `docs/mcp.md`. Meldet die Kachel „Musterlösung uns
 Im Übungsmodus erscheinen Fehler nach der Einzelprüfung, im Klausurmodus nach der Abgabe.
 
 „Papier und iPad“ (H75) öffnet ein eigenes Klausurfenster: Bogen drucken oder über den Austauschordner (ab Werk
-„iCloud Drive/StudyHub Klausuren“) aufs Tablet legen, handschriftlich bearbeiten, als PDF oder Fotos abgeben. Die KI
+„iCloud Drive/StudyHub Klausuren“) aufs Tablet legen, handschriftlich bearbeiten, als PDF oder Fotos abgeben. Auf Wunsch
+erkennt es per AirDrop geschickte Klausuren in „Downloads“ und fragt vor der Abgabe (H76). Die KI
 schreibt die Handschrift ab, ohne die Lösungen zu kennen. Die Person kontrolliert die Abschrift, erst danach wird bewertet.
 Das Ergebnis bleibt verdeckt, bis es ausgepackt wird. Nenne es vorher nicht. Dateien je Versuch liegen in
 `reader/klausuren/<Versuch>/` und bleiben auf dem Mac, nur zum Lesen gehen die Seitenbilder an den eingestellten KI-Anbieter.

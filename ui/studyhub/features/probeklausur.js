@@ -9,7 +9,7 @@ const PROBEKLAUSUR = (() => {
   const sekunden = (stand) => stand.versuch?.modus === "sofort"
     ? Infinity : Math.max(0, Math.ceil((stand.frist - performance.now()) / 1000));
   function uebernehmen(stand, antwort) {
-    if (antwort.versuch && antwort.versuch.id === stand.verworfen) return; // Antwort von vor dem Verwerfen
+    if (stand.verworfen && antwort.versuch?.id === stand.verworfen) return; // Antwort von vor dem Verwerfen
     stand.versuch = antwort.versuch;
     if ("ergebnis" in antwort) stand.ergebnis = antwort.ergebnis;
     if (antwort.vorlage) stand.vorlage = antwort.vorlage;

@@ -793,6 +793,24 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
 
+### H76 · Klausur vom iPad per AirDrop abgeben
+**Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 27.12.
+
+- [x] Nach einmaligem Einschalten sucht das Klausurfenster in „Downloads“ und fragt vor der Abgabe nach. Kein Cloud-Dienst nötig.
+- [x] Erkannt wird die Kennung `SH-…` im Dateinamen oder im gedruckten Text der PDF, nie der leere Bogen selbst.
+- [x] Fehlende macOS-Erlaubnis wird mit dem Weg in die Systemeinstellungen gemeldet.
+- [ ] Am Mac prüfen: Erlaubnisfrage. Mit echtem iPad: Export aus GoodNotes und „Dateien“.
+- [ ] Später: QR-Code je Seite, damit auch Fotos und Exporte ohne Textebene erkannt werden.
+
+### H77 · Update-Karte nur bei echtem Update, Abbruch mit Grund
+**Branch:** `claude/project-thread-filyge` · Befund Michael 28.12.: „ich kann nicht updaten“
+
+- [x] Ohne neue Fassung keine Karte auf der Startseite und kein Installationsknopf.
+- [x] Abbruch nennt den Grund (Verbindung, Drive-Zugriff, Prüfung, Speicherplatz), Protokoll ohne Adressen.
+- [x] Neuere Fassung seit der letzten Prüfung: Karte zeigt sie, statt abzubrechen.
+- [x] Zurückgenommenes Update wird nach dem Neustart gemeldet.
+- [ ] Echtes Update am Mac über die Karte installieren.
+
 ### H78 · Holprige Stellen der Oberfläche glätten
 **Branch:** `claude/project-thread-yt2v46` · Wunsch Michael 28.12.
 

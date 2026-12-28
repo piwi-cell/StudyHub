@@ -45,11 +45,11 @@ class Appeal(Attempt):
 
 
 class Way(Attempt):
-    weg: Literal["oeffnen", "tablet", "ordner", "remarkable", "goodnotes"]
+    weg: Literal["oeffnen", "tablet", "ordner", "remarkable", "goodnotes", "airdrop", "airdrop-aus"]
 
 
 class Local(Attempt):
-    pfade: list[str] = Field(default_factory=list, max_length=60)  # leer: gefundene Datei im Austauschordner
+    pfade: list[str] = Field(default_factory=list, max_length=60)  # leer: gefundene Datei
 
 
 def _attempt(ctx, course: str, attempt_id: str) -> dict:
@@ -72,7 +72,9 @@ def _state(ctx, course: str) -> dict:
     return {**response, "kurs": course, "ergebnis": paper_result.summary(ctx.data_dir, course, attempt),
             "felder": paper.fields(ctx.data_dir, attempt["id"]) if shown else [],
             "arbeitet": bool(attempt) and paper.busy(ctx.data_dir, attempt["id"]),
-            "gefunden": {"name": file.name, "zeit": file.stat().st_mtime} if file else None,
+            "gefunden": {"name": file.name, "ordner": paper.folder_label(file.parent),
+                         "zeit": file.stat().st_mtime} if file else None,
+            "airdrop": paper.watches_downloads(ctx.data_dir),
             "ordner": paper.folder_label(target) if target else None}
 
 
@@ -126,6 +128,9 @@ def hand_out(ctx: FeatureContext, kurs: str, body: Way) -> dict:
         if body.weg == "ordner":
             paper.choose_folder(ctx.data_dir)
             return ""
+        if body.weg.startswith("airdrop"):
+            paper.watch_downloads(ctx.data_dir, body.weg == "airdrop")
+            return ""
         if body.weg == "tablet":
             app_platform.reveal(paper.share(ctx.data_dir, course, attempt))
             return ""
@@ -161,7 +166,7 @@ def hand_in(ctx: FeatureContext, kurs: str, id: ID, files: Annotated[list[Upload
 
 @router.post("/abgeben-lokal")
 def hand_in_local(ctx: FeatureContext, kurs: str, body: Local) -> dict:
-    """Im Dateidialog der App gewählte Dateien oder die gefundene Fassung aus dem Austauschordner."""
+    """Im Dateidialog der App gewählte Dateien oder die gefundene Fassung aus Austauschordner oder „Downloads“."""
     course = deps.require_course(kurs)
 
     def save() -> dict:
