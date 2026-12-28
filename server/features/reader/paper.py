@@ -32,6 +32,7 @@ MAX_PAGES = 60
 MAX_BYTES = 100_000_000
 MAX_CHECKED = 20  # neueste PDFs in „Downloads“, deren Text nach der Kennung durchsucht wird
 CHECKED_PAGES = 3
+BLANK_PIXELS = 40  # so viele deutlich andere Punkte je Seite gelten noch als leer
 TEXTS = {
     "de": {"minuten": "Bearbeitungszeit", "min": "Minuten", "punkte": "Punkte", "name": "Name", "datum": "Datum",
            "aufgabe": "Aufgabe", "abschnitt": "Abschnitt", "erreicht": "Erreicht", "summe": "Summe",
@@ -416,9 +417,11 @@ def submit(data_dir: Path, course: str, attempt: dict, files: list[Path]) -> dic
         raise ai.AIError(str(error)) from None
     if not 0 < len(images) <= MAX_PAGES:
         raise ai.AIError(f"Eine Abgabe hat 1 bis {MAX_PAGES} Seiten")
-    if _blank(data_dir, attempt, images):
+    empty = _empty_pages(data_dir, attempt)
+    if empty and set(images) <= set(empty):  # gleicher Zeichenweg, gleiches Bild
         raise ai.AIError("Auf diesen Seiten ist keine Schrift zu sehen, es ist der leere Bogen. Sichere die "
                          "beschriebene Fassung in deiner Notiz-App und gib sie noch einmal ab, notfalls als Fotos")
+    blank = _looks_blank(images, empty)
     target = folder(data_dir, attempt["id"]) / "seiten"
     fresh = target.with_name("seiten.neu")
     shutil.rmtree(fresh, ignore_errors=True)
@@ -433,21 +436,27 @@ def submit(data_dir: Path, course: str, attempt: dict, files: list[Path]) -> dic
         _stop(paper)
         paper.pop("lesung", None)
         paper["abgabe"] = {"zeit": time.time(), "seiten": len(images), "name": ", ".join(f.name for f in files)[:200],
-                            "pdf": all(f.suffix.lower() == ".pdf" for f in files)}
+                            "pdf": all(f.suffix.lower() == ".pdf" for f in files), "leer": blank}
         shutil.rmtree(target, ignore_errors=True)
         fresh.rename(target)
 
     return change(data_dir, course, attempt["id"], hand_in)
 
 
-def _blank(data_dir: Path, attempt: dict, images: list[bytes]) -> bool:
-    """Nur unbeschriebene Bogenseiten: gleicher Zeichenweg, gleiches Bild. Verlorene Stiftstriche fallen so vor dem
-    Lesen auf. Neu gerasterte Fassungen erkennt der Vergleich nicht, dafür zeigt das Fenster die Seiten."""
+def _empty_pages(data_dir: Path, attempt: dict) -> list[bytes]:
     try:
-        empty = set(page_images.pdf_pages(folder(data_dir, attempt["id"]) / "bogen.pdf", 1, MAX_PAGES + 1)[1])
+        return page_images.pdf_pages(folder(data_dir, attempt["id"]) / "bogen.pdf", 1, MAX_PAGES + 1)[1]
     except page_images.PageImageError:
+        return []
+
+
+def _looks_blank(images: list[bytes], empty: list[bytes]) -> bool:
+    """Leerer Bogen, den eine App neu gesichert hat. Nur ein Verdacht: Ein einzelnes kleines Kreuz fällt auch darunter,
+    deshalb warnt das Fenster und lehnt nicht ab."""
+    if len(images) != len(empty):
         return False
-    return set(images) <= empty
+    changes = (page_images.changed_pixels(image, page) for image, page in zip(images, empty, strict=True))
+    return all(change is not None and change <= BLANK_PIXELS for change in changes)
 
 
 def fields(data_dir: Path, attempt_id: str) -> list[dict]:

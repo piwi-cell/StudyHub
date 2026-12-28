@@ -124,7 +124,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
             : `<p class="klein">${stand.ordner ? `„Aufs iPad legen“ kopiert den Bogen nach <b>${esc(stand.ordner)}</b>.` : "Kein iCloud Drive gefunden. Wähle einen Ordner, den dein Tablet auch sieht, oder öffne den Bogen zum Drucken und schicke ihn in der Vorschau über „Teilen“ per AirDrop ans iPad."}</p>`}
           <button type="button" class="kf-link" data-weg="ordner">Anderen Ordner wählen</button></section>
         <section><h2>2. Abgeben</h2>
-          ${fund ? `<div class="kf-fund"><p><b>Beschriebene Klausur gefunden</b><br><span class="klein">„${esc(fund.name)}“ in ${esc(fund.ordner)}, zuletzt geändert um
+          ${fund ? `<div class="kf-fund"><p><b>Deine Klausur ist da</b><br><span class="klein">„${esc(fund.name)}“ in ${esc(fund.ordner)}, zuletzt geändert um
             ${new Date(fund.zeit * 1000).toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })} Uhr</span></p>
             <button type="button" class="pille" data-kf="gefunden">Diese abgeben</button></div>` : ""}
           ${zone("Fertig? Gib deine bearbeitete Klausur hier ab.")}
@@ -146,7 +146,8 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   function abgegeben() {
     const a = stand.versuch.papier.abgabe;
     return `<section class="kf-pruefen"><header><div><h2>Ist alles da?</h2>
-        <p>${a.seiten} ${a.seiten === 1 ? "Seite" : "Seiten"} aus „${esc(a.name)}“. Prüfe, ob deine Schrift auf jeder Seite zu sehen ist. Die Reihenfolge ist egal.</p></div>
+        <p>${a.seiten} ${a.seiten === 1 ? "Seite" : "Seiten"} aus „${esc(a.name)}“. Prüfe, ob deine Schrift auf jeder Seite zu sehen ist. Die Reihenfolge ist egal.</p>
+        ${a.leer ? '<p class="kf-warnung">Hier ist kaum Schrift zu sehen. Ist das der leere Bogen? Exportiere dann die beschriebene Fassung in deiner Notiz-App neu und gib sie unten noch einmal ab.</p>' : ""}</div>
         <button type="button" class="pille" data-kf="lesen">Handschrift lesen</button></header>
       <div class="kf-raster">${Array.from({ length: a.seiten }, (_, n) => `<figure>${seite(n + 1)}<figcaption>${n + 1}</figcaption></figure>`).join("")}</div>
       <details><summary>Etwas fehlt oder falsche Datei</summary>${zone("Neue Fassung abgeben. Sie ersetzt die bisherige.")}</details></section>`;
@@ -455,7 +456,10 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
   // Lesen oder Bewerten läuft auf dem Server weiter, auch wenn das Fenster zwischendurch zu war
   setInterval(() => { if (!arbeit && stand?.arbeitet && phase() !== "ergebnis") laden(); }, 3000);
   // Beim Schreiben nachsehen, ob die beschriebene Fassung im Austauschordner oder in „Downloads“ angekommen ist
-  setInterval(() => { if (!arbeit && !document.hidden && phase() === "schreiben" && (stand.versuch.papier.geteilt || stand.airdrop)) laden(); }, 5000);
+  const nachsehen = () => { if (stand && !arbeit && !document.hidden && phase() === "schreiben" && (stand.versuch.papier.geteilt || stand.airdrop)) laden(); };
+  setInterval(nachsehen, 5000);
+  window.addEventListener("focus", nachsehen); // zurück vom Finder: nicht erst auf die nächste Runde warten
+  document.addEventListener("visibilitychange", nachsehen);
   api(adresse("/wege")).then((w) => { wege = w; zeichnen(); }).catch(() => {});
   laden();
 })();

@@ -120,3 +120,30 @@ def photo(file: Path, edge: int = PAGE_EDGE) -> bytes:
     if image is None:
         raise PageImageError("Das Bild ist nicht lesbar")
     return _jpeg(quartz, image)
+
+
+def changed_pixels(image: bytes, other: bytes, width: int = 784, contrast: int = 80) -> int | None:
+    """Wie viele Punkte zweier Seitenbilder sich deutlich unterscheiden. Neu gesicherte PDFs weichen nur an den Rändern
+    der Buchstaben schwach ab, Stiftstriche deutlich. None ohne Quartz oder bei anderem Seitenformat."""
+    quartz = _quartz()
+    if quartz is None:
+        return None
+    first, second = (_gray(quartz, data, width) for data in (image, other))
+    if not first or not second or len(first) != len(second):
+        return None
+    return sum(abs(a - b) > contrast for a, b in zip(first, second, strict=True))
+
+
+def _gray(quartz, data: bytes, width: int) -> bytearray | None:
+    from Foundation import NSData
+
+    source = quartz.CGImageSourceCreateWithData(NSData.dataWithBytes_length_(data, len(data)), None)
+    image = quartz.CGImageSourceCreateImageAtIndex(source, 0, None) if source else None
+    if image is None:
+        return None
+    height = round(width * quartz.CGImageGetHeight(image) / quartz.CGImageGetWidth(image))
+    pixels = bytearray(width * height)
+    context = quartz.CGBitmapContextCreate(pixels, width, height, 8, width, quartz.CGColorSpaceCreateDeviceGray(),
+                                           quartz.kCGImageAlphaNone)
+    quartz.CGContextDrawImage(context, quartz.CGRectMake(0, 0, width, height), image)
+    return pixels

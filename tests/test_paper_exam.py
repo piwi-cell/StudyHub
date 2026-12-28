@@ -511,3 +511,12 @@ def test_unreadable_pdf_and_missing_permission(desk, downloads, monkeypatch):
     response = desk.post(_url(f"{BOGEN}/weg"), headers=AUTH, json={"id": attempt["id"], "weg": "airdrop"})
     assert response.status_code == 400 and "Systemeinstellungen" in response.json()["detail"]
     assert not paper.watches_downloads(DATA)
+
+
+@pytest.mark.parametrize(("changes", "suspicious"), [([3, 40], True), ([3, 400], False), ([3, None], False)])
+def test_resaved_blank_sheet_only_warns(desk, monkeypatch, changes, suspicious):
+    attempt = _start(desk)
+    values = iter(changes)
+    monkeypatch.setattr(page_images, "changed_pixels", lambda image, page: next(values))
+    sent = _hand_in(desk, attempt)
+    assert sent.status_code == 200 and sent.json()["versuch"]["papier"]["abgabe"]["leer"] is suspicious

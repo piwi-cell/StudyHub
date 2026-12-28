@@ -56,3 +56,14 @@ def test_ink_stays_in_place_on_rotated_and_cropped_pages(tmp_path, rotate, crop,
     file.write_bytes(buffer.getvalue())
     _, (image,) = page_images.pdf_pages(file)
     assert _center(image) == pytest.approx(expected, abs=1.6)
+
+
+def test_pen_strokes_stand_out_from_the_empty_page(tmp_path):
+    empty, inked = PdfWriter(), _inked(0, None)
+    empty.add_blank_page(400, 400)
+    pages = []
+    for name, writer in (("leer.pdf", empty), ("stift.pdf", inked)):
+        writer.write(tmp_path / name)
+        pages += page_images.pdf_pages(tmp_path / name)[1]
+    assert page_images.changed_pixels(pages[0], pages[0]) == 0
+    assert page_images.changed_pixels(pages[0], pages[1]) > 500

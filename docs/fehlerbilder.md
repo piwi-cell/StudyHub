@@ -401,6 +401,8 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
   Stiftstriche fehlen auf dem Seitenbild: In der Notiz-App als „reduzierte“ PDF exportieren oder Fotos abgeben.
 - „Auf diesen Seiten ist keine Schrift zu sehen“: Die abgegebene PDF ist der leere Bogen, die Notiz-App hat die Striche
   nicht mitgespeichert. Neu exportieren oder Fotos abgeben.
+- „Hier ist kaum Schrift zu sehen“: Hinweis, keine Sperre. Der Bogen gleicht fast der leeren Vorlage. Stimmt die Abgabe
+  (z. B. nur wenige Kreuze), einfach weitermachen.
 - Bewertung falsch: in der korrigierten Klausur „Einspruch“ wählen. Die Aufgabe wird einzeln neu bewertet. Ändert sich
   dabei etwas, werden spätere Unterfragen desselben Falls auf Folgefehler geprüft und mit Vermerk angepasst.
 - Auswahl „Papier und iPad“ fehlt: In diesem Kurs ist noch ein Versuch offen, auch wenn seine Zeit abgelaufen ist.
