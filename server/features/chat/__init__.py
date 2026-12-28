@@ -52,8 +52,9 @@ def _ready(provider: str) -> str:
 
 @router.get("/api/chat")
 def history(ctx: FeatureContext, kurs: str, pfad: str | None = None) -> dict:
-    course, _, relative = _target(kurs, pfad)
+    course, path, relative = _target(kurs, pfad)
     return {"kontext": logic.label(course, relative), "verlauf": logic.history(ctx.data_dir, course, relative),
+            "gescannt": logic.scanned(path, relative) if path else False,
             "anmelden": _ready(deps.ai_provider(core.load_config()))}
 
 

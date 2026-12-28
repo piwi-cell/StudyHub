@@ -62,7 +62,7 @@ CHAT.laden = async function (k) {
   if (!k?.schluessel || CHAT.daten[k.schluessel]?.verlauf) return;
   try {
     const antwort = await api(`/api/chat?${chatAbfrage(k)}`);
-    CHAT.daten[k.schluessel] = { verlauf: antwort.verlauf, anmelden: antwort.anmelden };
+    CHAT.daten[k.schluessel] = { verlauf: antwort.verlauf, anmelden: antwort.anmelden, gescannt: antwort.gescannt };
   } catch (fehler) {
     CHAT.daten[k.schluessel] = { fehler: fehler.message };
   }
@@ -76,7 +76,7 @@ CHAT.seitenKnopf = (k, nr) => (k.pfad && /\.pdf$/i.test(k.pfad) && FEATURES.eing
 
 CHAT.beitrag = function (b, k, frage) {
   if (b.rolle === "nutzer") {
-    return `<div class="chat-bezug">${b.seite ? CHAT.seitenKnopf(k, b.seite) : ""}
+    return `<div class="chat-bezug" data-frage="${esc(b.id)}">${b.seite ? CHAT.seitenKnopf(k, b.seite) : ""}
         <button class="icon-knopf klein-knopf" data-aktion="chat-aendern" data-id="${esc(b.id)}" aria-label="Frage ändern und neu stellen" title="Ändern und neu stellen">${icon("notiz", 14)}</button>
         <button class="icon-knopf klein-knopf" data-aktion="chat-frage-loeschen" data-id="${esc(b.id)}" aria-label="Frage und Antwort löschen" title="Frage und Antwort löschen, auch aus dem Lernstand">${icon("schliessen", 14)}</button></div>
       <div class="chat-beitrag chat-nutzer">${esc(b.text)}</div>`;
@@ -130,6 +130,17 @@ CHAT.aendernZeile = (k) => (CHAT.aendern[k.schluessel]
 CHAT.loeschKnopf = (k) => (CHAT.daten[k.schluessel]?.verlauf?.length
   ? `<button class="chat-text-knopf" data-aktion="chat-loeschen" title="Der Lernstand behält deine Fragen">${CHAT.loeschen === k.schluessel ? "Wirklich löschen?" : "Verlauf löschen"}</button>` : "");
 
+// Nach dem Zeichnen: Anfang der neuesten Frage nach oben, damit lange Antworten von vorn gelesen werden.
+// Solange Claude arbeitet oder ein Fehler gemeldet wird, ans Ende.
+CHAT.scrollen = function (liste, k) {
+  liste.scrollTop = liste.scrollHeight;
+  const d = CHAT.daten[k.schluessel];
+  if (!d?.verlauf?.length || d.fehler || CHAT.wartet[k.schluessel]) return;
+  const neueste = d.verlauf.reduce((a, b) => ((b.zeit || 0) >= (a.zeit || 0) ? b : a));
+  const frage = [...liste.querySelectorAll("[data-frage]")].find((f) => f.dataset.frage === neueste.id);
+  if (frage) liste.scrollTop += frage.getBoundingClientRect().top - liste.getBoundingClientRect().top - 8;
+};
+
 CHAT.zeichnen = function () {
   const panel = $("#chat");
   const k = CHAT.kontext || CHAT.kontextErmitteln();
@@ -157,8 +168,7 @@ CHAT.zeichnen = function () {
         placeholder="${k.schluessel ? "Frage stellen …" : "Erst einen Kurs öffnen"}" ${sperre ? "disabled" : ""}>${esc(CHAT.entwurf[k.schluessel] || "")}</textarea>
       <button class="pille" ${sperre ? "disabled" : ""} aria-label="Senden">${icon("senden", 16)}</button>
     </form>`;
-  const liste = $("#chat-verlauf");
-  liste.scrollTop = liste.scrollHeight;
+  CHAT.scrollen($("#chat-verlauf"), k);
 };
 
 CHAT.umschalten = function (offen = !CHAT.offen) {
@@ -193,7 +203,7 @@ CHAT.zuletzt = async function (pfad) {
 CHAT.gespraech = function (pfad) {
   const verlauf = CHAT.daten[pfad]?.verlauf || [];
   return verlauf.flatMap((b, i) => (b.rolle === "claude" && verlauf[i - 1]?.rolle === "nutzer"
-    ? [{ frage: verlauf[i - 1].text, antwort: b.text.slice(0, 2000), seite: verlauf[i - 1].seite || null }] : [])).slice(-6);
+    ? [{ frage: verlauf[i - 1].text, antwort: b.text.slice(0, 2000), seite: verlauf[i - 1].seite || null, eingetragen: Boolean(b.lernfrage) }] : [])).slice(-6);
 };
 
 CHAT.tabOeffnen = function (el, { pfad, seite }) {
@@ -215,20 +225,23 @@ CHAT.tabOeffnen = function (el, { pfad, seite }) {
 
 // Nur Verlauf und Umfang neu, das Eingabefeld bleibt: Während Claude antwortet, lässt sich die nächste Frage tippen
 CHAT.tabZeichnen = function (nachUnten) {
-  const { el, k, seite, ganz } = CHAT.tab;
+  const { el, k, seite } = CHAT.tab;
+  const gescannt = Boolean(CHAT.daten[k.schluessel]?.gescannt); // ohne Textfassung nur seitenweise
+  if (gescannt) CHAT.tab.ganz = false;
+  const ganz = CHAT.tab.ganz;
   const liste = el.querySelector(".chat-verlauf");
   const stand = CHAT.gespraechHtml(k, `Frag etwas zu Seite ${seite}. Claude sieht die Seite als Bild, auch Formeln, Grafiken und Gescanntes.
     Allgemeinwissen und Lerntipps stehen getrennt unter der Antwort.`);
   if (stand !== CHAT.tab.stand || nachUnten) { // beim Blättern bleibt der Scrollstand
     liste.innerHTML = stand;
-    liste.scrollTop = liste.scrollHeight;
+    CHAT.scrollen(liste, k);
     CHAT.tab.stand = stand;
   }
   const aendern = CHAT.aendern[k.schluessel];
-  const wahl = (an, name, wert) => `<button type="button" class="segment-knopf" data-aktion="chat-umfang" data-ganz="${wert}" aria-pressed="${an}">${name}</button>`;
+  const wahl = (an, name, wert, aus = "") => `<button type="button" class="segment-knopf" data-aktion="chat-umfang" data-ganz="${wert}" aria-pressed="${an}" ${aus}>${name}</button>`;
   el.querySelector(".chat-tab-umfang").innerHTML = `
     <div class="chat-umfang">${aendern ? `<span>Frage ändern</span> <button class="chat-text-knopf" data-aktion="chat-aendern-abbrechen">Abbrechen</button>` : ""}
-      <div class="segment" role="group" aria-label="Worauf sich die Frage bezieht">${wahl(!ganz, `Seite ${seite}`, "")}${wahl(ganz, "Ganzes Dokument", "1")}</div>
+      <div class="segment" role="group" aria-label="Worauf sich die Frage bezieht">${wahl(!ganz, `Seite ${seite}`, "")}${wahl(ganz, "Ganzes Dokument", "1", gescannt ? 'disabled title="Gescanntes Dokument: Claude liest es nur seitenweise"' : "")}</div>
       ${aendern ? "" : CHAT.loeschKnopf(k)}</div>`;
   el.querySelector("textarea").placeholder = ganz ? "Frage zum ganzen Dokument …" : `Frage zu Seite ${seite} …`;
   el.querySelector(".chat-form .pille").disabled = Boolean(CHAT.wartet[k.schluessel]) || !CHAT.daten[k.schluessel]?.verlauf;

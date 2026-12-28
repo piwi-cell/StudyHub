@@ -30,6 +30,7 @@ LEGACY_STORE = Path("KI") / "chat.json"  # relativ zu APP_DIR, Ort vor dem Baust
 MAX_CHARS = 600_000  # ca. 150k Tokens Material pro Anfrage (wie bei den Kurs-Skills)
 PAGE_CHARS = 60_000  # Text rund um die gefragte Seite (Tab „Fragen“)
 MAX_TOPICS = 60  # so viele Themennamen des Kurses gehen zur Zuordnung mit
+TIP_GAP = 2  # so viele Antworten nach einem Lerntipp bleiben ohne
 HISTORY = 12  # so viele Beiträge gehen bei einer Folgefrage mit
 KEEP = 200  # so viele Beiträge bleiben pro Kurs bzw. Dokument gespeichert
 READ_TURNS = 25  # großer Kurs: Claude liest mehrere Dateien nacheinander
@@ -40,13 +41,17 @@ SYSTEM = (
     "teils Seiten als Bild); erfinde nichts. Steht etwas nicht im Material, sag das in „antwort“ ausdrücklich. "
     "Antworte auf Deutsch, knapp und genau, meist in zwei bis fünf Sätzen; Fachbegriffe aus englischen Unterlagen "
     "bleiben englisch. Formeln in einfacher Textschreibweise. Nenne in „quellen“ jede benutzte Stelle als "
-    "„Dateiname, S. n“; ohne Beleg im Material bleibt „quellen“ leer. „seiten“: bei Fragen zu einem einzelnen "
-    "Dokument die Nummern der benutzten Seiten, sonst leer.\n"
+    "„Dateiname, S. n“; ohne Beleg im Material bleibt „quellen“ leer. In Klausuren und Übungen steht die "
+    "Aufgabennummer als Titel über der Aufgabe, zu der sie gehört, auch wenn er am Ende des vorigen Blocks zu "
+    "stehen scheint. „seiten“: bei Fragen zu einem einzelnen Dokument die Nummern der benutzten Seiten, sonst "
+    "leer.\n"
     "„zusatz“: gesichertes Allgemeinwissen, das nicht im Material steht und bei dieser Frage wirklich hilft "
-    "(Anschauung, Beispiel, Definition), höchstens drei Sätze, sonst leer. Weicht es vom Material ab, sag das.\n"
-    "„tipp“: eine Lerntaktik oder Vorgehensweise, die unabhängig vom Lernstoff funktioniert und zu dieser Art von "
-    "Frage passt (z. B. wie man an einen solchen Aufgabentyp herangeht oder das Ergebnis prüft), höchstens zwei "
-    "Sätze. Leer, wenn keine wirklich passt oder im Verlauf schon eine ähnliche steht. Keine Vermutungen über "
+    "(Anschauung, Beispiel, Definition), höchstens drei Sätze, sonst leer. Weicht es vom Material ab, sag das. "
+    "Nichts, was im Dokument steht, und keine Verweise auf andere Seiten; umgekehrt gehören Voraussetzungen, die "
+    "nicht im Material stehen, hierher und nicht in „antwort“.\n"
+    "„tipp“: meistens leer. Nur wenn nach dem Vorgehen gefragt wird oder ein neuer Aufgabentyp vorliegt: eine "
+    "Lerntaktik oder Vorgehensweise, die unabhängig vom Lernstoff funktioniert, höchstens zwei Sätze. Kein Stoff, "
+    "keine Abwandlung eines Tipps aus dem Verlauf. Keine Vermutungen über "
     "Klausurinhalt, Klausurformat oder Notengrenzen. „tipp_schritt“: Nummer des Schritts aus <lernstrategie>, auf "
     "dem der Tipp beruht, sonst 0.\n"
     "„fachfrage“: true, wenn nach dem Lernstoff gefragt wird, false bei Organisation oder Bedienung. „thema“: bei "
@@ -173,6 +178,11 @@ def _guidance(course: str) -> tuple[str, dict]:
     return text, strategy
 
 
+def _tipped_lately(posts: list[dict]) -> bool:
+    """Höchstens bei jeder dritten Antwort ein Tipp (Befund aus dem Mac-Test: sonst kommt er fast immer)."""
+    return any(p.get("tipp") for p in [p for p in posts if p["rolle"] == "claude"][-TIP_GAP:])
+
+
 def _tip(output: dict, strategy: dict) -> dict:
     """Lerntipp mit Herkunft: „Erfahrungsbericht“ nur, wenn der genannte Schritt wirklich hinterlegt ist."""
     tip = str(output.get("tipp") or "").strip()
@@ -183,6 +193,14 @@ def _tip(output: dict, strategy: dict) -> dict:
         return {"tipp": tip, "tipp_quelle": str(strategy.get("quelle", "")),
                 "tipp_beleg": steps[step - 1].get("beleg", "")}
     return {"tipp": tip}
+
+
+def scanned(path: Path, relative: str) -> bool:
+    """Hat das Dokument keine Textfassung? Dann geht nur die Frage zu einer Seite, nicht zum ganzen Dokument."""
+    try:
+        return markdown_docs.ensure(path, relative)[1] == "gescannt"
+    except ai.AIError:
+        return False
 
 
 def _page_prompt(path: Path, relative: str, page: int, provider: str) -> tuple[str, page_context.PageContext, str]:
@@ -269,7 +287,8 @@ def ask(data_dir: Path, course: str, text: str, files: list[tuple[Path, str]], p
     pair = [{"id": ident, "rolle": "nutzer", "text": text, "zeit": now, **({"seite": page} if page else {})},
             {"id": ident, "rolle": "claude", "text": answer, "quellen": sources, "seiten": pages, "zeit": now,
              "modus": mode, "hinweis": note, "zusatz": str(output.get("zusatz") or "").strip(),
-             **_tip(output, strategy), "thema": topic if noted else "", "lernfrage": noted}]
+             **({} if _tipped_lately(posts) else _tip(output, strategy)),
+             "thema": topic if noted else "", "lernfrage": noted}]
     _forget(course, _update(data_dir, lambda data: _store(data, _key(course, relative), pair, replaces)))
     where = f", Seite {page}" if page else ""
     core.log(f"KI: Chat zu {label(course, relative)}{where} ({mode}, {provider}, "

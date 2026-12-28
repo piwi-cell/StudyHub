@@ -824,5 +824,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Fachfragen kommen von selbst in den Lernstand (Nachfrage, Thema vermutet, korrigierbar).
 - [x] Einzelne Fragen ändern, neu stellen und löschen; Seitenangaben springen im Dokument; „Dazu üben“.
 - [x] „Mit Claude besprechen“ nimmt die letzten Fragen und Antworten mit.
-- [ ] Am Mac mit echter KI prüfen: Qualität der Lerntipps, Handschrift und schlechte Scans.
+- [x] Am MacBook mit echter KI geprüft (28.12.): 20 Fragen, 6 bis 14 s; Befunde nachgebessert (Scrollen, Absturz bei gleichzeitigen Seitenbildern, Claude-Auftrag, Scans, Tipp-Häufigkeit).
+- [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.

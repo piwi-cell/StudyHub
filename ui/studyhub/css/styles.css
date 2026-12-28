@@ -2148,6 +2148,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .chat-beitrag > .klein { margin: 8px 0 0; }
 .chat-umfang { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 10px 14px 0; border-top: 1px solid var(--trenner); font-size: 12px; color: var(--muted); }
 .chat-umfang .segment-knopf { min-height: 28px; padding: 0 10px; font-size: 12.5px; }
+.chat-umfang .segment-knopf:disabled { opacity: .4; cursor: default; }
 :is(.chat-umfang, .chat-tab-umfang) + .chat-form { border-top: 0; padding-top: 8px; }
 .reader-seitenwahl label { flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
 .reader-seitenwahl .icon-knopf:first-child .icon { transform: scaleX(-1); }

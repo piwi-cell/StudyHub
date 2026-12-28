@@ -966,3 +966,13 @@ def test_claude_link_takes_the_conversation_along_and_stays_short():
     assert len(text) <= claude_link.MAX_PROMPT and text.endswith("Meine Frage:")
     assert "Frage 9" in text and "Frage 3 " not in text and text.index("Frage 8") < text.index("Frage 9")
     assert "schon gefragt" not in claude_link.prompt("Statistik", DOC, 9)
+
+
+def test_claude_link_allows_marked_extras_and_only_marks_logged_questions():
+    from features.reader import claude_link
+
+    talk = [{"frage": "Was ist H0?", "antwort": "a", "eingetragen": True},
+            {"frage": "Wann ist die Klausur?", "antwort": "b", "eingetragen": False}]
+    text = claude_link.prompt("Statistik", DOC, 3, None, talk)
+    assert "view_pages" in text and "Lerntaktiken" in text and "nur aus meinen Unterlagen" not in text
+    assert "Frage [im Lernstand]: Was ist H0?" in text and "- Frage: Wann ist die Klausur?" in text

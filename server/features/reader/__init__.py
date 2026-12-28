@@ -66,6 +66,7 @@ class TalkItem(BaseModel):
     frage: str = Field(max_length=4000)
     antwort: str = Field(max_length=20_000)
     seite: int | None = Field(default=None, ge=1, le=5000)
+    eingetragen: bool = False  # steht schon im Lernstand
 
 
 class ClaudeRequest(BaseModel):

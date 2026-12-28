@@ -351,7 +351,9 @@ def test_learning_tip_names_its_source_only_when_the_step_exists(slide, monkeypa
     assert (answer["tipp_quelle"], answer["tipp_beleg"]) == ("Lernstrategie.pdf", "Dann rechnest du alte Klausuren")
     assert "1. Altklausuren" in slide["calls"][0]["prompt"]
     slide["output"] = {**FULL, "tipp_schritt": 5}  # erfundener Schritt: kein Erfahrungsbericht
-    assert "tipp_quelle" not in _ask(seite=3).json()["beitraege"][1]
+    chat.clear(DATA, "Statistik", PDF)  # sonst pausiert der Tipp
+    again = _ask(seite=3).json()["beitraege"][1]
+    assert again["tipp"] and "tipp_quelle" not in again
 
 
 def test_old_posts_without_id_can_be_deleted(slide):
@@ -360,3 +362,26 @@ def test_old_posts_without_id_can_be_deleted(slide):
                                               {"rolle": "claude", "text": "ja", "zeit": 5.5}]})
     ident = chat.history(DATA, "Statistik", PDF)[0]["id"]
     assert chat.remove(DATA, "Statistik", PDF, ident) and chat.load(DATA) == {}
+
+
+def test_learning_tips_pause_for_two_answers(slide):
+    answers = [_ask(seite=3).json()["beitraege"][1] for _ in range(4)]
+    assert [bool(a.get("tipp")) for a in answers] == [True, False, False, True]
+
+
+def test_history_tells_the_reader_that_a_document_is_scanned(slide):
+    params = {"kurs": "Statistik", "pfad": PDF}
+    client = TestClient(app)
+    assert client.get("/api/chat", headers=AUTH, params=params).json()["gescannt"] is False
+    slide["art"] = "gescannt"
+    assert client.get("/api/chat", headers=AUTH, params=params).json()["gescannt"] is True
+
+
+def test_recall_suggestion_goes_when_no_remaining_question_asks_for_it(slide):
+    _reader_on()
+    trigger = _ask("Frage A", seite=3).json()["beitraege"][0]["id"]
+    slide["output"] = {**FULL, "auffrischen": False}
+    _ask("Frage B", seite=3)
+    TestClient(app).delete("/api/chat", headers=AUTH, params={"kurs": "Statistik", "pfad": PDF, "id": trigger})
+    state = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})
+    assert [q["frage"] for q in _questions()] == ["Frage B"] and state["Statistik"]["auffrischen"] == {}

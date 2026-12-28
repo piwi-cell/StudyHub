@@ -29,8 +29,10 @@ def prompt(course: str, relative: str, page: int | None, mistake: dict | None = 
         "",
         "So gehst du vor:",
         f"1. Lies die Stelle mit read_file(path=\"{relative}\"" + (f", start_page={page}" if page else "")
-        + f") und meine offenen Fehler mit read_study_mistakes(course=\"{course}\").",
-        "2. Beantworte meine Fragen nur aus meinen Unterlagen, mit Datei und Seite. Steht etwas nicht drin, sag das.",
+        + f") und meine offenen Fehler mit read_study_mistakes(course=\"{course}\"). Liefert read_file dort kaum Text "
+        "(gescannt, Formeln, Grafiken), sieh dir die Seite mit view_pages an.",
+        "2. Beantworte meine Fragen aus meinen Unterlagen, mit Datei und Seite. Steht etwas nicht drin, sag das. "
+        "Allgemeinwissen und stoffunabhängige Lerntaktiken darfst du ergänzen, getrennt und als solche gekennzeichnet.",
         "3. Coache statt vorzutragen: kurze Beiträge, eine Frage auf einmal, erst ein Hinweis, dann die Lösung.",
         "4. Übe ich mit dir Aufgaben, speichere sie nach jeder bewerteten Antwort mit save_study_result "
         f"(Kurs, Dokument „{relative}“, Frage, meine Antwort, Urteil, Rückmeldung, Musterantwort). "
@@ -44,14 +46,16 @@ def prompt(course: str, relative: str, page: int | None, mistake: dict | None = 
 
 def _talk(talk: list[dict], room: int) -> str:
     """Bisheriges Gespräch aus StudyHub, neueste Fragen zuerst berücksichtigt, in zeitlicher Reihenfolge."""
-    head = ("\n\nDas habe ich in StudyHub zu diesem Dokument schon gefragt (nur zur Einordnung, bereits im Lernstand "
-            "eingetragen, nicht noch einmal melden):")
+    head = ("\n\nDas habe ich in StudyHub zu diesem Dokument schon gefragt (nur zur Einordnung; was als "
+            "„im Lernstand“ markiert ist, nicht noch einmal melden):")
     room -= len(head)
     blocks = []
     for item in reversed(talk[-MAX_TALK:]):
         answer = " ".join(item["antwort"].split())
         answer = answer if len(answer) <= MAX_ANSWER else answer[:MAX_ANSWER].rstrip() + " …"
         where = f" (Seite {item['seite']})" if item.get("seite") else ""
+        if item.get("eingetragen"):
+            where += " [im Lernstand]"
         block = f"\n- Frage{where}: {' '.join(item['frage'].split())[:400]}\n  Antwort: {answer}"
         if len(block) > room:
             break

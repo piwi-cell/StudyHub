@@ -161,8 +161,8 @@ def record_question(folder: Path, course: str, question: str, topic: str = "", d
 
 
 def forget_question(folder: Path, course: str, ident: str) -> None:
-    """Eintrag einer Frage zurücknehmen (im Tab „Fragen“ gelöscht oder neu gestellt). War sie der einzige Anlass zum
-    Auffrischen ihres Themas, entfällt auch der Vorschlag."""
+    """Eintrag einer Frage zurücknehmen (im Tab „Fragen“ gelöscht oder neu gestellt). Schlägt keine der übrigen Fragen
+    zum Thema ein Auffrischen vor, entfällt auch der Vorschlag (außer es wurde schon damit geübt)."""
     file = folder / FILE
     with core.locked(file):
         data = core.load_json(file, {})
@@ -173,8 +173,12 @@ def forget_question(folder: Path, course: str, ident: str) -> None:
         hints.remove(gone)
         recall = _recall(data, course)
         entry = recall.get(gone["thema"])
-        if entry and entry["stufe"] == 0 and not any(h["thema"] == gone["thema"] for h in hints):
-            del recall[gone["thema"]]
+        if entry and entry["stufe"] == 0:
+            left = [h for h in hints if h["thema"] == gone["thema"] and h["wiederholung"] == "sinnvoll"]
+            if not left:
+                del recall[gone["thema"]]
+            elif entry["frage"] == gone["frage"]:
+                entry["frage"] = left[-1]["frage"]
         core.save_json(file, data)
 
 
