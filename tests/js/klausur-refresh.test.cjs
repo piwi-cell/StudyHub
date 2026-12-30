@@ -120,3 +120,19 @@ test("Falltext steht einmal über seinen Unterfragen, Prüfstand und Punkte je S
   assert.match(html, /Folgefehler, Punkte zählen/);
   assert.match(html, /Vorschlag der KI/);
 });
+
+test("Ohne Entwurf nennt die Seite eine Bitte zum Kopieren statt Fachbegriffe", async () => {
+  const target = { addEventListener() {} };
+  const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
+    document: target, window: target, performance, esc: String, icon: () => "", LIVE: { sync: { demo: false } },
+    aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
+    MODUL_DETAILS: { test: { kurs: "Test" } }, neuZeichnen() {}, setInterval() {},
+    async api() { return { versuch: null, vorlage: {}, kacheln: [] }; },
+  });
+  app.zeichnen(null, { kurs: "Test" });
+  await new Promise(setImmediate);
+  const html = app.zeichnen(null, { kurs: "Test" });
+  assert.match(html, /data-klausur-bitte="Lege in StudyHub für den Kurs „Test“/);
+  assert.match(html, /data-claude-verbinden/);
+  assert.doesNotMatch(html, /MCP/);
+});

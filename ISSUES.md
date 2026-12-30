@@ -814,8 +814,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zurückgenommenes Update wird nach dem Neustart gemeldet.
 - [ ] Echtes Update am Mac über die Karte installieren.
 
+### H78 · Probeklausur ohne Entwurf in Klartext
+**Branch:** `claude/project-thread-o56u0f` · Befund Durchgang „Holprige Stellen“ 28.12.
 
-### H78 · Fragen direkt neben der Vorlesung (Tab „Fragen“ im Reader)
+- [x] Statt „MCP-Client“ eine Bitte zum Kopieren und der Knopf „Claude Desktop verbinden“ (öffnet die Anleitung in den Einstellungen).
+
+
+### H80 · Fragen direkt neben der Vorlesung (Tab „Fragen“ im Reader)
 **Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 22.12., Konzept freigegeben 27.12.
 
 - [x] Der Chat zum Dokument steht im Reader als Tab neben „Teste mich“, bleibt gespeichert und kennt die aufgeschlagene Seite.

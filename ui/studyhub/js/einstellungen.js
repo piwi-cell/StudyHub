@@ -215,7 +215,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     const modelle = (anbieter) => Object.fromEntries(Object.entries(p[anbieter].models || {}).map(([id, name]) => [id, name.split(" (")[0]]));
     const ki = karte("KI", "funken", `
       ${zeile("Anbieter", "für Zusammenfassungen, Karteikarten und Lernseiten", auswahl("ai_provider", s.ai_provider, KI_NAMEN))}
-      ${claudeDesktopHilfe(s)}
+      ${claudeDesktopHilfe(s, EINSTELLUNGEN.claudeZeigen)}
       <div class="einst-unter">${claudeAboZeile(p["claude-abo"])}
         ${auswahl("claude_model", s.claude_model, modelle("claude"))}
       </div>
@@ -489,12 +489,12 @@ async function ecorepsAktion(pfad, optionen, meldung) {
 
 // Claude über das Abo (Claude Code headless): installiert? angemeldet? Anmeldung öffnet Terminal und Browser
 // Nur lokale Pfade zum Kopieren. Bestehende Claude-Einstellungen bleiben unangetastet.
-function claudeDesktopHilfe(s) {
+function claudeDesktopHilfe(s, offen) {
   if (s.demo || !s.code_dir) return "";
   const config = { mcpServers: { studyhub: {
     command: s.code_dir + "/.venv/bin/python", args: [s.code_dir + "/server/mcp_server.py"],
   } } };
-  return `<details class="claude-hilfe"><summary>Claude Desktop verbinden</summary>
+  return `<details class="claude-hilfe" ${offen ? "open" : ""}><summary>Claude Desktop verbinden</summary>
     <p>Damit kann Claude aus einem neuen Chat auf deine Kurse zugreifen und Lerneinheiten speichern.
     Das funktioniert unabhängig vom oben gewählten KI-Anbieter.</p>
     <ol><li>Installiere Claude Desktop von claude.com/download und melde dich an.</li>
@@ -817,9 +817,21 @@ function einstellungenAusgleichen() {
   if (fokus && fokus !== document.activeElement && document.contains(fokus)) fokus.focus({ preventScroll: true });
 }
 
+// Von anderen Seiten direkt zur Anleitung „Claude Desktop verbinden“
+document.addEventListener("click", (event) => {
+  if (!event.target.closest("[data-claude-verbinden]")) return;
+  EINSTELLUNGEN.claudeZeigen = true;
+  location.hash = "#/einstellungen";
+});
+
 new MutationObserver(() => {
   const raster = document.querySelector(".einst-raster:not(.verteilt)");
   if (raster) einstellungenAusgleichen();
+  const hilfe = EINSTELLUNGEN.claudeZeigen && document.querySelector(".claude-hilfe");
+  if (hilfe) {
+    EINSTELLUNGEN.claudeZeigen = false;
+    hilfe.scrollIntoView({ block: "start" });
+  }
 }).observe(document.getElementById("inhalt"), { childList: true, subtree: true });
 window.addEventListener("resize", () => {
   const raster = document.querySelector(".einst-raster.verteilt");

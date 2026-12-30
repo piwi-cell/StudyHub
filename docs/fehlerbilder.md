@@ -413,7 +413,7 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
   Auswerten oder in der Übersicht „Verwerfen“. Verworfene Versuche zählen nicht in der Rangliste.
 - „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.
 
-### Tab „Fragen“ im Reader fehlt oder antwortet zur falschen Seite (H78)
+### Tab „Fragen“ im Reader fehlt oder antwortet zur falschen Seite (H80)
 - **Tab fehlt:** Der Baustein „Chat mit Claude“ ist aus (Einstellungen › Bausteine) oder in diesem Fach abgeschaltet (Tab „+“ im Kurs).
 - **Antwort passt nicht zur Seite:** Es gilt die Seitenzahl im Feld über dem Gespräch, nicht die Stelle, an die in der PDF gescrollt wurde. Gemeint
   ist die Seite der PDF; die auf der Folie gedruckte Nummer kann abweichen.
