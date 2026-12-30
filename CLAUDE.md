@@ -25,6 +25,8 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
 - `server/features/` – Bausteine: je Paket `<id>/` ein `FEATURE` nach `contract.py`, eingetragen in `REGISTRY`.
   Router mit `dependencies=[deps.api]`, Daten nur unter `APP_DIR/<id>/` (über `ctx.data_dir`), keine Importe
   anderer Bausteine oder von `app`, ab Werk aus. Vertragstests in `tests/test_features.py`.
+- `server/page_context.py` – Seite eines Dokuments für KI-Anfragen (Bild plus Text), `server/lernfragen.py` – Vermittler,
+  über den Bausteine Fachfragen in den Lernstand melden (Reader registriert sich, kein Querimport).
 - `server/ai.py` – KI-Anbieter hinter einer Schnittstelle (`run()`), Ergebnis-Cache pro Dateiinhalt.
 - `server/integrations.py` – Weitergabe (Telegram, reMarkable, Text→PDF).
 - `server/html_pdf.py`, `server/page_images.py` – HTML mit installiertem Chrome drucken, PDF-Seiten und Fotos als Bilder.

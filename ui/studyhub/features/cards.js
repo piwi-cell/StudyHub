@@ -215,11 +215,8 @@ function tabKarteikarten(m, d) {
 
       <div class="karten-fuss">
         ${statistik}
-        <span>
-          <button class="link-leise" data-aktion="karte-melden">${icon("flagge", 14)} Karte als falsch melden</button>
-          ${d.live && karte.id ? `· <button class="link-leise ${KARTEN.loeschen === karte.id ? "link-warnung" : ""}" data-aktion="karte-loeschen" data-modul="${m.id}" data-id="${karte.id}">
-            ${KARTEN.loeschen === karte.id ? "Wirklich löschen? Nochmal klicken" : "Karte löschen"}</button>` : ""}
-        </span>
+        ${d.live && karte.id ? `<button class="link-leise ${KARTEN.loeschen === karte.id ? "link-warnung" : ""}" data-aktion="karte-loeschen" data-modul="${m.id}" data-id="${karte.id}">
+          ${KARTEN.loeschen === karte.id ? "Wirklich löschen? Nochmal klicken" : "Karte löschen"}</button>` : ""}
       </div>
       ${werkzeuge}
     </div>`;
@@ -389,7 +386,6 @@ FEATURES.register({
       KARTEN.runde.nochmal = 0;
       neuZeichnen();
     },
-    "karte-melden": () => zeigeToast("Danke! Die Karte wird geprüft."),
     // Zweistufig ohne Dialogfenster: erster Klick fragt nach, zweiter löscht; nach 4 s verfällt die Nachfrage
     "karte-loeschen": (ds) => kartenLoeschen(ds.id, () => api(`/api/cards/${ds.id}`, { method: "DELETE" })
       .then((r) => (r.art === "ki" ? "Karte gelöscht (erscheint auch nach neuem Erstellen nicht mehr)" : "Karte gelöscht"))),

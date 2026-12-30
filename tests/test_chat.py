@@ -48,8 +48,10 @@ def test_document_chat_sends_markdown_and_keeps_history(fake_cli):
     client = TestClient(app)
     first = client.post("/api/chat", headers=AUTH, json={"kurs": "Statistik", "pfad": DOC, "text": " Was ist H0? "})
     assert first.status_code == 200
-    assert first.json() == {"antwort": "Antwort 1 <b>", "quellen": ["07 Tests, S. 1"],
-                            "kontext": "Statistik · 07 Tests.txt", "modus": "dokument", "hinweis": ""}
+    body = first.json()
+    assert [p["rolle"] for p in body.pop("beitraege")] == ["nutzer", "claude"]
+    assert body == {"antwort": "Antwort 1 <b>", "quellen": ["07 Tests, S. 1"],
+                    "kontext": "Statistik · 07 Tests.txt", "modus": "dokument", "hinweis": ""}
     call = fake_cli[0]
     assert call["prompt"].startswith(f'<dokument pfad="{DOC}">') and "## Seite 1" in call["prompt"]
     assert "Blatt 1" not in call["prompt"] and call["prompt"].endswith("Frage: Was ist H0?")
@@ -219,3 +221,167 @@ def test_switched_off_chat_answers_404():
         assert response.status_code == 404 and "ausgeschaltet" in response.json()["detail"]
     finally:
         features.set_enabled(features.get("chat"), True)
+
+
+# --- Tab „Fragen“ im Reader: Frage zur aufgeschlagenen Seite -----------------------------------------
+
+PDF = "Statistik/Vorlesung/08 Schätzer.pdf"
+PAGES = "# 08\n\n## Seite 1\nEinleitung\n\n## Seite 2\nSchätzer sind Zufallsvariablen\n\n## Seite 3\nBias\n"
+FULL = {"antwort": "Der Bias ist die Abweichung.", "quellen": [], "seiten": [3, 2, 77], "zusatz": "Auch „Verzerrung“.",
+        "tipp": "Erst Definition, dann Beispiel.", "tipp_schritt": 0, "fachfrage": True, "thema": "Schätzer",
+        "auffrischen": True}
+
+
+@pytest.fixture
+def slide(monkeypatch):
+    """Seite einer PDF mit Text; `state` steuert Textfassung, Bild und KI-Antwort und merkt sich die Anfragen."""
+    _doc(PDF, "%PDF")
+    state = {"art": "text", "output": dict(FULL), "calls": [], "image_error": ""}
+
+    def pdf_pages(file, start=1, count=1000):
+        if state["image_error"]:
+            raise chat.page_context.page_images.PageImageError(state["image_error"])
+        return 3, [b"jpg%d" % n for n in range(start, min(3, start + count - 1) + 1)]
+
+    def answer(kind):
+        def call(provider, system, prompt, *rest):
+            images = [p.read_bytes() for p in rest[0]] if kind == "look" else []
+            state["calls"].append({"art": kind, "prompt": prompt, "images": images, "model": rest[-1]})
+            return state["output"]
+        return call
+
+    monkeypatch.setattr(markdown_docs, "ensure",
+                        lambda p, r, **kw: ("", "gescannt") if state["art"] == "gescannt" else (PAGES, "text"))
+    monkeypatch.setattr(chat.page_context.page_images, "pdf_pages", pdf_pages)
+    monkeypatch.setattr(chat.ai, "look", answer("look"))
+    monkeypatch.setattr(chat.ai, "complete", answer("complete"))
+    return state
+
+
+def _ask(text="Was ist Bias?", **more):
+    body = {"kurs": "Statistik", "pfad": PDF, "text": text, **more}
+    return TestClient(app).post("/api/chat", headers=AUTH, json=body)
+
+
+def _reader_on():
+    core.save_config({**core.load_config(), "features": {"chat": {"enabled": True}, "reader": {"enabled": True}}})
+
+
+def _questions():
+    return core.load_json(core.APP_DIR / "reader" / "lernstand.json", {}).get("Statistik", {}).get("hinweise", [])
+
+
+def test_page_question_sends_page_image_and_separates_general_knowledge(slide):
+    body = _ask(seite=3).json()
+    call = slide["calls"][0]
+    assert call["images"] == [b"jpg3"] and "Aufgeschlagen ist Seite 3" in call["prompt"] and "Bias" in call["prompt"]
+    assert call["model"] == chat.page_context.MODEL and body["modus"] == "seite"
+    question, answer = body["beitraege"]
+    assert question["seite"] == 3 and question["id"] == answer["id"]
+    assert answer["seiten"] == [2, 3]  # Seite 77 gibt es nicht
+    assert answer["zusatz"] == "Auch „Verzerrung“." and "Verzerrung" not in answer["text"]
+    assert answer["tipp"] and "tipp_quelle" not in answer  # keine hinterlegte Strategie: allgemeiner Tipp
+    assert answer["lernfrage"] == ""  # ohne Reader führt niemand den Lernstand
+
+
+def test_scanned_page_works_with_image_only_and_explains_missing_images(slide):
+    slide["art"] = "gescannt"
+    assert _ask(seite=3).status_code == 200
+    assert slide["calls"][0]["images"] == [b"jpg2", b"jpg3"]  # die Seite davor als Hintergrund
+    whole = _ask()
+    assert whole.status_code == 400 and "einzelnen Seite" in whole.json()["detail"]
+    slide["image_error"] = "PDF nicht lesbar"
+    failed = _ask(seite=3)
+    assert failed.status_code == 400 and "PDF nicht lesbar" in failed.json()["detail"]
+    assert _ask(seite=9).status_code == 400
+
+
+def test_page_question_falls_back_to_text_and_checks_the_page(slide):
+    missing = _ask(seite=9)
+    assert missing.status_code == 400 and "hat 3 Seiten" in missing.json()["detail"]
+    slide["image_error"] = "Seiten als Bild gibt es nur in der Mac-App"
+    body = _ask(seite=2).json()
+    assert slide["calls"][-1]["art"] == "complete" and "Formeln" in body["hinweis"]
+    path = core.MIRROR_DIR / PDF
+    chat.ask(DATA, "Statistik", "Was?", [], "gemma", path=path, relative=PDF, page=2)
+    assert slide["calls"][-1]["art"] == "complete"
+
+
+def test_subject_question_enters_learning_state_as_guess_and_leaves_with_deletion(slide):
+    _reader_on()
+    first = _ask(seite=3).json()["beitraege"][1]
+    assert first["thema"] == "Schätzer"
+    entry = _questions()[0]
+    assert (entry["thema"], entry["zuordnung"], entry["seite"], entry["pfad"]) == ("Schätzer", "vermutet", 3, PDF)
+    slide["output"] = {**FULL, "fachfrage": False}
+    _ask("Wann ist die Klausur?", seite=3)
+    assert len(_questions()) == 1 and "- Schätzer" in slide["calls"][-1]["prompt"]  # Themenliste geht mit
+    client = TestClient(app)
+    params = {"kurs": "Statistik", "pfad": PDF, "id": first["id"]}
+    assert client.delete("/api/chat", headers=AUTH, params=params).json() == {"ok": True}
+    assert _questions() == [] and len(chat.history(DATA, "Statistik", PDF)) == 2
+    state = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})
+    assert state["Statistik"]["auffrischen"] == {}  # der Vorschlag hing nur an dieser Frage
+    assert client.delete("/api/chat", headers=AUTH, params=params).status_code == 404
+
+
+def test_clearing_the_history_keeps_the_learning_state(slide):
+    _reader_on()
+    _ask(seite=3)
+    TestClient(app).delete("/api/chat", headers=AUTH, params={"kurs": "Statistik", "pfad": PDF})
+    assert chat.history(DATA, "Statistik", PDF) == [] and len(_questions()) == 1
+
+
+def test_changed_question_replaces_the_old_one_in_place(slide):
+    _reader_on()
+    ids = [_ask(f"Frage {n}", seite=n).json()["beitraege"][0]["id"] for n in (1, 2, 3)]
+    _ask("Frage 2 neu", seite=2, ersetzt=ids[1])
+    assert [p["text"] for p in chat.history(DATA, "Statistik", PDF)[::2]] == ["Frage 1", "Frage 2 neu", "Frage 3"]
+    prompt = slide["calls"][-1]["prompt"]
+    assert "Frage (Seite 1): Frage 1" in prompt and "Frage 3" not in prompt  # nur das Gespräch davor
+    assert sorted(q["frage"] for q in _questions()) == ["Frage 1", "Frage 2 neu", "Frage 3"]
+
+
+def test_learning_tip_names_its_source_only_when_the_step_exists(slide, monkeypatch):
+    step = {"name": "Altklausuren", "beleg": "Dann rechnest du alte Klausuren"}
+    strategy = {"quelle": "Lernstrategie.pdf", "phasen": [step]}
+    monkeypatch.setattr(chat.lernplan, "experience", lambda course: strategy)
+    slide["output"] = {**FULL, "tipp_schritt": 1}
+    answer = _ask(seite=3).json()["beitraege"][1]
+    assert (answer["tipp_quelle"], answer["tipp_beleg"]) == ("Lernstrategie.pdf", "Dann rechnest du alte Klausuren")
+    assert "1. Altklausuren" in slide["calls"][0]["prompt"]
+    slide["output"] = {**FULL, "tipp_schritt": 5}  # erfundener Schritt: kein Erfahrungsbericht
+    chat.clear(DATA, "Statistik", PDF)  # sonst pausiert der Tipp
+    again = _ask(seite=3).json()["beitraege"][1]
+    assert again["tipp"] and "tipp_quelle" not in again
+
+
+def test_old_posts_without_id_can_be_deleted(slide):
+    DATA.mkdir(parents=True, exist_ok=True)
+    core.save_json(DATA / "chat.json", {PDF: [{"rolle": "nutzer", "text": "alt", "zeit": 5.5},
+                                              {"rolle": "claude", "text": "ja", "zeit": 5.5}]})
+    ident = chat.history(DATA, "Statistik", PDF)[0]["id"]
+    assert chat.remove(DATA, "Statistik", PDF, ident) and chat.load(DATA) == {}
+
+
+def test_learning_tips_pause_for_two_answers(slide):
+    answers = [_ask(seite=3).json()["beitraege"][1] for _ in range(4)]
+    assert [bool(a.get("tipp")) for a in answers] == [True, False, False, True]
+
+
+def test_history_tells_the_reader_that_a_document_is_scanned(slide):
+    params = {"kurs": "Statistik", "pfad": PDF}
+    client = TestClient(app)
+    assert client.get("/api/chat", headers=AUTH, params=params).json()["gescannt"] is False
+    slide["art"] = "gescannt"
+    assert client.get("/api/chat", headers=AUTH, params=params).json()["gescannt"] is True
+
+
+def test_recall_suggestion_goes_when_no_remaining_question_asks_for_it(slide):
+    _reader_on()
+    trigger = _ask("Frage A", seite=3).json()["beitraege"][0]["id"]
+    slide["output"] = {**FULL, "auffrischen": False}
+    _ask("Frage B", seite=3)
+    TestClient(app).delete("/api/chat", headers=AUTH, params={"kurs": "Statistik", "pfad": PDF, "id": trigger})
+    state = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})
+    assert [q["frage"] for q in _questions()] == ["Frage B"] and state["Statistik"]["auffrischen"] == {}

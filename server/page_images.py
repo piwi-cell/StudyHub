@@ -6,8 +6,11 @@ Auf dem Mac über Quartz (kommt mit pywebview), sonst über `pdftoppm`, falls in
 import shutil
 import subprocess
 import tempfile
+import threading
 from pathlib import Path
 
+# Quartz (PyObjC) lädt Symbole erst beim ersten Zugriff; zwei gleichzeitige erste Anfragen scheiterten mit KeyError
+_LOCK = threading.Lock()
 PAGE_EDGE = 1568  # Pixel an der langen Seite; größere Bilder verkleinert Claude ohnehin
 QUALITY = 0.85
 
@@ -42,6 +45,11 @@ def _jpeg(quartz, image) -> bytes:
 def pdf_pages(file: Path, start: int = 1, count: int = 1000, edge: int = PAGE_EDGE) -> tuple[int, list[bytes]]:
     """Seiten, wie sie auf dem Bildschirm aussehen: auch Handschrift, Grafiken und Text ohne Textebene.
     Liefert (Seitenzahl der PDF, Bilder ab Seite start)."""
+    with _LOCK:
+        return _pdf_pages(file, start, count, edge)
+
+
+def _pdf_pages(file: Path, start: int, count: int, edge: int) -> tuple[int, list[bytes]]:
     quartz = _quartz()
     if quartz is None:
         return _pdf_pages_poppler(file, start, count, edge)
@@ -94,7 +102,10 @@ def _pdf_pages_poppler(file: Path, start: int, count: int, edge: int) -> tuple[i
         raise PageImageError("Seiten als Bild gibt es nur in der Mac-App")
     from pypdf import PdfReader
 
-    total = len(PdfReader(file).pages)
+    try:
+        total = len(PdfReader(file).pages)
+    except Exception:  # pypdf wirft je nach Schaden sehr verschiedene Fehler
+        raise PageImageError("PDF nicht lesbar") from None
     with tempfile.TemporaryDirectory() as tmp:
         result = subprocess.run([program, "-jpeg", "-scale-to", str(edge), "-f", str(start), "-l",
                                  str(min(total, start + count - 1)), str(file), f"{tmp}/s"], capture_output=True)
@@ -105,6 +116,11 @@ def _pdf_pages_poppler(file: Path, start: int, count: int, edge: int) -> tuple[i
 
 def photo(file: Path, edge: int = PAGE_EDGE) -> bytes:
     """Foto (auch HEIC) aufrecht und verkleinert als JPEG."""
+    with _LOCK:
+        return _photo(file, edge)
+
+
+def _photo(file: Path, edge: int) -> bytes:
     quartz = _quartz()
     if quartz is None:
         if file.suffix.lower() not in (".jpg", ".jpeg"):

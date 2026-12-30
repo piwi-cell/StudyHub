@@ -41,6 +41,7 @@ from features.reader import (
 
 router = APIRouter(dependencies=[deps.api])
 lernplan_link.register()  # Schrittarten und Belege für den Lernplan (server/lernplan.py)
+lernstand.register()  # nimmt Fragen aus anderen Bausteinen an (server/lernfragen.py)
 
 
 class QuestionsRequest(BaseModel):
@@ -61,10 +62,18 @@ class DocumentRequest(BaseModel):
     ids: list[str] | None = Field(default=None, max_length=20)  # nur diese Fehler wiederholen (Seite „Meine Fehler“)
 
 
+class TalkItem(BaseModel):
+    frage: str = Field(max_length=4000)
+    antwort: str = Field(max_length=20_000)
+    seite: int | None = Field(default=None, ge=1, le=5000)
+    eingetragen: bool = False  # steht schon im Lernstand
+
+
 class ClaudeRequest(BaseModel):
     pfad: str
     seite: int | None = Field(default=None, ge=1, le=5000)
     fehler_id: str | None = Field(default=None, max_length=40)
+    gespraech: list[TalkItem] = Field(default_factory=list, max_length=20)  # letzte Fragen aus dem Tab „Fragen“
 
 
 class AnswersRequest(BaseModel):
@@ -232,7 +241,8 @@ def discuss_with_claude(ctx: FeatureContext, body: ClaudeRequest) -> dict:
     _, relative = _target(body.pfad)
     course = relative.split("/", 1)[0]
     mistake = next((e for e in logic.mistakes(ctx.data_dir, relative) if e["id"] == body.fehler_id), None)
-    text = claude_link.prompt(course, relative, body.seite or (mistake or {}).get("seite"), mistake)
+    text = claude_link.prompt(course, relative, body.seite or (mistake or {}).get("seite"), mistake,
+                              [item.model_dump() for item in body.gespraech])
     app_platform.open_url(claude_link.url(text))
     return {"ok": True, "text": text}
 

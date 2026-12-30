@@ -133,7 +133,7 @@ beim ersten Mal selbst in Markdown. Die PDFs bleiben für dich unverändert.
 | API-Keys, Telegram-Token | Schlüsselbund; nie in Dateien oder Protokollen |
 | Text aus Kursunterlagen | Nur wenn du eine KI-Funktion nutzt: an den gewählten Anbieter, bei gescannten Folien die PDF selbst |
 | Gemma über Ollama | Bleibt komplett auf dem Mac |
-| Claude (Abo) | Nur wenn du eine KI-Funktion nutzt: die Markdown-Fassung der Unterlagen an Anthropic, wie bei jedem Claude-Chat |
+| Claude (Abo) | Nur wenn du eine KI-Funktion nutzt: die Markdown-Fassung der Unterlagen an Anthropic, bei Fragen im Reader auch die aufgeschlagene Seite als Bild, wie bei jedem Claude-Chat |
 | Telegram, reMarkable | Nur was du selbst schickst bzw. was der Bot auf deine Befehle antwortet |
 
 Die App öffnet keinen Zugang von außen: Ihr Server hört nur auf dem eigenen Mac (`127.0.0.1`). Was ein

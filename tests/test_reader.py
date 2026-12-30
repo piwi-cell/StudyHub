@@ -938,3 +938,41 @@ def test_question_without_claude_assessment_is_never_scheduled():
     assert not core.load_json(folder / lernstand.FILE, {})["Analysis"]["auffrischen"]
     lernstand.record_question(folder, "Analysis", "Nochmal Extrema?", "Extrema")  # keine Regel ohne Vormerkung
     assert not core.load_json(folder / lernstand.FILE, {})["Analysis"]["auffrischen"]
+
+
+def test_scanned_pages_are_practised_and_graded_from_images(doc, fake_ai, monkeypatch):
+    seen = []
+
+    def look(provider, system, prompt, images, schema, model=None):
+        seen.append([p.name for p in images])
+        return ai.complete(provider, system, prompt, schema, model)
+
+    monkeypatch.setattr(markdown_docs, "ensure", lambda p, r, **kw: ("", "gescannt"))
+    monkeypatch.setattr(logic.page_context.page_images, "pdf_pages",
+                        lambda f, start, count: (9, [b"jpg"] * count))
+    monkeypatch.setattr(ai, "look", look)
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7).json()["runde"]
+    graded = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a", "b"])
+    assert graded.status_code == 200
+    assert seen == [["seite-5.jpg", "seite-6.jpg", "seite-7.jpg"]] * 2
+
+
+def test_claude_link_takes_the_conversation_along_and_stays_short():
+    from features.reader import claude_link
+
+    talk = [{"frage": f"Frage {n}", "antwort": "Wort " * 400, "seite": n} for n in range(1, 10)]
+    text = claude_link.prompt("Statistik", DOC, 9, None, talk)
+    assert len(text) <= claude_link.MAX_PROMPT and text.endswith("Meine Frage:")
+    assert "Frage 9" in text and "Frage 3 " not in text and text.index("Frage 8") < text.index("Frage 9")
+    assert "schon gefragt" not in claude_link.prompt("Statistik", DOC, 9)
+
+
+def test_claude_link_allows_marked_extras_and_only_marks_logged_questions():
+    from features.reader import claude_link
+
+    talk = [{"frage": "Was ist H0?", "antwort": "a", "eingetragen": True},
+            {"frage": "Wann ist die Klausur?", "antwort": "b", "eingetragen": False}]
+    text = claude_link.prompt("Statistik", DOC, 3, None, talk)
+    assert "view_pages" in text and "Lerntaktiken" in text and "nur aus meinen Unterlagen" not in text
+    assert "Frage [im Lernstand]: Was ist H0?" in text and "- Frage: Wann ist die Klausur?" in text

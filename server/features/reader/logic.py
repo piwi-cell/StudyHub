@@ -18,6 +18,7 @@ from pathlib import Path
 import ai
 import core
 import markdown_docs
+import page_context
 
 STORE_NAME = "verlauf.json"
 MISTAKES_NAME = "fehler.json"  # Fehlerliste: je Frage, die falsch oder nur teilweise richtig beantwortet wurde
@@ -44,12 +45,13 @@ TASK_PROMPT = re.compile(
 )
 SOLUTION_PATH = re.compile(r"lösung|loesung|solution", re.I)
 
-PAGE = re.compile(r"^## Seite (\d+)\s*$", re.M)
 FOCUS = 3  # Fragen zielen auf die letzten Seiten bis N, frühere dienen als Hintergrund
 MAX_CHARS = 60_000  # ca. 15k Tokens Material je Anfrage; zu lang: nur die letzten Seiten
 EXAM_CHARS = 40_000  # so viel Text aus den Altklausuren geht höchstens in eine Anfrage (passende Seiten zuerst)
 VERDICTS = ["richtig", "teilweise", "falsch", "offen"]
-CLAUDE_MODEL = "claude-sonnet-5-5"  # kurze Aufgaben: Sonnet statt Standard Opus (Michael 19.12.)
+CLAUDE_MODEL = page_context.MODEL
+model_for = page_context.model_for
+split_pages = page_context.split_pages
 
 SYSTEM = (
     "Du bist ein Prüfer für Studierende der Universität Mannheim und stellst Verständnisfragen zu Vorlesungs- und "
@@ -98,12 +100,6 @@ def page_count(path: Path) -> int | None:
         return None
 
 
-def split_pages(material: str) -> dict[int, str]:
-    """Seitennummer → Text der Seite (ohne Überschrift)."""
-    parts = PAGE.split(material)  # [Vorspann, "1", Text, "2", Text, …]
-    return {int(parts[i]): parts[i + 1].strip() for i in range(1, len(parts) - 1, 2)}
-
-
 def material_upto(material: str, page: int) -> tuple[str, int, int]:
     """(Text der Seiten bis `page`, erste enthaltene Seite, Zahl der Seiten im Dokument).
     Ist das Material zu lang, bleiben die letzten Seiten."""
@@ -132,9 +128,14 @@ def _material(path: Path, relative: str, page: int) -> tuple[str, int, int]:
     return material_upto(text, page)
 
 
-def model_for(provider: str, chosen: str | None) -> str | None:
-    """Bei Claude (Abo oder API) immer Sonnet; andere Anbieter behalten das in den Einstellungen gewählte Modell."""
-    return CLAUDE_MODEL if provider in (ai.CLAUDE_ABO, "claude") else chosen
+def _pages(path: Path, relative: str, page: int, provider: str) -> tuple[str, int, int, list[tuple[int, bytes]]]:
+    """Wie `_material`, dazu Seitenbilder: Gescannte PDFs gehen als Bilder der letzten Seiten bis `page` mit."""
+    text, art = markdown_docs.ensure(path, relative)
+    if art != "gescannt":
+        return *material_upto(text, page), []
+    found = page_context.build(path, relative, page, provider, MAX_CHARS, scan_before=FOCUS - 1)
+    first = found.images[0][0]
+    return "(Das Dokument ist gescannt, die Seiten liegen als Bilder bei.)\n", first, found.total or page, found.images
 
 
 def _text(value: object) -> str:
@@ -155,7 +156,7 @@ def questions(path: Path, relative: str, page: int, count: int, provider: str, m
               focus: str = "") -> dict:
     """Fragen zu den Seiten um `page`. Liefert {fragen: [{frage, seite}], seiten: "a–b", seitenzahl}."""
     focus = clean_focus(focus)
-    material, first, total = _material(path, relative, page)
+    material, first, total, shots = _pages(path, relative, page, provider)
     from_page = max(first, page - FOCUS + 1)
     prompt = (f"<material pfad=\"{relative}\" seiten=\"{first}-{page}\">\n{material}</material>\n\n"
               f"Stelle genau {count} Verständnisfragen für jemanden, der bis Seite {page} gelesen hat. Die Fragen "
@@ -163,7 +164,7 @@ def questions(path: Path, relative: str, page: int, count: int, provider: str, m
               f"Mische Begriffe, Zusammenhänge und (wo es passt) eine kleine Rechenaufgabe. Jede Frage lässt sich "
               f"in wenigen Sätzen beantworten. „seite“ ist die Seite, auf der die Antwort steht.{_focus_hint(focus)}")
     started = time.monotonic()
-    output = ai.complete(provider, SYSTEM, prompt, QUESTIONS_SCHEMA, model)
+    output = page_context.complete(provider, SYSTEM, prompt, QUESTIONS_SCHEMA, model, shots)
     items = output.get("fragen") if isinstance(output, dict) else None
     result = []
     for item in items or []:
@@ -182,7 +183,7 @@ def questions(path: Path, relative: str, page: int, count: int, provider: str, m
 def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[str], provider: str,
           model: str | None = None) -> dict:
     """Bewertet die Antworten. Liefert {bewertung: [{urteil, rueckmeldung, musterantwort}], richtig, gesamt}."""
-    material, first, _ = _material(path, relative, page)
+    material, first, _, shots = _pages(path, relative, page, provider)
     pairs = "\n\n".join(f"<frage nr=\"{i}\">{q}</frage>\n<antwort nr=\"{i}\">{_text(a) or '(leer)'}</antwort>"
                         for i, (q, a) in enumerate(zip(asked, answers, strict=True), 1))
     prompt = (f"<material pfad=\"{relative}\" seiten=\"{first}-{page}\">\n{material}</material>\n\n{pairs}\n\n"
@@ -191,7 +192,7 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
               f"zwei Sätze, was stimmt oder fehlt. „musterantwort“: die richtige Antwort in zwei bis drei Sätzen "
               f"mit Seitenangabe.")
     started = time.monotonic()
-    output = ai.complete(provider, SYSTEM, prompt, GRADE_SCHEMA, model)
+    output = page_context.complete(provider, SYSTEM, prompt, GRADE_SCHEMA, model, shots)
     items = output.get("bewertung") if isinstance(output, dict) else None
     if not isinstance(items, list) or len(items) != len(asked) or not all(isinstance(i, dict) for i in items):
         raise ai.AIFormatError("Die KI hat die Bewertung unvollständig geliefert, bitte noch einmal versuchen")

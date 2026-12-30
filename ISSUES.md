@@ -793,7 +793,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zeichnungen bewertet die KI am Seitenbild.
 - [ ] Rückmeldung der ersten Nutzer (Michael 27.12.: gemergt ohne eigenen Test): echte Handschrift, Rückweg vom iPad über iCloud Drive, Stift-Anmerkungen aus „Dateien“ und GoodNotes.
 
-
 ### H76 · Klausur vom iPad per AirDrop abgeben
 **Branch:** `claude/project-thread-o56u0f` · Wunsch Michael 27.12.
 
@@ -802,6 +801,8 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Fehlende macOS-Erlaubnis wird mit dem Weg in die Systemeinstellungen gemeldet.
 - [ ] Am Mac prüfen: Erlaubnisfrage. Mit echtem iPad: Export aus GoodNotes und „Dateien“.
 - [ ] Später: QR-Code je Seite, damit auch Fotos und Exporte ohne Textebene erkannt werden.
+
+
 
 ### H77 · Update-Karte nur bei echtem Update, Abbruch mit Grund
 **Branch:** `claude/project-thread-filyge` · Befund Michael 28.12.: „ich kann nicht updaten“
@@ -816,3 +817,28 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 **Branch:** `claude/project-thread-o56u0f` · Befund Durchgang „Holprige Stellen“ 28.12.
 
 - [x] Statt „MCP-Client“ eine Bitte zum Kopieren und der Knopf „Claude Desktop verbinden“ (öffnet die Anleitung in den Einstellungen).
+
+
+### H79 · Holprige Stellen der Oberfläche glätten
+**Branch:** `claude/project-thread-yt2v46` · Wunsch Michael 28.12.
+
+- [x] Getipptes, aufgeklappte Abschnitte und Scrollstand bleiben beim Neuzeichnen erhalten (`js/eingaben.js`).
+- [x] Fehlgeschlagener ILIAS-Abgleich ist sichtbar (Hinweis auf der Startseite, roter Punkt am Knopf); Protokoll unter Einstellungen lesbar.
+- [x] Einstellungen bleiben beim Ändern der Fensterhöhe in Spalten; leere Leiste auf der Startseite entfernt.
+- [x] Lernplan ohne Klausurtermin nur eine Zeile; Zusammenfassung zeigt zuerst Vorlesungen.
+- [x] Schein-Knopf „Karte als falsch melden“ entfernt; Einzahl, Zurück-Pfeil, Überspringen-Symbol, Reader-Name, Tabs im kleinen Fenster.
+- [ ] Am Mac im App-Fenster prüfen.
+
+
+### H80 · Fragen direkt neben der Vorlesung (Tab „Fragen“ im Reader)
+**Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 22.12., Konzept freigegeben 27.12.
+
+- [x] Der Chat zum Dokument steht im Reader als Tab neben „Teste mich“, bleibt gespeichert und kennt die aufgeschlagene Seite.
+- [x] Die Seite geht als Bild mit: Formeln, Grafiken und gescannte PDFs; Fragen und Bewertung unter „Teste mich“ gehen damit auch bei Scans.
+- [x] Allgemeinwissen und stoffunabhängige Lerntipps stehen getrennt von der Antwort, Erfahrungsberichte nur mit hinterlegter Quelle.
+- [x] Fachfragen kommen von selbst in den Lernstand (Nachfrage, Thema vermutet, korrigierbar).
+- [x] Einzelne Fragen ändern, neu stellen und löschen; Seitenangaben springen im Dokument; „Dazu üben“.
+- [x] „Mit Claude besprechen“ nimmt die letzten Fragen und Antworten mit.
+- [x] Am MacBook mit echter KI geprüft (28.12.): 20 Fragen, 6 bis 14 s; Befunde nachgebessert (Scrollen, Absturz bei gleichzeitigen Seitenbildern, Claude-Auftrag, Scans, Tipp-Häufigkeit).
+- [ ] Offen: echte Handschrift.
+- [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
