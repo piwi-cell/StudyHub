@@ -637,6 +637,7 @@ document.addEventListener("change", async (e) => {
 
 FEATURES.register({
   id: "reader",
+  name: "Reader",
   kursTabs: [{
     id: "probeklausur", name: "Probeklausur", icon: "probeklausur", gruppe: "Lernen", rang: 40,
     nurLive: true, zeichnen: PROBEKLAUSUR.zeichnen,

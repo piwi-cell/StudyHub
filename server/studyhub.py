@@ -475,7 +475,7 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
     info = (hinweise[0] if hinweise else "Zusammenfassung bereit" if themen
             else "Noch nicht gestartet" if gesamt else "Noch keine Dateien")
     row = {"id": module_id, "name": esc(name), "fortschritt": fortschritt, "info": info,
-           "zeile": f"{basis['erledigt']} von {gesamt} Einträgen", "neu": neu, "kurs": name,
+           "zeile": f"{basis['erledigt']} von {gesamt} erledigt", "neu": neu, "kurs": name,
            "nochmal": basis["nochmal"], "klausur": klausur,
            "heute": [{**c, "text": f"{c['text']} in {esc(name)}"}
                      for b in beitraege.values() for c in b.get("heute", [])]}

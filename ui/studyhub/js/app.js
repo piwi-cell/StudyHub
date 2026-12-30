@@ -367,6 +367,11 @@ function seiteStart() {
           Deine lokalen Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
         ${LIVE.sync.vpn && LIVE.sync.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
       </section>` : ""}
+    ${LIVE.aktiv && LIVE.abgleichFehlgeschlagen() ? `
+      <section role="status" class="hinweis-leiste glas hinweis-fehler">
+        <p><b>Der letzte ILIAS-Abgleich ist fehlgeschlagen.</b> ${esc(abgleichText(LIVE.sync.letzter))}</p>
+        <button class="knopf-hell" data-aktion="live-protokoll">Protokoll ansehen</button>
+      </section>` : ""}
     <section class="hero mit-aura">
       <div class="aura" aria-hidden="true"></div>
       <p class="eyebrow">${heuteLang()}</p>
@@ -492,7 +497,7 @@ function weiterlernen(m, d) {
     : `<a class="pille weiter-knopf" href="#/modul/${m.id}/lernplan"`;
   const ueberspringen = d.live ? `
     <button class="icon-knopf klein-knopf weiter-weg" data-aktion="weiter-ueberspringen" data-id="${e.id}"
-      aria-label="${e.titel} überspringen" title="Nicht vorschlagen: nächste Datei zeigen (Haken im Tab Dokumente setzt sie auf erledigt)">${icon("schliessen", 16)}</button>` : "";
+      aria-label="${e.titel} überspringen" title="Überspringen: nächste Datei vorschlagen (der Haken im Tab Dokumente setzt eine Datei auf erledigt)">${icon("weiter", 16)}</button>` : "";
   return `<div class="weiter-gruppe">${ziel} title="Nächster Eintrag: ${e.nr} ${e.titel}">
     <span class="weiter-text"><span class="weiter-titel">Weiterlernen</span><span class="weiter-ziel">${e.titel}</span></span>
     ${icon("pfeil", 18)}${d.live ? "</button>" : "</a>"}${ueberspringen}</div>`;
@@ -766,7 +771,7 @@ function tabDokumenteLernplan(m, d) {
     const z = zaehleStatus(liste.map((f) => findeEintrag(m.id, f.id)).filter(Boolean));
     gruppen = `
       <nav class="dok-krumen" aria-label="Pfad">
-        <a href="#/modul/${m.id}/dokumente" class="knopf-hell knopf-kompakt">${icon("pfeil", 16)} Alle Unterlagen</a>
+        <a href="#/modul/${m.id}/dokumente" class="knopf-hell knopf-kompakt dok-zurueck">${icon("pfeil", 16)} Alle Unterlagen</a>
         <h2>${ART_NAME[gewaehlt]}</h2>
         <span class="klein">${anzahl(liste.length, "Datei", "Dateien")}${z.gesamt ? ` · ${z.erledigt} von ${z.gesamt} erledigt` : ""}</span>
       </nav>
@@ -1108,7 +1113,12 @@ function route() {
         : r.seite === "einrichtung" ? EINSTELLUNGEN.seiteEinrichtung()
         : FEATURES.seite(r.seite) ? FEATURES.seite(r.seite).zeichnen()
         : seiteStart();
-  $("#inhalt").innerHTML = `<div class="seite ${zustand.animieren ? "einblenden" : ""}">${html}</div>`;
+  // Dieselbe Seite neu (Hintergrund, Schalter, Fortschritt): Getipptes und Aufgeklapptes behalten (eingaben.js)
+  const inhalt = $("#inhalt");
+  const wiederherstellen = inhalt.dataset.ort === location.hash ? EINGABEN.sichern(inhalt) : null;
+  inhalt.innerHTML = `<div class="seite ${zustand.animieren ? "einblenden" : ""}">${html}</div>`;
+  inhalt.dataset.ort = location.hash;
+  wiederherstellen?.();
   zustand.animieren = false;
   renderSidebar(r.modul, r.seite);
   FEATURES.beiRoute(r); // Panels der Bausteine folgen der Ansicht

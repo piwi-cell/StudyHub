@@ -166,12 +166,30 @@ LIVE.statusZeigen = function () {
   if (!s) return;
   document.body.classList.toggle("ist-demo", Boolean(s.demo)); // Marke „DEMO“ und Hinweisband
   document.title = s.demo ? "StudyHub · Demo" : "StudyHub";
+  const fehlt = LIVE.abgleichFehlgeschlagen();
   $("#sync-text").textContent = s.demo ? "Demo-Modus · Beispielkurse"
     : s.running ? "Synchronisiere mit ILIAS …"
       : s.vpn ? "ILIAS pausiert · Uni-VPN oder Campusnetz prüfen"
-      : s.configured ? `ILIAS verbunden · ${s.letzter}` : "ILIAS noch nicht verbunden";
-  $("#sync-knopf").title = $("#sync-text").textContent; // in kleineren Fenstern ist die Statuszeile ausgeblendet
+      : fehlt ? "ILIAS-Abgleich fehlgeschlagen"
+      : s.configured ? `ILIAS verbunden · ${abgleichText(s.letzter)}` : "ILIAS noch nicht verbunden";
+  // In kleineren Fenstern ist die Statuszeile ausgeblendet: der Punkt am Knopf und der Tooltip bleiben
+  $("#sync-knopf").title = $("#sync-text").textContent;
+  $("#sync-knopf").classList.toggle("fehler", fehlt);
+  $("#sync-status").classList.toggle("fehler", fehlt);
 };
+
+LIVE.abgleichFehlgeschlagen = () => Boolean(LIVE.sync && !LIVE.sync.demo && !LIVE.sync.running && !LIVE.sync.vpn && LIVE.sync.fehler > 0);
+
+// „2026-12-27 14:05 · abgeglichen, …“ aus dem Protokoll → „heute 14:05 · abgeglichen, …“
+function abgleichText(zeile, jetzt = new Date()) {
+  const teile = /^(\d{4})-(\d{2})-(\d{2}) (\d{2}:\d{2}) · (.*)$/.exec(zeile || "");
+  if (!teile) return zeile || "";
+  const [, jahr, monat, tag, uhr, text] = teile;
+  const datum = new Date(Number(jahr), Number(monat) - 1, Number(tag));
+  const alter = Math.round((new Date(jetzt.getFullYear(), jetzt.getMonth(), jetzt.getDate()) - datum) / 86400000);
+  const wann = alter === 0 ? "heute" : alter === 1 ? "gestern" : datum.toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+  return `${wann} ${uhr} · ${text}`;
+}
 
 LIVE.start = async function () {
   if (!LIVE.token) return;
@@ -315,6 +333,10 @@ LIVE.klick = async function (ds) {
       $("#sync-text").textContent = "Verbinde mit der App …";
       route();
       LIVE.start();
+      break;
+
+    case "live-protokoll":
+      EINSTELLUNGEN.protokollZeigen();
       break;
 
     case "live-vpn-verbinden":
@@ -525,20 +547,27 @@ LIVE.tabZusammenfassung = function (m, d) {
       </button>
     </li>`).join("");
 
-  const offenListe = offen.map((f) => `
+  // Zuerst die Vorlesungen; Übungen, Lösungen und Organisatorisches stehen eingeklappt darunter
+  const vorlesungen = offen.filter((f) => f.rubrik === "Vorlesung" && !f.loesung);
+  const haupt = vorlesungen.length ? vorlesungen : offen;
+  const uebrige = offen.filter((f) => !haupt.includes(f));
+  const offenEintrag = (f) => `
     <li>
       <button class="thema-knopf thema-neu" data-aktion="live-thema-erstellen" data-modul="${m.id}" data-id="${f.id}"
         data-fokus="neu-${f.id}" ${LIVE.laedt ? "disabled" : ""}>
         <span class="nr">${icon(laedt("thema", f.id) ? "sync" : "plus", 14)}</span>
-        <span class="zeile-text"><span class="zeile-titel">${f.name}</span>
+        <span class="zeile-text"><span class="zeile-titel" title="${f.name}">${titelAus(f.name)}</span>
           <span class="mini">${laedt("thema", f.id) ? "KI liest das Dokument …" : "Lernthema erstellen"}</span></span>
       </button>
-    </li>`).join("");
+    </li>`;
+  const offenListe = haupt.map(offenEintrag).join("");
+  const uebrigeListe = uebrige.map(offenEintrag).join("");
 
   const nav = `
     <nav class="zf-themen glas" aria-label="Themen">
       ${themenListe ? `<h2 class="mini-titel">Themen</h2><ul>${themenListe}</ul>` : ""}
       ${offenListe ? `<h2 class="mini-titel">Noch ohne Zusammenfassung</h2><ul>${offenListe}</ul>` : ""}
+      ${uebrigeListe ? `<details class="zf-uebrige"><summary class="klein">Weitere Unterlagen (${uebrige.length})</summary><ul>${uebrigeListe}</ul></details>` : ""}
       <h2 class="mini-titel">Eigene Zusammenfassung</h2>
       <div class="zf-eigene">
         <button class="knopf-hell" data-aktion="live-zf-schreiben" data-modul="${m.id}">${icon("notiz", 16)} Schreiben</button>
@@ -821,7 +850,7 @@ const NEULADEN_ABSTAND = 4000; // ms, Mindestabstand zwischen zwei Abfragen
 let zuletztGeladen = Date.now();
 
 const datenStand = () => JSON.stringify([
-  LIVE.sync?.vpn, LIVE.sync?.vpn_zeitraum,
+  LIVE.sync?.vpn, LIVE.sync?.vpn_zeitraum, LIVE.abgleichFehlgeschlagen(),
   DATEN.semester.flatMap((s) => s.module.map((m) => [m.id, m.fortschritt, m.info, m.zeile, m.neu])),
   Object.entries(MODUL_DETAILS).map(([id, d]) => [id, d.themen, d.features?.cards?.gesamt,
     d.dokumente?.reduce((n, g) => n + g.dateien.length, 0)]),

@@ -18,6 +18,7 @@ import ordnung
     ("Analysis/Videos zur Vorlesung.url", "Organisatorisches", None),
     ("VWL/Informationen zur Klausur/Loesungsbogen (Muster).pdf", "Organisatorisches", None),
     ("VWL/Wissenswertes/GrowthRates.pdf", "Sonstiges", None),
+    ("Accounting/01_Lecture/Quizzes/L01.pdf", "Übung", None),
 ])
 def test_ilias_names(path, art, nr):
     info = ordnung.classify(path)
