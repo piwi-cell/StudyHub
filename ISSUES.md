@@ -851,4 +851,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Doppeltes entfernt: „Modul aus ILIAS hinzufügen“ in der Seitenleiste, „● Live aus ILIAS“, Überschrift und Zählung in der Dateiliste, „Lernthema erstellen“ in jeder Zeile.
 - [x] Einstellungen: nur der gewählte KI-Anbieter und die Grundzeilen von ecoreps sind aufgeklappt.
 - [x] Einzahl, Prozent mit Abstand, Jahr bei alten Dateien, Silbentrennung, ein Aufklapp-Pfeil, eine Reihe im kleinen Fenster.
+- [x] Formeln mit Hoch- und Tiefstellung (`js/formeltext.js`) in Lernseiten, KI-Antworten, Probeklausur, Klausurfenster und Aufgabenpool; Fettdruck auch in Formel-, Begriffs- und Listenblöcken.
+- [x] Offener Chat verdeckt weder Tableiste noch Kopf; „Heute dran“ bricht mit zwei Listen nicht mehr in den Chips um.
 - [ ] Am Mac im App-Fenster prüfen.

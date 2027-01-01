@@ -200,12 +200,12 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     const springen = () => { $("kf-blick").scrollTop = Math.max(0, feld.getBoundingClientRect().top - $("kf-blick").getBoundingClientRect().top + $("kf-blick").scrollTop - 90); };
     if (feld) { if (bild.complete) springen(); else bild.addEventListener("load", springen, { once: true }); }
     const gewaehlt = v.antworten[i].split(",");
-    $("kf-antwort").innerHTML = `<h2>Aufgabe ${nummer(i)}</h2><p class="kf-frage">${esc(aufgabe.frage)}</p>
+    $("kf-antwort").innerHTML = `<h2>Aufgabe ${nummer(i)}</h2><p class="kf-frage">${formelText(esc(aufgabe.frage))}</p>
       ${a.unsicher.length ? `<div class="kf-warnung"><b>Unsicher gelesen</b><ul>${a.unsicher.map((u) => `<li>${esc(u)}</li>`).join("")}</ul></div>` : ""}
       ${a.zeichnung ? '<p class="klein">Deine Zeichnung wird bei der Bewertung als Bild angesehen. Die Beschreibung hier muss nicht vollständig sein.</p>' : ""}
       ${a.gestrichen ? '<p class="klein">Als ganz durchgestrichen erkannt, zählt nicht. Trage den Text ein, falls das falsch ist.</p>' : ""}
       ${aufgabe.optionen?.length ? `<fieldset class="klausur-optionen"><legend class="sr-only">Angekreuzt</legend>${aufgabe.optionen.map((o, n) =>
-        `<label class="klausur-option"><input type="checkbox" value="${n}" ${gewaehlt.includes(String(n)) ? "checked" : ""}> ${esc(o)}</label>`).join("")}</fieldset>`
+        `<label class="klausur-option"><input type="checkbox" value="${n}" ${gewaehlt.includes(String(n)) ? "checked" : ""}> ${formelText(esc(o))}</label>`).join("")}</fieldset>`
         : `<label>${aufgabe.zahl ? "Dein Ergebnis" : "So wurde es gelesen"}
           <textarea class="eingabe" rows="${aufgabe.zahl ? 1 : 12}" maxlength="4000" spellcheck="false">${esc(v.antworten[i])}</textarea></label>`}
       <div class="kf-blaettern"><button type="button" class="knopf-hell" data-blaettern="-1" ${i ? "" : "disabled"}>Zurück</button>
@@ -406,7 +406,7 @@ const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "
     $("kf-einspruch-titel").textContent = `Einspruch zu Aufgabe ${v.aufgaben[i].nummer || i + 1}`;
     $("kf-einspruch-antwort").hidden = auswahlAufgabe;
     $("kf-einspruch-optionen").innerHTML = (v.aufgaben[i].optionen || []).map((o, n) => `<label class="klausur-option">
-      <input type="checkbox" value="${n}" ${v.antworten[i].split(",").includes(String(n)) ? "checked" : ""}> ${esc(o)}</label>`).join("");
+      <input type="checkbox" value="${n}" ${v.antworten[i].split(",").includes(String(n)) ? "checked" : ""}> ${formelText(esc(o))}</label>`).join("");
     $("kf-einspruch-text").value = v.antworten[i];
     $("kf-einspruch-grund").value = "";
     $("kf-einspruch-grund-feld").hidden = auswahlAufgabe || Boolean(v.aufgaben[i].zahl);

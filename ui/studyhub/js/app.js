@@ -341,8 +341,8 @@ function seiteStart() {
   const aktuell = DATEN.semester.find((s) => s.status === "aktuell") || DATEN.semester[0];
   const name = DATEN.nutzer.vorname ? `, ${DATEN.nutzer.vorname}` : "";
   const unterzeile = klausurModul
-    ? `${icon("kalender", 18)} Klausur ${klausurModul.name} in <strong>${DATEN.naechsteKlausur.tage} Tagen</strong>`
-    : `${icon("uebersicht", 18)} <strong>${anzahl(aktuell.module.filter((m) => !m.beispiel).length, "Modul", "Module")}</strong> in ${aktuell.name}`;
+    ? `${icon("kalender", 18)}<span>Klausur ${klausurModul.name} in <strong>${DATEN.naechsteKlausur.tage} Tagen</strong>`
+    : `${icon("uebersicht", 18)}<span><strong>${anzahl(aktuell.module.filter((m) => !m.beispiel).length, "Modul", "Module")}</strong> in ${aktuell.name}`;
   const weiterModul = klausurModul || findeModul(DATEN.heuteDran[0]?.modulId) || aktuell.module[0];
   const lernTab = FEATURES.kursTab("karteikarten") ? "karteikarten" : "dokumente"; // vor der Klausur: Karten
   const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "dokumente";
@@ -376,7 +376,7 @@ function seiteStart() {
       <div class="aura" aria-hidden="true"></div>
       <p class="eyebrow">${heuteLang()}</p>
       <h1>${begruessung()}${name}</h1>
-      <p class="hero-sub">${unterzeile}</p>
+      <p class="hero-sub">${unterzeile}</span></p>
     </section>
 
     ${LIVE.aktiv && !LIVE.sync.demo && !LIVE.sync.configured ? `
@@ -385,7 +385,7 @@ function seiteStart() {
         <a class="pille" href="#/einrichtung">Mit Uni-Login verbinden</a>
       </section>` : ""}
 
-    <section class="heute glas" aria-labelledby="heute-titel">
+    <section class="heute glas ${lernKurse.length ? "heute-gruppen" : ""}" aria-labelledby="heute-titel">
       <h2 id="heute-titel" class="mini-titel">Heute dran</h2>
       <div class="heute-liste">${heuteChips || '<p class="klein">Gerade ist nichts fällig. Neue Dateien und Fälliges erscheinen hier.</p>'}</div>
       ${lernKurse.length ? `<h3 class="mini-titel">Heute lernen</h3><div class="heute-liste">

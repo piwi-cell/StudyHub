@@ -1407,6 +1407,7 @@ body.ablegen::after {
   font-variant-numeric: tabular-nums;
   letter-spacing: .01em;
 }
+sub, sup { line-height: 0; } /* Hochgestelltes schiebt die Zeilen nicht auseinander */
 .formel-ausdruck sub, .formel-ausdruck sup { font-size: .65em; }
 
 /* Echter Bruch: Zähler über Nenner */
@@ -1866,7 +1867,10 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .suche-rahmen { min-width: 160px; }
 @media (min-width: 601px) {
   /* Tabs brechen in eine zweite Zeile um, statt unsichtbar seitlich abgeschnitten zu werden */
-  .tabbar { flex-wrap: wrap; row-gap: 6px; overflow-x: visible; }
+  .tabbar { overflow-x: visible; }
+  .tab-gruppe { min-width: 0; }
+  .tab-gruppe:first-child { flex: none; }
+  .tab-gruppe-tabs { flex-wrap: wrap; } /* viele eigene Lernseiten oder offener Chat: innerhalb der Gruppe umbrechen */
 }
 @media (min-width: 601px) and (max-width: 1100px) { /* Tabs sollen auch im kleinsten Fenster in eine Zeile passen */
   .tabbar { padding-inline: 8px; }
@@ -1874,6 +1878,10 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   .tabbar .tab-trenner { margin-inline: 0; }
   .tabbar .tab-gruppe-tabs { gap: 0; }
 }
+/* „Heute dran“ mit zwei Listen: Überschriften über den Chips, sonst bricht jeder Chip mehrfach um */
+.heute-gruppen { flex-wrap: wrap; gap: 10px 16px; padding: 18px 20px; border-radius: var(--r-26); }
+.heute-gruppen .mini-titel { flex-basis: 100%; }
+.heute-gruppen .heute-liste { flex: 1 1 300px; }
 @media (max-width: 1320px) {
   .sync-status { display: none; } /* Stand steht dann im Tooltip von „Synchronisieren“ */
 }
@@ -1895,6 +1903,13 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   .modul-kopf-rechts { flex-wrap: nowrap; }
   .weiter-knopf { max-width: 190px; }
   .dok-stand { flex-basis: 100%; }
+}
+@media (min-width: 1101px) and (max-width: 1500px) { /* dasselbe neben dem offenen Chat */
+  body.chat-offen .modul-kopf h1 { font-size: 27px; }
+  body.chat-offen .modul-kopf-rechts { flex-wrap: nowrap; gap: 12px; }
+  body.chat-offen .weiter-knopf { max-width: 170px; }
+  body.chat-offen .dok-stand { flex-basis: 100%; }
+  body.chat-offen .tab { padding: 0 8px; font-size: 13px; }
 }
 
 @media (max-width: 900px) {
@@ -2095,6 +2110,8 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 @media (max-width: 760px) { .art-form { grid-template-columns: 1fr; } }
 .art-zeile { display: flex; align-items: center; gap: 10px; }
 .art-zeile .dok-zeile { flex: 1; min-width: 0; }
+.art-zeile .zeile-titel { white-space: normal; overflow-wrap: break-word; }
+.widget-kopf .klein { white-space: nowrap; }
 .art-gruppen { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
 
 /* Baustein Eingang (features/eingang.js) */
@@ -2332,6 +2349,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   background: var(--canvas); /* deckend: sonst scheint die Seite durch den Text */
 }
 #startguide::backdrop { background: rgba(0, 0, 0, .38); }
+#startguide h2:focus { outline: none; } /* bekommt den Fokus nur für Vorleseprogramme */
 #startguide h2 { margin: 14px 0; font-size: 24px; line-height: 1.2; }
 #startguide p, .claude-hilfe p { line-height: 1.5; color: var(--body); margin: 6px 0 16px; }
 #startguide ol, .claude-hilfe ol { padding-left: 22px; line-height: 1.5; }
@@ -2361,7 +2379,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 /* Lernplan (js/lernplan.js) */
 .lernplan-karte { padding: 16px 18px; margin-block: 14px; }
 .lernplan-ohne-termin { padding-block: 10px; }
-.lernplan-ohne-termin > summary { cursor: pointer; }
+.lernplan-ohne-termin > :not(summary) { margin-top: 10px; }
 .lernplan-ohne-termin > summary .icon { vertical-align: -3px; }
 .protokoll > summary { cursor: pointer; }
 .protokoll pre { max-height: 320px; overflow: auto; margin-top: 10px; font-size: 11.5px; line-height: 1.5;

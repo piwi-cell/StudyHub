@@ -177,7 +177,7 @@ EINSTELLUNGEN.seiteKurse = function () {
       return `
         <li class="einst-zeile">
           <div class="einst-text">
-            <span class="einst-titel">${esc(k.name)}${k.group ? ' <span class="mini">Übungsgruppe</span>' : ""}</span>
+            <span class="einst-titel">${esc(k.group ? k.name.replace(/\/Übungsgruppe$/, "") : k.name)}${k.group ? ' <span class="mini">Übungsgruppe</span>' : ""}</span>
             <span class="klein">${esc(k.title)}${k.files != null ? ` · ${anzahl(k.files, "Datei", "Dateien")}` : ""}</span>
             ${umbenennen ? `
               <form class="einst-form" data-form="einst-umbenennen" data-titel="${esc(k.title)}">

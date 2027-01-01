@@ -64,7 +64,7 @@ async function api(pfad, { method = "GET", body } = {}) {
 
 // Kleiner Markdown-Umbau für KI-Antworten
 function inline(text) {
-  return esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+  return formelText(esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>"));
 }
 function markdown(md) {
   let html = "";

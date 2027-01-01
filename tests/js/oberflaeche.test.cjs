@@ -52,3 +52,12 @@ test("Dateidatum nennt das Jahr erst, wenn es sonst mehrdeutig wäre", () => {
   assert.equal(kurz("2026-12-29", jetzt), "29. Dez.");
   assert.equal(kurz("2025-12-29", jetzt), "29. Dez. 2025");
 });
+
+test("Formeln bekommen Hoch- und Tiefstellung, Dateinamen und Code bleiben", () => {
+  const f = vm.runInNewContext(code("formeltext") + "\nformelText", {});
+  assert.equal(f("e^{x·ln a}"), "e<sup>x·ln a</sup>");
+  assert.equal(f("lim_{x→x₀} (2x − 5)^4"), "lim<sub>x→x₀</sub> (2x − 5)<sup>4</sup>");
+  assert.equal(f("K_n = K_0 · q^n"), "K<sub>n</sub> = K<sub>0</sub> · q<sup>n</sup>");
+  assert.equal(f("x_1^2"), "x<sub>1</sub><sup>2</sup>");
+  assert.equal(f("Klausur_GVWL_2019_T2.pdf a_teil <code>x^2</code>"), "Klausur_GVWL_2019_T2.pdf a_teil <code>x^2</code>");
+});

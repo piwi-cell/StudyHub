@@ -11,7 +11,7 @@ test("Externer Import aktualisiert nur die sichtbare, ruhende Übersicht", async
   const target = { addEventListener(name, fn) { events[name] = fn; } };
   const document = { ...target, querySelector: () => view };
   const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
-    document, window: target, setTimeout: fn => fn(), performance, esc: String,
+    document, window: target, setTimeout: fn => fn(), performance, esc: String, formelText: String,
     aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
     MODUL_DETAILS: { test: { kurs: "Test" } },
     neuZeichnen() { renders++; },
@@ -51,7 +51,7 @@ test("Heute lernen zeigt gespeicherte Pläne und übergibt die gewählte Einheit
   const handlers = [], posts = [];
   const target = { addEventListener(name, fn) { if (name === "submit") handlers.push(fn); } };
   const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
-    document: target, window: { ...target, scrollTo() {} }, performance, esc: String,
+    document: target, window: { ...target, scrollTo() {} }, performance, esc: String, formelText: String,
     aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
     MODUL_DETAILS: { test: { kurs: "Test" } }, neuZeichnen() {}, setInterval() {},
     async api(path, args) {
@@ -103,7 +103,7 @@ test("Falltext steht einmal über seinen Unterfragen, Prüfstand und Punkte je S
   const note = { urteil: "teilweise", punkte: 1.5, max_punkte: 2.5, fehlerart: "Format", fehlerart_von: "ki",
     schritte: [{ schritt: "Ansatz", punkte: 1.5, max_punkte: 2.5, folgefehler: true, grund: "" }] };
   const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
-    document: target, window: target, performance, esc: String, icon: () => "",
+    document: target, window: target, performance, esc: String, formelText: String, icon: () => "",
     aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
     MODUL_DETAILS: { test: { kurs: "Test" } }, neuZeichnen() {}, setInterval() {},
     async api() {
@@ -124,7 +124,7 @@ test("Falltext steht einmal über seinen Unterfragen, Prüfstand und Punkte je S
 test("Ohne Entwurf nennt die Seite eine Bitte zum Kopieren statt Fachbegriffe", async () => {
   const target = { addEventListener() {} };
   const app = vm.runInNewContext(code + "\nPROBEKLAUSUR", {
-    document: target, window: target, performance, esc: String, icon: () => "", LIVE: { sync: { demo: false } },
+    document: target, window: target, performance, esc: String, formelText: String, icon: () => "", LIVE: { sync: { demo: false } },
     aktuelleRoute: () => ({ tab: "probeklausur", modul: "test" }),
     MODUL_DETAILS: { test: { kurs: "Test" } }, neuZeichnen() {}, setInterval() {},
     async api() { return { versuch: null, vorlage: {}, kacheln: [] }; },
