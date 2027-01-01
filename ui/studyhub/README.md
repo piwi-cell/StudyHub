@@ -49,7 +49,7 @@ Das Mikrofon geht nur im Browser, nicht im nativen App-Fenster.
 ## Was drin ist
 
 - **Top-Bar:** Suche (⌘K), ILIAS-Status, simuliertes „Synchronisieren“
-- **Register links:** Semester, Module mit Lernstand, „+ Modul aus ILIAS hinzufügen“
+- **Register links:** Semester, Module mit Lernstand, darunter „Kurse“ und „Einstellungen“
 - **Startseite:** Begrüßung, nächste Klausur, „Heute dran“, Modul-Kacheln
 - **Modul Finanzmathematik** mit Kopfband (Fortschritt, „Weiterlernen“, Hinweise der Bausteine wie fällige Karten)
   und Tabbar `Dokumente Lernplan ┃ Zusammenfassung Karteikarten +` (frühere „Übersicht“ entfällt; alte Links
@@ -72,6 +72,7 @@ Das Mikrofon geht nur im Browser, nicht im nativen App-Fenster.
 | `css/styles.css` | Alle Design-Tokens als CSS-Variablen ganz oben, danach die Komponenten |
 | `js/daten.js` | Mock-Daten (Semester, Module, Finanzmathematik mit Lernplan, Themen, Karten) |
 | `js/icons.js` | Linien-Icons als SVG |
+| `js/formeltext.js` | Hoch- und Tiefstellung in einfachen Formeln (`x^2`, `K_0`) |
 | `js/live.js` | Anbindung an die echte App (`/api/studyhub`, KI, Lernplan speichern) |
 | `js/einstellungen.js` | Seiten „Kurse“ und „Einstellungen“ im StudyHub-Design |
 | `js/app.js` | Seiten, Tabs, Navigation (`#/modul/fima/dokumente`) und Klicks |

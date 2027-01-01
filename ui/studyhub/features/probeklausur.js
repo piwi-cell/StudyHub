@@ -143,7 +143,7 @@ const PROBEKLAUSUR = (() => {
         <header class="klausur-kopf"><h3>Aufgabe ${esc(aufgabe.nummer || index + 1)}</h3>
           ${aufgabe.punkte ? `<span class="badge">${punkteText(aufgabe.punkte)} Punkte</span>` : ""}</header>
         <div class="klausur-aufgabenkoerper">
-        <div class="klausur-inhalt"><p class="klausur-frage">${esc(aufgabe.frage)}</p>
+        <div class="klausur-inhalt"><p class="klausur-frage">${formelText(esc(aufgabe.frage))}</p>
         ${ausschnitt(aufgabe)}
         ${(note || v.abgegeben || abgelaufen) && aufgabe.quelle ? `<p class="klein">Quelle: ${esc(aufgabe.quelle)}</p>` : ""}
         ${aufgabe.optionen?.length ? `<fieldset class="klausur-optionen" ${editierbar ? "" : "disabled"}>
@@ -151,7 +151,7 @@ const PROBEKLAUSUR = (() => {
           ${aufgabe.optionen.map((option, number) => `<label class="klausur-option">
             <input type="checkbox" data-klausur-antwort="${index}" value="${number}"
               ${v.antworten[index].split(",").includes(String(number)) ? "checked" : ""}>
-            ${esc(option)}</label>`).join("")}</fieldset>`
+            ${formelText(esc(option))}</label>`).join("")}</fieldset>`
           : aufgabe.zahl ? `<label>Ergebnis als Zahl${aufgabe.zahl.einheit ? ` in ${esc(aufgabe.zahl.einheit)}` : ""}
             <input class="eingabe" inputmode="decimal" maxlength="60" data-klausur-antwort="${index}"
               value="${esc(v.antworten[index])}" ${editierbar ? "" : "readonly"}></label>`

@@ -476,7 +476,9 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
     fortschritt = round(100 * basis["erledigt"] / gesamt) if gesamt else None
     neu = sum(1 for g in dokumente for d in g["dateien"] if d["neu"])
     info = (hinweise[0] if hinweise else "Zusammenfassung bereit" if themen
-            else "Noch nicht gestartet" if gesamt else "Noch keine Dateien")
+            else "Noch keine Dateien" if not gesamt
+            else "Noch nicht gestartet" if count["offen"] == gesamt
+            else "Alles erledigt" if basis["erledigt"] == gesamt else "Angefangen")
     row = {"id": module_id, "name": esc(name), "fortschritt": fortschritt, "info": info,
            "zeile": f"{basis['erledigt']} von {gesamt} erledigt", "neu": neu, "kurs": name,
            "nochmal": basis["nochmal"], "klausur": klausur,

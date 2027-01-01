@@ -843,6 +843,18 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
 
+### H81 · Zweiter Durchgang: Kleinigkeiten der Oberfläche
+**Branch:** `claude/project-thread-yt2v46` · Wunsch Michael 01.01.
+
+- [x] Startguide ist deckend; die Seite scheint nicht mehr durch den Text.
+- [x] Kachel sagt „Angefangen“ bzw. „Alles erledigt“ statt „Noch nicht gestartet“, sobald etwas abgehakt ist.
+- [x] Doppeltes entfernt: „Modul aus ILIAS hinzufügen“ in der Seitenleiste, „● Live aus ILIAS“, Überschrift und Zählung in der Dateiliste, „Lernthema erstellen“ in jeder Zeile.
+- [x] Einstellungen: nur der gewählte KI-Anbieter und die Grundzeilen von ecoreps sind aufgeklappt.
+- [x] Einzahl, Prozent mit Abstand, Jahr bei alten Dateien, Silbentrennung, ein Aufklapp-Pfeil, eine Reihe im kleinen Fenster.
+- [x] Formeln mit Hoch- und Tiefstellung (`js/formeltext.js`) in Lernseiten, KI-Antworten, Probeklausur, Klausurfenster und Aufgabenpool; Fettdruck auch in Formel-, Begriffs- und Listenblöcken.
+- [x] Offener Chat verdeckt weder Tableiste noch Kopf; „Heute dran“ bricht mit zwei Listen nicht mehr in den Chips um.
+- [x] Am Mac im App-Fenster mit echten Kursdaten geprüft.
+
 ### H82 · Anzeige „Uni-VPN verbunden“
 **Branch:** `claude/project-thread-y3g6b3` · Wunsch Michael 30.12. (baut auf H72 auf)
 

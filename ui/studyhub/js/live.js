@@ -65,7 +65,7 @@ async function api(pfad, { method = "GET", body } = {}) {
 
 // Kleiner Markdown-Umbau für KI-Antworten
 function inline(text) {
-  return esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>");
+  return formelText(esc(text).replace(/\*\*(.+?)\*\*/g, "<b>$1</b>").replace(/`(.+?)`/g, "<code>$1</code>"));
 }
 function markdown(md) {
   let html = "";
@@ -592,10 +592,10 @@ LIVE.tabZusammenfassung = function (m, d) {
   const offenEintrag = (f) => `
     <li>
       <button class="thema-knopf thema-neu" data-aktion="live-thema-erstellen" data-modul="${m.id}" data-id="${f.id}"
-        data-fokus="neu-${f.id}" ${LIVE.laedt ? "disabled" : ""}>
+        data-fokus="neu-${f.id}" aria-label="Lernthema aus ${f.name} erstellen" title="Lernthema aus ${f.name} erstellen" ${LIVE.laedt ? "disabled" : ""}>
         <span class="nr">${icon(laedt("thema", f.id) ? "sync" : "plus", 14)}</span>
-        <span class="zeile-text"><span class="zeile-titel" title="${f.name}">${titelAus(f.name)}</span>
-          <span class="mini">${laedt("thema", f.id) ? "KI liest das Dokument …" : "Lernthema erstellen"}</span></span>
+        <span class="zeile-text"><span class="zeile-titel">${titelAus(f.name)}</span>
+          ${laedt("thema", f.id) ? '<span class="mini">KI liest das Dokument …</span>' : ""}</span>
       </button>
     </li>`;
   const offenListe = haupt.map(offenEintrag).join("");
