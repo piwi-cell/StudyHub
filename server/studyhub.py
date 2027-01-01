@@ -300,10 +300,10 @@ def is_own(folder: str) -> bool:
     return top in (uploads.FOLDER, uploads.SUMMARY_FOLDER)
 
 
-def _group_order(folder: str) -> tuple[int, str]:
+def _group_order(folder: str) -> tuple[int, tuple]:
     if not folder or VORLESUNG.search(folder):
-        return 0, folder
-    return (1 if "tutori" in folder.lower() else 2 if UEBUNG.search(folder) else 3), folder
+        return 0, ordnung.natural(folder)
+    return (1 if "tutori" in folder.lower() else 2 if UEBUNG.search(folder) else 3), ordnung.natural(folder)
 
 
 def overview(config: dict, files: list[dict], ai_entries: dict[str, dict], state: dict, now: float | None = None,
@@ -383,7 +383,10 @@ def _module(name: str, module_id: str, files: list[dict], ai_entries: dict, stat
     for f in files:
         if (chosen := rubriken.get(core.nfc(f["path"]))) in ordnung.ARTEN:  # von Hand gewählt, schlägt die Regeln
             info[f["path"]]["art"] = chosen
-    files = sorted(files, key=lambda f: (_group_order(f["folder"]), ordnung.sort_key(info[f["path"]], f["name"])))
+            if chosen in ("Vorlesung", "Übung"):  # sonst bliebe die Datei ohne Nummer
+                info[f["path"]]["nr"] = ordnung.number_of(PurePosixPath(f["name"]).stem)
+    files = sorted(files, key=lambda f: (_group_order(f["folder"]),
+                                         ordnung.sort_key(info[f["path"]], f["name"], f["mtime"])))
     status = {f["path"]: state.get(f["path"], {}) for f in files}
 
     def entry(f: dict, nr: str) -> dict:

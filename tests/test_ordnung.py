@@ -18,7 +18,7 @@ import ordnung
     ("Analysis/Videos zur Vorlesung.url", "Organisatorisches", None),
     ("VWL/Informationen zur Klausur/Loesungsbogen (Muster).pdf", "Organisatorisches", None),
     ("VWL/Wissenswertes/GrowthRates.pdf", "Sonstiges", None),
-    ("Accounting/01_Lecture/Quizzes/L01.pdf", "Übung", None),
+    ("Accounting/01_Lecture/Quizzes/L01.pdf", "Übung", 1),
     ("SIM/Lectures/MAN_301_02_2026_Microfoundations_21092026.pdf", "Vorlesung", 2),
     ("SIM/Lectures/MAN 301_2026_04_GL PERI_05102026.pdf", "Vorlesung", 4),
     ("SIM/Lectures/MAN 301_2026_Corporate Strategy_handout.pdf", "Vorlesung", None),
@@ -78,3 +78,24 @@ def test_sort_numbers_in_names_naturally():
     assert _ordered("Example Solutions", sorted(names)) == names
     names = ["Einführung.pdf", "Einführung_QR-Code.pdf"]
     assert _ordered("Vorlesung", sorted(names, reverse=True)) == names
+
+
+@pytest.mark.parametrize("folder, names", [
+    ("Vorlesung", ["L1 Intro.pdf", "L2 Bilanz.pdf", "L10 Kapital.pdf"]),
+    ("Vorlesung", ["Week 1.pdf", "Week_2.pdf", "Week-10.pdf"]),
+    ("Vorlesung", ["VL1 Start.pdf", "VL02 Mitte.pdf", "VL 10 Ende.pdf"]),
+    ("Übungen", ["Tut1_A.pdf", "Tut2_A.pdf", "Tut10_A.pdf"]),
+    ("Übungen", ["Zusätzliche Aufgaben_1.pdf", "Zusätzliche Aufgaben_2.pdf", "Zusätzliche Aufgaben_10.pdf"]),
+    ("Example Solutions", ["Example Solution E1.pdf", "Example Solution E2.pdf", "Example Solution E10.pdf"]),
+])
+def test_sort_common_naming_schemes(folder, names):
+    dates = {name: (len(names) - i) * 86400 for i, name in enumerate(names)}  # Datum absichtlich verkehrt
+    assert sorted(names, key=lambda n: ordnung.sort_key(
+        ordnung.classify(f"K/{folder}/{n}"), n, dates[n])) == names
+
+
+def test_sort_without_number_by_date_after_numbered():
+    files = {"Strategy Execution.pdf": 3, "Corporate Strategy.pdf": 2, "Agile Strategy.pdf": 4, "VL 9.pdf": 5}
+    ordered = sorted(files, key=lambda n: ordnung.sort_key(
+        ordnung.classify(f"K/Vorlesung/{n}"), n, files[n] * 86400))
+    assert ordered == ["VL 9.pdf", "Corporate Strategy.pdf", "Strategy Execution.pdf", "Agile Strategy.pdf"]

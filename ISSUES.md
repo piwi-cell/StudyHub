@@ -848,5 +848,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 
 - [x] Nummern auch ohne Stichwort erkennen („MAN 301_2026_04_…“, „Ex 01“, „3 - Titel“); Kursnummer, Jahr und Datum zählen nicht.
 - [x] Namen natürlich vergleichen: E2 vor E10; Leerzeichen, „_“ und „-“ zählen gleich.
-- [x] Dateien ohne Nummer stehen hinter den nummerierten, nach Name.
+- [x] Dateien ohne Nummer stehen hinter den nummerierten, nach ILIAS-Datum, dann Name; neue Anker folgen derselben Folge.
+- [x] Gilt auch für Ordnernamen (VL2 vor VL10) und für von Hand verschobene Dateien.
 - [ ] Offen: am Mac im Kurs Strategic and International Management ansehen.
