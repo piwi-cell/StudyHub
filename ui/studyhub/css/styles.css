@@ -616,7 +616,8 @@ button { font: inherit; color: inherit; }
 .semester-kopf .icon { transition: transform var(--dauer) var(--ease); }
 .semester-kopf[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 
-.modul-name { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; font-size: 14px; }
+.modul-name { flex: 1; min-width: 0; overflow-wrap: break-word; font-size: 14px; }
+.silben { hyphens: auto; hyphenate-limit-chars: 10 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
 .modul-prozent { font-size: var(--gr-klein); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .modul-link.aktiv .modul-prozent { color: var(--gruen-dunkel); }
 
@@ -1727,13 +1728,13 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 /* direkt in der Karte: Der Abstand darunter kommt aus der Karte, so steht der Text mittig zwischen den Linien */
 .einst-karte > .einst-zeile, .einst-mehr > .einst-zeile { min-height: 0; padding: 12px 0 0; }
 /* Aufklappzeilen: überall derselbe Pfeil statt des schwarzen Dreiecks vom Browser */
-:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details) > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
-:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details) > summary::-webkit-details-marker { display: none; }
-:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details) > summary::before {
+details:not(.ecoreps-videos) > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+details:not(.ecoreps-videos) > summary::-webkit-details-marker { display: none; }
+details:not(.ecoreps-videos) > summary::before {
   content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
   transform: rotate(-45deg); transition: transform var(--dauer) var(--ease);
 }
-:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details)[open] > summary::before { transform: rotate(45deg); }
+details:not(.ecoreps-videos)[open] > summary::before { transform: rotate(45deg); }
 .ki-anbieter > summary .status { margin-left: auto; }
 .ki-anbieter > :not(summary) { margin-top: 8px; }
 .einst-mehr { border-top: 1px solid var(--trenner); padding-top: 12px; }
@@ -1899,14 +1900,17 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   #sync-knopf { width: 40px; padding: 0; justify-content: center; }
   .widget-raster { grid-template-columns: minmax(0, 1fr); }
 }
-@media (min-width: 601px) and (max-width: 1100px) { /* Kursname, „Weiterlernen“ und Ring in einer Reihe; Filter neben den Knöpfen */
+@media (min-width: 601px) { /* Ring rutscht bei langen Kursnamen nicht unter „Weiterlernen“ */
   .modul-kopf-rechts { flex-wrap: nowrap; }
+}
+@media (min-width: 601px) and (max-width: 1100px) { /* Kursname, „Weiterlernen“ und Ring in einer Reihe; Filter neben den Knöpfen */
   .weiter-knopf { max-width: 190px; }
   .dok-stand { flex-basis: 100%; }
 }
-@media (min-width: 1101px) and (max-width: 1500px) { /* dasselbe neben dem offenen Chat */
+@media (min-width: 1101px) and (max-width: 1500px) { /* auch neben dem offenen Chat */
+  .weiter-knopf { max-width: 230px; }
   body.chat-offen .modul-kopf h1 { font-size: 27px; }
-  body.chat-offen .modul-kopf-rechts { flex-wrap: nowrap; gap: 12px; }
+  body.chat-offen .modul-kopf-rechts { gap: 12px; }
   body.chat-offen .weiter-knopf { max-width: 170px; }
   body.chat-offen .dok-stand { flex-basis: 100%; }
   body.chat-offen .tab { padding: 0 8px; font-size: 13px; }
@@ -2110,7 +2114,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 @media (max-width: 760px) { .art-form { grid-template-columns: 1fr; } }
 .art-zeile { display: flex; align-items: center; gap: 10px; }
 .art-zeile .dok-zeile { flex: 1; min-width: 0; }
-.art-zeile .zeile-titel { white-space: normal; overflow-wrap: break-word; }
+:is(.art-zeile, .art-knopf) .zeile-titel { white-space: normal; overflow-wrap: break-word; }
 .widget-kopf .klein { white-space: nowrap; }
 .art-gruppen { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 20px; }
 
@@ -2291,9 +2295,15 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 }
 .auswahl-zahl { margin-right: auto; }
 .auswahl-ziel { display: inline-flex; align-items: center; gap: 8px; font-size: var(--gr-klein); color: var(--muted); }
+.auswahl-ziel select { width: 100%; text-overflow: ellipsis; }
 .auswahl-ziel select { font: inherit; color: var(--ink); min-height: 36px; padding: 0 10px; border-radius: var(--r-pille);
   border: 1px solid var(--trenner); background: var(--glas-stark); }
 .auswahl-leiste .pille:disabled { opacity: .5; cursor: default; }
+@media (min-width: 601px) { /* immer eine Zeile, nur die Auswahl gibt nach */
+  .auswahl-leiste { flex-wrap: nowrap; }
+  .auswahl-leiste > :not(.auswahl-ziel) { flex: none; }
+  .auswahl-ziel { flex: 0 1 190px; min-width: 110px; }
+}
 
 /* Probeklausur */
 .klausur { display: grid; gap: 14px; }

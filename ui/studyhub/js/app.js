@@ -302,7 +302,7 @@ function renderSidebar(aktivesModulId, seite = "start") {
             <li>
               <a href="#/modul/${m.id}/dokumente" class="modul-link ${aktiv ? "aktiv" : ""}" ${aktiv ? 'aria-current="page"' : ""}>
                 ${ring(m.fortschritt, 26, 3, false)}
-                <span class="modul-name">${m.name}${m.beispiel && LIVE.aktiv ? ' <span class="mini">Beispiel</span>' : ""}</span>
+                <span class="modul-name">${silben(m.name)}${m.beispiel && LIVE.aktiv ? ' <span class="mini">Beispiel</span>' : ""}</span>
                 <span class="modul-prozent">${m.fortschritt == null ? "–" : m.fortschritt + " %"}</span>
               </a>
             </li>`;
@@ -608,6 +608,9 @@ const ART_ICON = { Vorlesung: "dokument", Übung: "lernplan", Altklausur: "probe
   Formelsammlung: "formel", Lernstrategie: "einfach", ecoreps: "karten", Import: "ordner", Zusammenfassung: "zusammenfassung",
   "Nicht einsortiert": "plus", Sonstiges: "dokument" };
 
+// Nur lange Wörter dürfen getrennt werden: Die Seite ist deutsch, englische Kursnamen würden sonst zu „Accoun-ting“
+const silben = (name) => name.replace(/\p{L}{14,}/gu, '<span class="silben">$&</span>');
+
 // Leiste unten, solange „Auswählen“ an ist: Auswahl vergrößern, Art wählen, gemeinsam zuordnen
 function auswahlLeiste() {
   const n = zustand.auswahl.size;
@@ -617,9 +620,9 @@ function auswahlLeiste() {
   return `
     <div class="auswahl-leiste glas" role="region" aria-label="Auswahl">
       <span class="auswahl-zahl"><b>${n}</b> ausgewählt</span>
-      <button class="knopf-hell knopf-kompakt" data-aktion="auswahl-alle" title="Alle Dateien in dieser Ansicht">Alle ${zustand.sichtbarePfade.length} wählen</button>
+      ${zustand.sichtbarePfade.every((p) => zustand.auswahl.has(p)) ? "" : `<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-alle" title="Alle Dateien in dieser Ansicht">Alle ${zustand.sichtbarePfade.length} wählen</button>`}
       ${n ? '<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-leeren" title="Auswahl aufheben">Aufheben</button>' : ""}
-      <label class="auswahl-ziel">Zuordnen zu
+      <label class="auswahl-ziel">
         <select id="auswahl-ziel" data-fokus="auswahl-ziel" aria-label="Art für die ausgewählten Dateien">
           <option value="" disabled ${ziel ? "" : "selected"}>Art wählen …</option>${arten}
           <option value="auto" ${ziel === "auto" ? "selected" : ""}>↺ Automatisch (Wahl zurücknehmen)</option>

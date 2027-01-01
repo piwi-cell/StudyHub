@@ -17,7 +17,7 @@ const artLinks = (d) => (d?.live ? d.features?.artefakte?.links : null) || [];
 function artKnopf(m, l) {
   return `
     <li>
-      <button class="zeile dok-zeile" data-aktion="art-oeffnen" data-modul="${m.id}" data-id="${l.id}" title="${l.url} im Browser öffnen">
+      <button class="zeile dok-zeile art-knopf" data-aktion="art-oeffnen" data-modul="${m.id}" data-id="${l.id}" title="${l.url} im Browser öffnen">
         <span class="datei-icon" aria-hidden="true">${icon(l.art === "artefakt" ? "funken" : "link", 18)}</span>
         <span class="zeile-text"><span class="zeile-titel">${l.titel}</span><span class="klein">${l.notiz || l.host}</span></span>
       </button>
