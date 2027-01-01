@@ -1600,6 +1600,20 @@ button.ls-quelle:hover { color: var(--gruen-dunkel); background: var(--gruen-hel
 }
 .hinweis-leiste b { color: var(--ink); }
 .hinweis-leiste[hidden] { display: none; }
+.vpn-marke {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.vpn-marke::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gruen); }
+
 .hinweis-fehler { box-shadow: inset 4px 0 0 var(--warn-text), var(--schatten-1); }
 
 .leer-karte {
@@ -2382,7 +2396,7 @@ details:not(.ecoreps-videos)[open] > summary::before { transform: rotate(45deg);
 .update-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .update-actions label{font-size:13px;cursor:pointer}
 .kachel-verwalten { margin-top: 8px; }
-.kachel-verwalten > summary { cursor: pointer; color: var(--muted); }
+.kachel-verwalten > summary { justify-content: center; cursor: pointer; color: var(--muted); }
 .kachel-verwalten form { display: flex; gap: 8px; margin: 8px 0; }
 .kachel-verwalten .eingabe { flex: 1; min-width: 0; }
 

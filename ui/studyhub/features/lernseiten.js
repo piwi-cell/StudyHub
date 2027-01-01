@@ -59,7 +59,7 @@ function lsAufgabe(m, d, seite, b, nr) {
       data-wert="${wert}" data-fokus="ls-${b.id}-${wert}" aria-pressed="${b.stand === wert}">${text}</button>`;
   return `
     <li class="glas aufgabe-karte ls-aufgabe ${b.stand ? `ist-${b.stand}` : ""}">
-      <div class="aufgabe-kopf"><b>${nr}. ${b.titel}</b>${b.schwierigkeit ? `<span class="badge">${b.schwierigkeit}</span>` : ""}${lsQuelle(d, b.quelle)}</div>
+      <div class="aufgabe-kopf"><b>${nr}. ${lsInline(b.titel)}</b>${b.schwierigkeit ? `<span class="badge">${b.schwierigkeit}</span>` : ""}${lsQuelle(d, b.quelle)}</div>
       <div class="zf-md">${markdown(lsRoh(b.text))}</div>
       ${b.loesung ? `<details><summary>Lösung anzeigen</summary><div class="zf-md">${markdown(lsRoh(b.loesung))}</div></details>` : ""}
       <div class="ls-stand" role="group" aria-label="Wie lief die Aufgabe?">
@@ -78,23 +78,23 @@ function lsBloecke(m, d, seite) {
   }
   let aufgabeNr = 0;
   return gruppen.map(({ typ, bloecke }) => {
-    if (typ === "abschnitt") return `<h3 class="mini-titel ls-abschnitt">${bloecke[0].titel}</h3>`;
+    if (typ === "abschnitt") return `<h3 class="mini-titel ls-abschnitt">${lsInline(bloecke[0].titel)}</h3>`;
     if (typ === "text") {
       const b = bloecke[0];
-      return `<section class="zf-abschnitt">${b.titel ? `<h3>${b.titel}</h3>` : ""}<div class="zf-text zf-md">${markdown(lsRoh(b.text))}</div>${lsQuelle(d, b.quelle)}</section>`;
+      return `<section class="zf-abschnitt">${b.titel ? `<h3>${lsInline(b.titel)}</h3>` : ""}<div class="zf-text zf-md">${markdown(lsRoh(b.text))}</div>${lsQuelle(d, b.quelle)}</section>`;
     }
     if (typ === "liste") {
       const b = bloecke[0];
-      return `<section class="glas ls-liste">${b.titel ? `<h3>${b.titel}</h3>` : ""}
+      return `<section class="glas ls-liste">${b.titel ? `<h3>${lsInline(b.titel)}</h3>` : ""}
         <ul>${(b.punkte || []).map((p) => `<li>${lsInline(p)}</li>`).join("")}</ul>${b.text ? `<p class="klein">${lsInline(b.text)}</p>` : ""}${lsQuelle(d, b.quelle)}</section>`;
     }
     if (typ === "formel") {
       return `<div class="formel-raster">${bloecke.map((b) => `
-        <div class="formel glas-stark"><span class="mini">${b.titel}</span><div class="formel-ausdruck">${lsInline(b.formel)}</div>
+        <div class="formel glas-stark"><span class="mini">${lsInline(b.titel)}</span><div class="formel-ausdruck">${lsInline(b.formel)}</div>
           ${b.text ? `<p class="klein">${lsInline(b.text)}</p>` : ""}${lsQuelle(d, b.quelle)}</div>`).join("")}</div>`;
     }
     if (typ === "begriff") {
-      return `<dl class="glossar glas">${bloecke.map((b) => `<div><dt>${b.titel}</dt><dd>${lsInline(b.text)} ${lsQuelle(d, b.quelle)}</dd></div>`).join("")}</dl>`;
+      return `<dl class="glossar glas">${bloecke.map((b) => `<div><dt>${lsInline(b.titel)}</dt><dd>${lsInline(b.text)} ${lsQuelle(d, b.quelle)}</dd></div>`).join("")}</dl>`;
     }
     if (typ === "aufgabe") {
       return `<ol class="aufgaben-liste">${bloecke.map((b) => lsAufgabe(m, d, seite, b, ++aufgabeNr)).join("")}</ol>`;
@@ -105,7 +105,7 @@ function lsBloecke(m, d, seite) {
           <div class="mindmap-mitte">${seite.titel}</div>
           <div class="mindmap-aeste">${bloecke.map((b) => `
             <div class="mindmap-ast">
-              <span class="mindmap-thema">${b.titel}</span>
+              <span class="mindmap-thema">${lsInline(b.titel)}</span>
               <div class="mindmap-blaetter">${(b.punkte || []).map((p) => `<span class="chip chip-klein">${lsInline(p)}</span>`).join("")}</div>
               ${lsQuelle(d, b.quelle)}
             </div>`).join("")}

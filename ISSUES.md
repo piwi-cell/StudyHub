@@ -853,4 +853,21 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Einzahl, Prozent mit Abstand, Jahr bei alten Dateien, Silbentrennung, ein Aufklapp-Pfeil, eine Reihe im kleinen Fenster.
 - [x] Formeln mit Hoch- und Tiefstellung (`js/formeltext.js`) in Lernseiten, KI-Antworten, Probeklausur, Klausurfenster und Aufgabenpool; Fettdruck auch in Formel-, Begriffs- und Listenblöcken.
 - [x] Offener Chat verdeckt weder Tableiste noch Kopf; „Heute dran“ bricht mit zwei Listen nicht mehr in den Chips um.
-- [ ] Am Mac im App-Fenster prüfen.
+- [x] Am Mac im App-Fenster mit echten Kursdaten geprüft.
+
+### H82 · Anzeige „Uni-VPN verbunden“
+**Branch:** `claude/project-thread-y3g6b3` · Wunsch Michael 30.12. (baut auf H72 auf)
+
+- [x] Steht der Uni-VPN, verschwindet der Hinweis „Außerhalb des Campusnetzes …“ auf der Startseite; stattdessen steht dort „Uni-VPN verbunden“.
+- [x] Verbinden oder Trennen im Cisco-Client erscheint ohne Neuladen (beim Zurückkehren ins Fenster, sonst nach höchstens 30 Sekunden).
+- [x] Ein pausierter Abgleich läuft nach dem Verbinden gleich an; Einstellungen › Uni-VPN zeigt „Verbunden“ statt des Knopfs.
+- [ ] Am Mac mit dem echten Client ansehen.
+
+### H83 · Sortierung der Vorlesungen und Übungen nach Nummer
+**Branch:** `claude/project-thread-vtwbn5` · Wunsch Michael 30.12. (Themenbaum „Sortierung“)
+
+- [x] Nummern auch ohne Stichwort erkennen („MAN 301_2026_04_…“, „Ex 01“, „3 - Titel“); Kursnummer, Jahr und Datum zählen nicht.
+- [x] Namen natürlich vergleichen: E2 vor E10; Leerzeichen, „_“ und „-“ zählen gleich.
+- [x] Dateien ohne Nummer stehen hinter den nummerierten, nach ILIAS-Datum, dann Name; neue Anker folgen derselben Folge.
+- [x] Gilt auch für Ordnernamen (VL2 vor VL10) und für von Hand verschobene Dateien.
+- [ ] Offen: am Mac im Kurs Strategic and International Management ansehen.

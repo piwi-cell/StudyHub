@@ -61,6 +61,8 @@ test("Formeln bekommen Hoch- und Tiefstellung, Dateinamen und Code bleiben", () 
   assert.equal(f("e^0,1 · 1,05^2,5 · e^-0,5x"), "e<sup>0,1</sup> · 1,05<sup>2,5</sup> · e<sup>-0,5x</sup>");
   assert.equal(f("e^(3x² − x) + x·e^(xy)"), "e<sup>3x² − x</sup> + x·e<sup>xy</sup>");
   assert.equal(f("f_xx, f_xy, P_max"), "f<sub>xx</sub>, f<sub>xy</sub>, P<sub>max</sub>");
+  assert.equal(f("λg_x = 2p_y + 2pₓp_y"), "λg<sub>x</sub> = 2p<sub>y</sub> + 2pₓp<sub>y</sub>");
+  assert.equal(f("f^(n)(x)"), "f<sup>(n)</sup>(x)");
   assert.equal(f("x^2y, e^2x"), "x<sup>2</sup>y, e^2x");
   assert.equal(f("x^2, 3 &lt;x_1"), "x<sup>2</sup>, 3 &lt;x<sub>1</sub>");
   assert.equal(f("MAN 301_Q&amp;A_07122026 Q&amp;A_1"), "MAN 301_Q&amp;A_07122026 Q&amp;A_1");

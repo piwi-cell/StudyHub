@@ -359,14 +359,7 @@ function seiteStart() {
   return `
     <div data-update-view="home">${typeof UPDATES !== "undefined" ? UPDATES.view() : ""}</div>
     <section hidden id="eco-lauf" role="status" class="glas hinweis-leiste"></section>
-    ${LIVE.aktiv && !LIVE.sync?.demo && (LIVE.sync?.vpn || LIVE.sync?.vpn_zeitraum) ? `
-      <section role="status" class="hinweis-leiste glas">
-        <p>${LIVE.sync.vpn
-          ? "<b>ILIAS-Abgleich pausiert.</b> Verbinde dich mit dem Uni-VPN oder Campusnetz. Lass StudyHub geöffnet. Alle zwei Minuten prüfen wir den Zugang und starten den Abgleich automatisch neu."
-          : "<b>ILIAS vom 23.12.2026 bis 10.01.2027</b> · Außerhalb des Campusnetzes brauchst du das Uni-VPN."}
-          Deine lokalen Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
-        ${LIVE.sync.vpn && LIVE.sync.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
-      </section>` : ""}
+    ${vpnHinweis()}
     ${LIVE.aktiv && LIVE.abgleichFehlgeschlagen() ? `
       <section role="status" class="hinweis-leiste glas hinweis-fehler">
         <p><b>Der letzte ILIAS-Abgleich ist fehlgeschlagen.</b> ${esc(abgleichText(LIVE.sync.letzter))}</p>
@@ -405,6 +398,26 @@ function seiteStart() {
         </button>
       </div>
     </section>`;
+}
+
+// Startseite: Uni-VPN steht → nur die Marke „verbunden“; sonst der Hinweis (Pause oder Sperrzeitraum)
+function vpnHinweis() {
+  const s = LIVE.sync;
+  if (!LIVE.aktiv || !s || s.demo) return "";
+  if (LIVE.vpnSteht) {
+    return `<p role="status" class="vpn-marke glas">Uni-VPN verbunden${s.vpn
+      ? " · ILIAS-Abgleich noch pausiert, neuer Versuch alle zwei Minuten" : ""}</p>`;
+  }
+  // Ohne Pause erst nach der VPN-Abfrage zeigen, sonst blitzt der Hinweis bei stehendem VPN kurz auf
+  if (!s.vpn && (!s.vpn_zeitraum || (s.vpn_client && LIVE.vpnSteht === null))) return "";
+  return `
+      <section role="status" class="hinweis-leiste glas">
+        <p>${s.vpn
+          ? "<b>ILIAS-Abgleich pausiert.</b> Verbinde dich mit dem Uni-VPN oder Campusnetz. Lass StudyHub geöffnet. Alle zwei Minuten prüfen wir den Zugang und starten den Abgleich automatisch neu."
+          : "<b>ILIAS vom 23.12.2026 bis 10.01.2027</b> · Außerhalb des Campusnetzes brauchst du das Uni-VPN."}
+          Deine lokalen Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
+        ${s.vpn && s.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
+      </section>`;
 }
 
 // Modul-Kachel auf der Startseite; Klick öffnet das Modul (erster Tab: Dokumente)
