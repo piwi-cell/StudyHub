@@ -234,11 +234,13 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     "Wohin die Dateien aus ILIAS kopiert werden.");
 
     const vpn = !s.vpn_client ? "" : karte("Uni-VPN", "sync", `
-      ${s.vpn_fehler ? `<p class="klein" role="status"><b>${esc(s.vpn_fehler)}</b></p>` : ""}
+      ${s.vpn_fehler && !LIVE.vpnSteht ? `<p class="klein" role="status"><b>${esc(s.vpn_fehler)}</b></p>` : ""}
       ${zeile("Automatisch verbinden", "wenn ILIAS beim Abgleich nur mit VPN erreichbar ist; die Verbindung bleibt danach bestehen",
         schalter("vpn_auto", s.vpn_auto, "Uni-VPN automatisch verbinden"))}
-      ${zeile("Jetzt verbinden", "schließt vorher das Fenster des Cisco-Clients",
-        `<button class="knopf-hell" data-aktion="live-e-vpn" ${busy("vpn") ? "disabled" : ""}>${busy("vpn") ? "Verbinde …" : "Verbinden"}</button>`)}
+      ${LIVE.vpnSteht
+        ? zeile("Verbindung", "trennen kannst du im Cisco-Client", `<span class="vpn-marke">Verbunden</span>`)
+        : zeile("Jetzt verbinden", "schließt vorher das Fenster des Cisco-Clients",
+          `<button class="knopf-hell" data-aktion="live-e-vpn" ${busy("vpn") ? "disabled" : ""}>${busy("vpn") ? "Verbinde …" : "Verbinden"}</button>`)}
       ${zeile("Eigenes VPN-Passwort", s.has_vpn_password ? "wird statt des ILIAS-Passworts benutzt" : "nur nötig, wenn du bei der Uni ein WLAN-/VPN-Passwort gesetzt hast",
         s.has_vpn_password ? `<button class="knopf-hell" data-aktion="live-e-vpn-passwort-weg">Entfernen</button>` : "")}
       ${geheim("vpn_password", s.has_vpn_password, "WLAN-/VPN-Passwort")}`,

@@ -18,6 +18,7 @@ const LIVE = {
   fehler: null, // Meldung, wenn die App beim Start nicht geantwortet hat
   abgleich: false, // true, solange LIVE.synchronisieren() einen Abgleich verfolgt
   sync: null, // { configured, demo, running, letzter, fehler } aus /api/studyhub
+  vpnSteht: null, // Uni-VPN verbunden? null: noch nicht abgefragt
   laedt: null, // laufende KI-Aktion, z. B. "thema-<dateiId>"
   klausurEdit: null, // Modul-ID, solange dort der Klausurtermin bearbeitet wird
   pfade: {}, // Kurz-ID → Dateipfad (Pfade nie direkt ins HTML schreiben)
@@ -169,7 +170,7 @@ LIVE.statusZeigen = function () {
   const fehlt = LIVE.abgleichFehlgeschlagen();
   $("#sync-text").textContent = s.demo ? "Demo-Modus · Beispielkurse"
     : s.running ? "Synchronisiere mit ILIAS …"
-      : s.vpn ? "ILIAS pausiert · Uni-VPN oder Campusnetz prüfen"
+      : s.vpn ? (LIVE.vpnSteht ? "ILIAS pausiert · neuer Versuch folgt" : "ILIAS pausiert · Uni-VPN oder Campusnetz prüfen")
       : fehlt ? "ILIAS-Abgleich fehlgeschlagen"
       : s.configured ? `ILIAS verbunden · ${abgleichText(s.letzter)}` : "ILIAS noch nicht verbunden";
   // In kleineren Fenstern ist die Statuszeile ausgeblendet: der Punkt am Knopf und der Tooltip bleiben
@@ -206,6 +207,7 @@ LIVE.start = async function () {
       return;
     }
     route();
+    LIVE.vpnBeobachten();
     if (typeof TOUR !== "undefined") TOUR.anbieten({ tour_gesehen: LIVE.tourGesehen, sync: LIVE.sync });
     if (LIVE.sync.running && !LIVE.sync.demo) LIVE.synchronisieren(true); // läuft schon: Fortschritt zeigen
   } catch (fehler) {
@@ -238,6 +240,39 @@ LIVE.eintragGeaendert = function (eintrag, nurNotiz = false) {
 
 // ---------- Aktionen ----------
 
+// Der VPN kann auch im Cisco-Client verbunden oder getrennt werden: Stand regelmäßig und beim Zurückkehren abfragen
+LIVE.vpnPruefen = async function () {
+  if (!LIVE.sync?.vpn_client || LIVE.vpnFragt || document.hidden) return;
+  LIVE.vpnFragt = true;
+  let steht = false;
+  try {
+    steht = Boolean((await api("/api/vpn/status")).verbunden);
+  } catch {
+    // ohne Antwort wie nicht verbunden: der Hinweis bleibt sichtbar
+  } finally {
+    LIVE.vpnFragt = false;
+  }
+  LIVE.vpnStand(steht);
+};
+
+LIVE.vpnStand = function (steht) {
+  if (steht === LIVE.vpnSteht) return;
+  const ebenVerbunden = LIVE.vpnSteht === false && steht;
+  LIVE.vpnSteht = steht;
+  LIVE.statusZeigen();
+  const { seite, modul } = aktuelleRoute(); // nur wo der Stand zu sehen ist, sonst bleibt die Seite unberührt
+  if (!modul && (seite === "start" || seite === "einstellungen")) neuZeichnen();
+  if (ebenVerbunden && LIVE.sync?.vpn && !LIVE.sync.running) LIVE.synchronisieren(); // pausierten Abgleich nachholen
+};
+
+LIVE.vpnBeobachten = function () {
+  if (LIVE.vpnTakt) return;
+  LIVE.vpnTakt = setInterval(LIVE.vpnPruefen, 30000);
+  window.addEventListener("focus", LIVE.vpnPruefen);
+  document.addEventListener("visibilitychange", LIVE.vpnPruefen);
+  LIVE.vpnPruefen();
+};
+
 // Uni-VPN über den Cisco-Client verbinden; ein pausierter Abgleich läuft danach gleich weiter
 LIVE.vpnVerbinden = async function () {
   if (LIVE.vpnLaeuft) return false;
@@ -246,6 +281,9 @@ LIVE.vpnVerbinden = async function () {
   try {
     const r = await api("/api/vpn/connect", { method: "POST" });
     zeigeToast("Uni-VPN ist verbunden");
+    LIVE.vpnSteht = true;
+    LIVE.statusZeigen();
+    neuZeichnen();
     if (r.pausiert) LIVE.synchronisieren();
     return true;
   } catch (fehler) {

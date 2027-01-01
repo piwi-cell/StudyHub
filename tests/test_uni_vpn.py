@@ -148,6 +148,17 @@ def test_api(client, monkeypatch):
     assert api.patch("/api/settings", json={"vpn_auto": True}).json()["vpn_auto"] is True
 
 
+def test_api_status(client, monkeypatch):
+    monkeypatch.setattr(app, "DEMO", False)
+    api = TestClient(app.app, headers=HEADERS)
+    assert TestClient(app.app).get("/api/vpn/status").status_code in (401, 403)
+    assert api.get("/api/vpn/status").json() == {"verbunden": False}
+    assert api.post("/api/vpn/connect").json()["ok"] is True
+    assert api.get("/api/vpn/status").json() == {"verbunden": True}
+    monkeypatch.setattr(app, "DEMO", True)
+    assert api.get("/api/vpn/status").json() == {"verbunden": False}
+
+
 def test_api_reports_rejection(client, monkeypatch):
     monkeypatch.setattr(app, "DEMO", False)
     (client / "mode").write_text("falsch")
