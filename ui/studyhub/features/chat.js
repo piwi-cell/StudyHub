@@ -62,6 +62,7 @@ CHAT.laden = async function (k) {
   if (!k?.schluessel || CHAT.daten[k.schluessel]?.verlauf) return;
   try {
     const antwort = await api(`/api/chat?${chatAbfrage(k)}`);
+    TIEFE.uebernehmen(antwort);
     CHAT.daten[k.schluessel] = { verlauf: antwort.verlauf, anmelden: antwort.anmelden, gescannt: antwort.gescannt };
   } catch (fehler) {
     CHAT.daten[k.schluessel] = { fehler: fehler.message };
@@ -93,6 +94,7 @@ CHAT.beitrag = function (b, k, frage) {
       ${b.tipp ? `<div class="chat-extra chat-tipp"><h4>${b.tipp_quelle ? `Lerntipp nach Erfahrungsbericht (${esc(b.tipp_quelle)})` : "Lerntipp, allgemein"}</h4>
         <div class="zf-md">${markdown(b.tipp)}</div>${b.tipp_beleg ? `<blockquote>„${esc(b.tipp_beleg)}“</blockquote>` : ""}</div>` : ""}
       ${b.hinweis ? `<p class="klein">${esc(b.hinweis)}</p>` : ""}
+      ${b.modell ? `<p class="chat-modell">${esc(b.modell)}</p>` : ""}
       ${b.lernfrage ? `<div class="chat-fuss">
         ${ueben ? `<button class="knopf-hell" data-aktion="reader-ueben" data-pfad="${esc(k.pfad)}" data-seite="${frage.seite || seiten[0] || ""}" data-schwerpunkt="${esc(frage.text.slice(0, 200))}">Dazu üben</button>` : ""}
         <span title="Als Nachfrage vermerkt, nicht als Schwäche. Zuordnung ändern: Seite „Meine Fehler“">Im Lernstand${b.thema ? `: ${esc(b.thema)}` : ""}</span></div>` : ""}
@@ -242,6 +244,7 @@ CHAT.tabZeichnen = function (nachUnten) {
   el.querySelector(".chat-tab-umfang").innerHTML = `
     <div class="chat-umfang">${aendern ? `<span>Frage ändern</span> <button class="chat-text-knopf" data-aktion="chat-aendern-abbrechen">Abbrechen</button>` : ""}
       <div class="segment" role="group" aria-label="Worauf sich die Frage bezieht">${wahl(!ganz, `Seite ${seite}`, "")}${wahl(ganz, "Ganzes Dokument", "1", gescannt ? 'disabled title="Gescanntes Dokument: Claude liest es nur seitenweise"' : "")}</div>
+      ${TIEFE.html("chat-tiefe")}
       ${aendern ? "" : CHAT.loeschKnopf(k)}</div>`;
   el.querySelector("textarea").placeholder = ganz ? "Frage zum ganzen Dokument …" : `Frage zu Seite ${seite} …`;
   el.querySelector(".chat-form .pille").disabled = Boolean(CHAT.wartet[k.schluessel]) || !CHAT.daten[k.schluessel]?.verlauf;
@@ -261,7 +264,7 @@ CHAT.entwurfSetzen = function (k, text, fokus) {
 
 // ---------- Fragen stellen, ändern, löschen ----------
 
-CHAT.senden = async function (k, text, seite) {
+CHAT.senden = async function (k, text, seite, extra = {}) {
   const frage = text.trim();
   if (!k?.schluessel || !frage || CHAT.wartet[k.schluessel]) return;
   const d = CHAT.daten[k.schluessel];
@@ -272,7 +275,7 @@ CHAT.senden = async function (k, text, seite) {
   d.fehler = null;
   CHAT.entwurfSetzen(k, aendern?.entwurf || "");
   try {
-    const a = await api("/api/chat", { method: "POST", body: { kurs: k.kurs, pfad: k.pfad, text: frage, seite: seite || null, ersetzt: aendern?.id || "" } });
+    const a = await api("/api/chat", { method: "POST", body: { kurs: k.kurs, pfad: k.pfad, text: frage, seite: seite || null, ersetzt: aendern?.id || "", ...extra } });
     const stelle = aendern ? d.verlauf.findIndex((b) => b.id === aendern.id) : -1;
     if (aendern) d.verlauf = d.verlauf.filter((b) => b.id !== aendern.id);
     d.verlauf.splice(stelle < 0 ? d.verlauf.length : stelle, 0, ...a.beitraege);
@@ -352,7 +355,8 @@ document.addEventListener("submit", (e) => {
   if (!form) return;
   e.preventDefault();
   const text = form.elements.text.value;
-  if (form.dataset.form === "chat-reader") CHAT.senden(CHAT.tab.k, text, CHAT.tab.ganz ? null : CHAT.tab.seite);
+  if (form.dataset.form === "chat-reader") CHAT.senden(CHAT.tab.k, text, CHAT.tab.ganz ? null : CHAT.tab.seite,
+    { tiefe: TIEFE.waehlbar ? TIEFE.wert : "", offen: CHAT.tab.ganz ? CHAT.tab.seite : null });
   else CHAT.senden(CHAT.kontext, text, CHAT.aendern[CHAT.kontext?.schluessel]?.seite);
 });
 
@@ -390,6 +394,7 @@ FEATURES.register({
     "chat-frage-loeschen": (ds, e) => CHAT.frageLoeschen(ds.id, e.target),
     "chat-aendern": (ds, e) => CHAT.aendernStarten(ds.id, e.target),
     "chat-aendern-abbrechen": (ds, e) => CHAT.aendernAbbrechen(CHAT.aktuell(e.target)),
+    "chat-tiefe": (ds) => { TIEFE.wert = ds.tiefe; CHAT.tabZeichnen(); },
     "chat-umfang": (ds) => { CHAT.tab.ganz = Boolean(ds.ganz); CHAT.tabZeichnen(); },
   },
   tour: [{ ziel: "#chat-knopf", text: "Hier fragst du Claude zum gerade geöffneten Kurs oder Dokument." }],

@@ -14,6 +14,7 @@ import markdown_docs
 import page_images
 
 MODEL = "claude-sonnet-5-5"  # kurze Fragen neben der Vorlesung: Sonnet statt Standard Opus (Michael 19.12.)
+DEEP_MODEL = "claude-opus-5-5"  # Wahl „Gründlich“ in den Chats (Michael 01.01.)
 PAGE = re.compile(r"^## Seite (\d+)[ \t]*$", re.M)
 
 
@@ -29,9 +30,21 @@ class PageContext:
     scanned: bool
 
 
-def model_for(provider: str, chosen: str | None) -> str | None:
-    """Bei Claude (Abo oder API) immer Sonnet; andere Anbieter behalten das in den Einstellungen gewählte Modell."""
-    return MODEL if provider in (ai.CLAUDE_ABO, "claude") else chosen
+def is_claude(provider: str) -> bool:
+    return provider in (ai.CLAUDE_ABO, "claude")
+
+
+def model_for(provider: str, chosen: str | None, depth: str = "") -> str | None:
+    """Bei Claude (Abo oder API) Sonnet, in den Chats auf Wunsch „gründlich“ Opus; andere Anbieter behalten das in den
+    Einstellungen gewählte Modell."""
+    if not is_claude(provider):
+        return chosen
+    return DEEP_MODEL if depth == "gruendlich" else MODEL
+
+
+def model_label(provider: str, model: str | None) -> str:
+    """Anzeigename unter einer Antwort, z. B. „Claude Opus 5.5“; leer bei anderen Anbietern."""
+    return ai.CLAUDE_MODELS.get(model or ai.DEFAULT_CLAUDE_MODEL, "").split(" (")[0] if is_claude(provider) else ""
 
 
 def split_pages(material: str) -> dict[int, str]:

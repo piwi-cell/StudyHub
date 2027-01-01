@@ -14,6 +14,7 @@ import ai
 import claude_cli
 import core
 import deps
+import page_context
 from features.chat import logic
 from features.contract import Context, Feature, FeatureContext, adopt_legacy
 
@@ -26,6 +27,8 @@ class ChatRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
     seite: int | None = Field(default=None, ge=1, le=5000)  # aufgeschlagene Seite, nur mit pfad
     ersetzt: str = Field(default="", max_length=40)  # Kennung der Frage, die geändert und neu gestellt wird
+    offen: int | None = Field(default=None, ge=1, le=5000)  # Frage zum ganzen Dokument: Bild dieser Seite dazu
+    tiefe: str = Field(default="", pattern="^(|schnell|gruendlich)$")  # Modellwahl im Tab „Fragen“
 
 
 def _target(kurs: str, pfad: str | None) -> tuple[str, Path | None, str | None]:
@@ -53,7 +56,9 @@ def _ready(provider: str) -> str:
 @router.get("/api/chat")
 def history(ctx: FeatureContext, kurs: str, pfad: str | None = None) -> dict:
     course, path, relative = _target(kurs, pfad)
-    return {"kontext": logic.label(course, relative), "verlauf": logic.history(ctx.data_dir, course, relative),
+    return {"tiefe": deps.chat_depth(),
+            "modellwahl": page_context.is_claude(deps.ai_provider(core.load_config())),
+            "kontext": logic.label(course, relative), "verlauf": logic.history(ctx.data_dir, course, relative),
             "gescannt": logic.scanned(path, relative) if path else False,
             "anmelden": _ready(deps.ai_provider(core.load_config()))}
 
@@ -67,7 +72,8 @@ def ask(ctx: FeatureContext, body: ChatRequest) -> dict:
     files = [(p, core.nfc(p.relative_to(core.MIRROR_DIR).as_posix())) for p in deps.mirror_files()] if not path else []
     try:
         return logic.ask(ctx.data_dir, course, body.text, files, provider, deps.provider_model(config, provider),
-                         path, relative, body.seite if path else None, body.ersetzt)
+                         path, relative, body.seite if path else None, body.ersetzt,
+                         deps.chat_depth(body.tiefe) if body.tiefe and path else "", body.offen if path else None)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
 

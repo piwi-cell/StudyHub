@@ -872,3 +872,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Dateien ohne Nummer stehen hinter den nummerierten, nach ILIAS-Datum, dann Name; neue Anker folgen derselben Folge.
 - [x] Gilt auch für Ordnernamen (VL2 vor VL10) und für von Hand verschobene Dateien.
 - [ ] Offen: am Mac im Kurs Strategic and International Management ansehen.
+
+### H84 · Rückfragen zur Bewertung (Mini-Chat unter „Teste mich“)
+**Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 30.12., Ansatz freigegeben 01.01.
+
+- [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
+- [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
+- [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
+- [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.
+- [x] Beide Chats lesen Lernstand und Lernprofil und vermerken, was unklar war (Wunsch Michael 01.01.).
+- [ ] Am Mac mit echter KI prüfen.
+- [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
