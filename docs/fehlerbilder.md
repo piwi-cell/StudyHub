@@ -343,6 +343,7 @@ Bleibt die Pause trotz verbundenem VPN bestehen, meldet `ilias_vpn.probe()` verm
 - **Voraussetzung:** Cisco Secure Client installiert, Einstellungen › Uni-VPN › „Automatisch verbinden“ an. Verbunden wird nur, wenn der Abgleich die Sperrseite erkennt, höchstens alle 10 Minuten.
 - **„Die Uni hat die VPN-Anmeldung abgelehnt“:** Das Passwort wird je Versuch nur einmal gesendet, danach ist die Automatik aus. Bei eigenem WLAN-/VPN-Passwort dieses in der Karte „Uni-VPN“ speichern, sonst den ILIAS-Zugang prüfen, dann wieder einschalten.
 - **„Der Cisco-Client hat eine Rückfrage“:** Einmal selbst im Cisco-Client verbinden. StudyHub bestätigt keine Zertifikate oder Hinweise.
+- **Anzeige „Uni-VPN verbunden“ fehlt trotz Verbindung:** StudyHub liest `vpn state` des Cisco-Clients (höchstens 30 s alt). Bei anderem VPN-Programm, Campusnetz oder eduroam erscheint die Anzeige nicht.
 - **Texte des Clients geändert:** Muster `STATE`, `PROMPT`, `CHOICE` in `core/uni_vpn.py` mit dem Ersatzprogramm in `tests/test_uni_vpn.py` anpassen. Die Ausgabe des Clients nie protokollieren.
 
 ### Heute lernen fehlt oder eine Einheit ist veraltet

@@ -24,6 +24,7 @@ import core
 import ki_kontext
 import library
 import markdown_docs
+import ordnung
 import studyhub
 import uploads
 
@@ -127,6 +128,13 @@ def assign(course: str, files: list[tuple[Path, str]]) -> dict[str, str]:
     known: dict[str, str] = store.get(course, {})
     used = {a for a in known.values()}
     new = [rel for _, rel in files if rel not in known]
+    paths = {rel: path for path, rel in files}
+
+    def day(relative: str) -> int:
+        try:
+            return int(paths[relative].stat().st_mtime // 86400)
+        except OSError:
+            return 0
 
     def number(relative: str) -> int | None:
         if prefix_of(relative) in NO_NUMBER:
@@ -134,8 +142,9 @@ def assign(course: str, files: list[tuple[Path, str]]) -> dict[str, str]:
         match = NUMBER.search(Path(relative).stem)
         return int(match.group(1)) if match else None
 
-    # erst Dateien mit Nummer im Namen (die Nummer übernehmen), dann die übrigen in Namensfolge
-    for relative in sorted(new, key=lambda r: (number(r) is None, number(r) or 0, r.casefold())):
+    # erst Dateien mit Nummer im Namen (die Nummer übernehmen), dann die übrigen wie in der App: Datum, Name
+    for relative in sorted(new, key=lambda r: (number(r) is None, number(r) or 0,
+                                               day(r) if number(r) is None else 0, ordnung.natural(r))):
         prefix = prefix_of(relative)
         wanted = number(relative)
         if wanted is None or f"{prefix}{wanted:02d}" in used:

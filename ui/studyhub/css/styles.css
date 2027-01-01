@@ -1613,6 +1613,20 @@ button.ls-quelle:hover { color: var(--gruen-dunkel); background: var(--gruen-hel
 }
 .hinweis-leiste b { color: var(--ink); }
 .hinweis-leiste[hidden] { display: none; }
+.vpn-marke {
+  display: inline-flex;
+  align-self: flex-start;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 7px 14px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.vpn-marke::before { content: ""; flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--gruen); }
+
 .hinweis-fehler { box-shadow: inset 4px 0 0 var(--warn-text), var(--schatten-1); }
 
 .leer-karte {

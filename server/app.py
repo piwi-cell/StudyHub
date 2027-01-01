@@ -445,7 +445,7 @@ def feature_pack(body: FeaturePack) -> dict:
 def list_files() -> dict:
     cached = cached_by_path()
     files = file_infos(mirror_files(), cached)
-    files.sort(key=lambda f: (f["course"].casefold(), f["folder"].casefold(), f["name"].casefold()))
+    files.sort(key=lambda f: (f["course"].casefold(), ordnung.natural(f["folder"]), ordnung.natural(f["name"])))
     return {"files": files}
 
 
@@ -779,6 +779,12 @@ def vpn_connect() -> dict:
         raise HTTPException(503, str(error)) from None
     uni_vpn.remember_result(None)
     return {"ok": True, "pausiert": bool(core.load_state().get("vpn_pending"))}
+
+
+@app.get("/api/vpn/status", dependencies=[api])
+def vpn_status() -> dict:
+    """Steht der Uni-VPN? Eigene Abfrage, weil „vpn state“ dauern kann und /api/studyhub nicht bremsen soll."""
+    return {"verbunden": not DEMO and uni_vpn.connected()}
 
 
 class TelegramConnect(BaseModel):
