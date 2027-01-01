@@ -144,17 +144,15 @@ const dollar = (betrag) => betrag > 0 && betrag < 0.01 ? "unter 0,01 $"
 
 // ---------- Bausteine (Katalog) ----------
 
-const BAUSTEIN_ARTEN = { quelle: "Quelle", werkzeug: "Werkzeug", ziel: "Ziel", kontext: "Kontext" };
-
 function bausteineKarte() {
   const liste = EINSTELLUNGEN.bausteine;
   if (!liste) return "";
   const zeilen = liste.map((b) => zeile(
-    `${esc(b.name)} <span class="chip chip-klein">${BAUSTEIN_ARTEN[b.kind] || esc(b.kind)}</span>`,
+    esc(b.name),
     esc(b.description) + (b.missing.length ? ` · Auf diesem Gerät nicht verfügbar (${esc(b.missing.join(", "))})` : ""),
     schalter(`baustein:${b.id}`, b.enabled, `${esc(b.name)} einschalten`, b.missing.length > 0 && !b.enabled),
   )).join("");
-  return karte("Bausteine", "plus", zeilen || '<p class="klein">Noch keine Bausteine vorhanden.</p>',
+  return karte("Bausteine", "uebersicht", zeilen || '<p class="klein">Noch keine Bausteine vorhanden.</p>',
     "StudyHub startet schlank. Schalte dazu, was du brauchst; ausgeschaltete Bausteine verschwinden aus der App, ihre Daten bleiben.");
 }
 
@@ -179,7 +177,7 @@ EINSTELLUNGEN.seiteKurse = function () {
       return `
         <li class="einst-zeile">
           <div class="einst-text">
-            <span class="einst-titel">${esc(k.name)}${k.group ? ' <span class="mini">Übungsgruppe</span>' : ""}</span>
+            <span class="einst-titel">${esc(k.group ? k.name.replace(/\/Übungsgruppe$/, "") : k.name)}${k.group ? ' <span class="mini">Übungsgruppe</span>' : ""}</span>
             <span class="klein">${esc(k.title)}${k.files != null ? ` · ${anzahl(k.files, "Datei", "Dateien")}` : ""}</span>
             ${umbenennen ? `
               <form class="einst-form" data-form="einst-umbenennen" data-titel="${esc(k.title)}">
@@ -211,7 +209,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     const p = EINSTELLUNGEN.providers;
     const busy = (art) => EINSTELLUNGEN.busy === art;
 
-    const zugang = karte("ILIAS-Zugang", "logo", `
+    const zugang = karte("ILIAS-Zugang", "schloss", `
       ${zeile(s.uni_id ? `Angemeldet als <b>${esc(s.uni_id)}</b>` : "Noch nicht angemeldet", s.has_password ? "Passwort im Schlüsselbund gespeichert" : "", bereit(s.has_password, "verbunden"))}
       ${s.demo ? `<p class="klein">Im Demo-Modus wird ILIAS nicht abgefragt.</p>` : `
         <form class="einst-form einst-form-zugang" data-form="einst-zugang">
@@ -247,41 +245,35 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
     "Verbindet über den Cisco Secure Client mit deiner Uni-ID (Gruppe WebVPN-Split, nur Uni-Verkehr). Lehnt die Uni die Anmeldung ab, schaltet sich die Automatik aus, damit dein Konto nicht gesperrt wird.");
 
     const modelle = (anbieter) => Object.fromEntries(Object.entries(p[anbieter].models || {}).map(([id, name]) => [id, name.split(" (")[0]]));
+    const claudeModelle = auswahl("claude_model", s.claude_model, modelle("claude")); // gilt für Abo und API-Key
+    // Nur der gewählte Anbieter ist aufgeklappt, die übrigen zeigen eine Zeile mit ihrem Stand
+    const kiAnbieter = (id, fertig, inhalt) => `
+      <details class="einst-unter ki-anbieter${s.ai_provider === id ? " gewaehlt" : ""}" ${s.ai_provider === id ? "open" : ""}>
+        <summary><span class="einst-titel">${KI_NAMEN[id]}</span>${bereit(fertig)}</summary>${inhalt}</details>`;
     const ki = karte("KI", "funken", `
       ${zeile("Anbieter", "für Zusammenfassungen, Karteikarten und Lernseiten", auswahl("ai_provider", s.ai_provider, KI_NAMEN))}
       ${claudeDesktopHilfe(s, EINSTELLUNGEN.claudeZeigen)}
-      <div class="einst-unter">${claudeAboZeile(p["claude-abo"])}
-        ${auswahl("claude_model", s.claude_model, modelle("claude"))}
-      </div>
-      <div class="einst-unter">
-        ${zeile("Markdown für KI-Werkzeuge", "jedes Dokument zusätzlich als schlanke Textfassung, auch für andere KI-Programme",
-          `<button class="knopf-hell" data-aktion="live-e-markdown">Ordner öffnen</button>`)}
-      </div>
-      <div class="einst-unter">
-        ${zeile("Claude (API-Key)", p.claude.ready ? "" : "API-Key von console.anthropic.com", bereit(p.claude.ready))}
-        ${geheim("api_key", s.has_api_key, "Anthropic-API-Key")}
-      </div>
-      <div class="einst-unter">
-        ${zeile("ChatGPT", p.openai.ready ? "" : "API-Key von platform.openai.com", bereit(p.openai.ready))}
+      ${kiAnbieter("claude-abo", p["claude-abo"].ready, `${claudeAboZeile(p["claude-abo"], "Anmeldung")}
+        ${s.ai_provider === "claude" ? "" : claudeModelle}`)}
+      ${kiAnbieter("claude", p.claude.ready, `${p.claude.ready ? "" : '<p class="klein">API-Key von console.anthropic.com</p>'}
+        ${s.ai_provider === "claude" ? claudeModelle : ""}
+        ${geheim("api_key", s.has_api_key, "Anthropic-API-Key")}`)}
+      ${kiAnbieter("openai", p.openai.ready, `${p.openai.ready ? "" : '<p class="klein">API-Key von platform.openai.com</p>'}
         ${auswahl("openai_model", s.openai_model, modelle("openai"))}
-        ${geheim("openai_key", s.has_openai_key, "OpenAI-API-Key")}
-      </div>
-      <div class="einst-unter">
-        ${zeile("Gemini", p.gemini.ready ? "" : "API-Key von aistudio.google.com", bereit(p.gemini.ready))}
+        ${geheim("openai_key", s.has_openai_key, "OpenAI-API-Key")}`)}
+      ${kiAnbieter("gemini", p.gemini.ready, `${p.gemini.ready ? "" : '<p class="klein">API-Key von aistudio.google.com</p>'}
         ${auswahl("gemini_model", s.gemini_model, modelle("gemini"))}
-        ${geheim("google_key", s.has_google_key, "Google-AI-API-Key")}
-      </div>
-      <div class="einst-unter">
-        ${zeile("Gemma (lokal)", p.gemma.ollama ? `Modell ${esc(p.gemma.model)}` : "Ollama-App von ollama.com/download installieren und starten", bereit(p.gemma.local))}
-      </div>
-      <div class="einst-unter">
-        ${zeile("Gemma (Gemini API)", p.gemma.local ? "wird genutzt, wenn Ollama nicht läuft" : "mit demselben Google-AI-API-Key wie Gemini, im kostenlosen Kontingent", bereit(p.gemma.api))}
-        ${auswahl("gemma_api_model", s.gemma_api_model, modelle("gemma"))}
-      </div>
+        ${geheim("google_key", s.has_google_key, "Google-AI-API-Key")}`)}
+      ${kiAnbieter("gemma", p.gemma.local || p.gemma.api, `
+        ${zeile("Auf dem Mac", p.gemma.ollama ? `Modell ${esc(p.gemma.model)}` : "Ollama-App von ollama.com/download installieren und starten", bereit(p.gemma.local))}
+        ${zeile("Über die Gemini API", p.gemma.local ? "wird genutzt, wenn Ollama nicht läuft" : "mit demselben Google-AI-API-Key wie Gemini, im kostenlosen Kontingent", bereit(p.gemma.api))}
+        ${auswahl("gemma_api_model", s.gemma_api_model, modelle("gemma"))}`)}
+      ${zeile("Markdown für KI-Werkzeuge", "jedes Dokument zusätzlich als schlanke Textfassung, auch für andere KI-Programme",
+        `<button class="knopf-hell" data-aktion="live-e-markdown">Ordner öffnen</button>`)}
       ${kostenZeile()}`,
     "Mit dem Claude-Abo entstehen keine Kosten pro Anfrage, es zählt dein Abo-Kontingent. Mit API-Keys entstehen Kosten pro Nutzung beim Anbieter. Gemma läuft kostenlos auf dem Mac oder im kostenlosen Kontingent von Google AI Studio.");
 
-    const weitergabe = karte("Weitergabe", "pfeil", `
+    const weitergabe = karte("Weitergabe", "senden", `
       ${zeile("Telegram", s.telegram ? "Zusammenfassungen und Karten aufs Handy" : "Bot bei @BotFather anlegen, Token hier einfügen",
         s.telegram ? `<button class="knopf-hell" data-aktion="live-e-telegram-test">Test</button> <button class="knopf-hell" data-aktion="live-e-telegram-aus">Trennen</button>` : bereit(false))}
       ${s.telegram ? "" : `
@@ -293,7 +285,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${s.goodnotes_available
         ? zeile("GoodNotes", "einzelne PDFs und Zusammenfassungen im Thema unter „an GoodNotes“; hier zusätzlich jede neue PDF aus ILIAS automatisch",
           schalter("goodnotes", s.goodnotes, "Neue PDFs automatisch an GoodNotes"))
-        : zeile("GoodNotes", "Goodnotes für Mac nicht gefunden: aus dem App Store installieren (ab macOS 15.7), dann StudyHub neu öffnen. Ohne Mac-App: Zielordner in iCloud Drive legen und in GoodNotes über „Importieren“ holen",
+        : zeile("GoodNotes", "GoodNotes für Mac nicht gefunden: aus dem App Store installieren (ab macOS 15.7), dann StudyHub neu öffnen. Ohne Mac-App: Zielordner in iCloud Drive legen und in GoodNotes über „Importieren“ holen",
           bereit(false))}`);
 
     const darstellung = karte("Darstellung", "einstellungen", `
@@ -301,7 +293,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Oberfläche", "„Nur Menüleiste“: Symbol oben rechts mit Abgleich und Ordner, kein Fenster; StudyHub selbst öffnet dann im Browser. Gilt ab dem nächsten Start",
         auswahl("oberflaeche", s.oberflaeche || "fenster", { fenster: "Fenster", menueleiste: "Nur Menüleiste" }))}`);
 
-    const info = karte("Über die App", "uebersicht", `
+    const info = karte("Über die App", "logo", `
       ${zeile("Version", esc(s.version), "")}
       ${s.build_id ? zeile("Build-Kennung", esc(s.build_id), "") : ""}
       <div data-update-view="settings">${typeof UPDATES !== "undefined" ? UPDATES.view(true) : ""}</div>
@@ -455,6 +447,7 @@ function ecorepsKarte() {
       <datalist id="eco-ordner">${ordner}</datalist>
       <button class="knopf-hell">Hinzufügen</button>
     </form>
+    <details class="einst-mehr"><summary>PDFs, Videos und Sicherung</summary>
     ${zeile("Lösungen im PDF", "", `<div class="segment" role="group">${Object.entries({ inline: "unter der Aufgabe", ende: "am Kapitelende" }).map(([wert, text]) => `
       <button class="segment-knopf" data-aktion="live-e-eco-loesungen" data-wert="${wert}" aria-pressed="${e.einstellungen.loesungen === wert}">${text}</button>`).join("")}</div>`)}
     ${zeile("Abschrift durch Claude", "schreibt jedes Bild einmal ab: Text im PDF durchsuchbar, Kapitel als Markdown für Chat, Suche und Projektpaket. Verbraucht Abo-Kontingent (FIMA: rund 1000 Bilder), Formeln können Abschreibfehler haben",
@@ -473,6 +466,7 @@ function ecorepsKarte() {
       <button class="knopf-hell" data-aktion="live-e-eco-paket-export" data-videos="0" ${gesperrt || (e.kurse.length && nativ ? "" : "disabled")}>Ohne Videos …</button>`)}
     ${zeile("Paket einlesen", "ZIP von einem anderen Rechner wählen: Kurse, PDFs und Videos sind danach ohne Download und Anmeldung lesbar. Vorhandenes wird nie überschrieben",
       `<button class="knopf-hell" data-aktion="live-e-eco-paket-import" ${gesperrt || (nativ ? "" : "disabled")}>ZIP wählen …</button>`)}
+    </details>
     ${stand ? `<p class="klein">${stand}</p>` : ""}`,
   "Kapitel als PDF mit echten Abschnittsbildern und anklickbaren Videokarten (QR-Code fürs Tablet), ohne Menüs und Linklisten. Login im Browserfenster, StudyHub sieht kein Passwort.");
 }
@@ -555,12 +549,12 @@ document.addEventListener("click", async event => {
   }
 });
 
-function claudeAboZeile(c) {
-  if (!c.installed) return zeile("Claude (Abo)", "Claude Code fehlt: StudyHub-Installer erneut ausführen", bereit(false));
-  if (c.ready) return zeile("Claude (Abo)", c.email ? `angemeldet als ${esc(c.email)}` : "angemeldet, ohne API-Key", bereit(true));
+function claudeAboZeile(c, titel = "Claude (Abo)") {
+  if (!c.installed) return zeile(titel, "Claude Code fehlt: StudyHub-Installer erneut ausführen", bereit(false));
+  if (c.ready) return zeile(titel, c.email ? `angemeldet als ${esc(c.email)}` : "angemeldet, ohne API-Key", bereit(true));
   const unter = c.expired ? "Anmeldung abgelaufen: Claude hat den letzten Auftrag abgelehnt. Neu anmelden, danach „Prüfen“"
     : "einmal mit deinem Claude-Konto anmelden (öffnet Terminal und Browser), danach „Prüfen“";
-  return zeile("Claude (Abo)", unter,
+  return zeile(titel, unter,
     `<button class="knopf-hell" data-aktion="live-e-claude-login">Anmelden</button> <button class="knopf-hell" data-aktion="live-e-claude-pruefen">Prüfen</button>`);
 }
 
@@ -825,6 +819,9 @@ document.addEventListener("submit", async (e) => {
 // ---------- Karten gleichmäßig auf Spalten verteilen ----------
 // CSS-Spalten füllen links voll, wenn einzelne Karten lang sind (KI, Bausteine). Hier kommt jede Karte der
 // Reihe nach in die gerade kürzeste Spalte; Spaltenzahl nach Breite (ab 380 px je Spalte, höchstens 3).
+// Karte → Spalte: einmal verteilt bleibt jede Karte, wo sie ist, auch wenn jemand Abschnitte auf- oder zuklappt
+const einstSpalten = { anzahl: 0, platz: new Map() };
+
 function einstellungenAusgleichen() {
   const raster = document.querySelector(".einst-raster");
   if (!raster) return;
@@ -837,9 +834,12 @@ function einstellungenAusgleichen() {
   const fokus = document.activeElement;
   const spalten = Array.from({ length: anzahl }, () => Object.assign(document.createElement("div"), { className: "einst-spalte" }));
   const hoehe = new Array(anzahl).fill(0);
+  if (einstSpalten.anzahl !== anzahl) Object.assign(einstSpalten, { anzahl, platz: new Map() });
   const hoehen = karten.map((k) => k.offsetHeight); // vor dem Umhängen messen (gleiche Breite je Spalte)
   karten.forEach((k, i) => {
-    const ziel = hoehe.indexOf(Math.min(...hoehe));
+    const name = k.querySelector("h2")?.textContent.trim();
+    const ziel = einstSpalten.platz.get(name) ?? hoehe.indexOf(Math.min(...hoehe));
+    einstSpalten.platz.set(name, ziel);
     spalten[ziel].appendChild(k);
     hoehe[ziel] += hoehen[i] + 16;
   });

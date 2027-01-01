@@ -114,9 +114,10 @@ function begruessung() {
   return "Guten Abend";
 }
 
-// "2026-10-21" → "21. Okt."
-function datumKurz(iso) {
-  return new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "short" });
+// "2026-10-21" → "21. Okt.", länger als etwa zehn Monate her: "21. Okt. 2025"
+function datumKurz(iso, jetzt = new Date()) {
+  const alt = Math.abs(jetzt - new Date(iso)) > 300 * 864e5;
+  return new Date(iso).toLocaleDateString("de-DE", { day: "numeric", month: "short", ...(alt ? { year: "numeric" } : {}) });
 }
 
 function heuteLang() {
@@ -131,7 +132,7 @@ function ring(prozent, groesse = 44, dicke = 4, mitText = true) {
   const umfang = 2 * Math.PI * radius;
   const versatz = umfang * (1 - (prozent ?? 0) / 100);
   const mitte = groesse / 2;
-  const text = prozent == null ? "–" : `${prozent}%`;
+  const text = prozent == null ? "–" : `${prozent}\u202f%`;
   const ariaText = prozent == null ? "Lernstand: noch nicht gestartet" : `Lernstand ${prozent} Prozent`;
 
   return `
@@ -301,7 +302,7 @@ function renderSidebar(aktivesModulId, seite = "start") {
             <li>
               <a href="#/modul/${m.id}/dokumente" class="modul-link ${aktiv ? "aktiv" : ""}" ${aktiv ? 'aria-current="page"' : ""}>
                 ${ring(m.fortschritt, 26, 3, false)}
-                <span class="modul-name">${m.name}${m.beispiel && LIVE.aktiv ? ' <span class="mini">Beispiel</span>' : ""}</span>
+                <span class="modul-name">${silben(m.name)}${m.beispiel && LIVE.aktiv ? ' <span class="mini">Beispiel</span>' : ""}</span>
                 <span class="modul-prozent">${m.fortschritt == null ? "–" : m.fortschritt + " %"}</span>
               </a>
             </li>`;
@@ -326,7 +327,6 @@ function renderSidebar(aktivesModulId, seite = "start") {
     <div class="sidebar-trenner" role="separator"></div>
     ${semesterHtml}
     <div class="sidebar-unten">
-      <button class="ilias-knopf" data-aktion="modul-hinzufuegen">${icon("plus", 18)} Modul aus ILIAS hinzufügen</button>
       ${FEATURES.seiten().map((s) => navLink(s.id, s.icon, s.name)).join("")}
       ${navLink("kurse", "glossar", "Kurse")}
       ${navLink("einstellungen", "einstellungen", "Einstellungen")}
@@ -341,8 +341,8 @@ function seiteStart() {
   const aktuell = DATEN.semester.find((s) => s.status === "aktuell") || DATEN.semester[0];
   const name = DATEN.nutzer.vorname ? `, ${DATEN.nutzer.vorname}` : "";
   const unterzeile = klausurModul
-    ? `${icon("kalender", 18)} Klausur ${klausurModul.name} in <strong>${DATEN.naechsteKlausur.tage} Tagen</strong>`
-    : `${icon("uebersicht", 18)} <strong>${aktuell.module.filter((m) => !m.beispiel).length} Module</strong> in ${aktuell.name}`;
+    ? `${icon("kalender", 18)}<span>Klausur ${klausurModul.name} in <strong>${DATEN.naechsteKlausur.tage} Tagen</strong>`
+    : `${icon("uebersicht", 18)}<span><strong>${anzahl(aktuell.module.filter((m) => !m.beispiel).length, "Modul", "Module")}</strong> in ${aktuell.name}`;
   const weiterModul = klausurModul || findeModul(DATEN.heuteDran[0]?.modulId) || aktuell.module[0];
   const lernTab = FEATURES.kursTab("karteikarten") ? "karteikarten" : "dokumente"; // vor der Klausur: Karten
   const weiterTab = klausurModul ? lernTab : DATEN.heuteDran[0]?.tab || "dokumente";
@@ -369,7 +369,7 @@ function seiteStart() {
       <div class="aura" aria-hidden="true"></div>
       <p class="eyebrow">${heuteLang()}</p>
       <h1>${begruessung()}${name}</h1>
-      <p class="hero-sub">${unterzeile}</p>
+      <p class="hero-sub">${unterzeile}</span></p>
     </section>
 
     ${LIVE.aktiv && !LIVE.sync.demo && !LIVE.sync.configured ? `
@@ -378,7 +378,7 @@ function seiteStart() {
         <a class="pille" href="#/einrichtung">Mit Uni-Login verbinden</a>
       </section>` : ""}
 
-    <section class="heute glas" aria-labelledby="heute-titel">
+    <section class="heute glas ${lernKurse.length ? "heute-gruppen" : ""}" aria-labelledby="heute-titel">
       <h2 id="heute-titel" class="mini-titel">Heute dran</h2>
       <div class="heute-liste">${heuteChips || '<p class="klein">Gerade ist nichts fällig. Neue Dateien und Fälliges erscheinen hier.</p>'}</div>
       ${lernKurse.length ? `<h3 class="mini-titel">Heute lernen</h3><div class="heute-liste">
@@ -390,7 +390,6 @@ function seiteStart() {
     <section aria-labelledby="module-titel">
       <div class="abschnitt-kopf">
         <h2 id="module-titel">${aktuell.name} · aktuell</h2>
-        <span class="klein">${aktuell.module.length} Module</span>
       </div>
       <div class="kachel-raster">
         ${aktuell.module.map(modulKachel).join("")}
@@ -417,7 +416,7 @@ function vpnHinweis() {
           ? "<b>ILIAS-Abgleich pausiert.</b> Verbinde dich mit dem Uni-VPN oder Campusnetz. Lass StudyHub geöffnet. Alle zwei Minuten prüfen wir den Zugang und starten den Abgleich automatisch neu."
           : "<b>ILIAS vom 23.12.2026 bis 10.01.2027</b> · Außerhalb des Campusnetzes brauchst du das Uni-VPN."}
           Deine lokalen Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
-        ${s.vpn && s.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
+        ${s.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
       </section>`;
 }
 
@@ -461,8 +460,7 @@ function seiteModul(modulId, tabId) {
     : DATEN.naechsteKlausur?.modulId === m.id
       ? `<span class="badge">${icon("kalender", 14)} Klausur in ${DATEN.naechsteKlausur.tage} Tagen</span>` : "";
   const neu = m.neu ? `<span class="badge badge-neu">${anzahl(m.neu, "neue Datei", "neue Dateien")}</span>` : "";
-  const herkunft = d?.live ? `<span class="badge badge-neu">● Live aus ILIAS</span>`
-    : m.beispiel && LIVE.aktiv ? `<span class="badge">Beispieldaten</span>` : "";
+  const herkunft = !d?.live && m.beispiel && LIVE.aktiv ? `<span class="badge">Beispieldaten</span>` : "";
 
   // Echte Kurse: Fortschritt oben rechts neben dem Kursnamen statt als große Karte im Tab „Dokumente“
   const stand = d?.live && d.lernplan ? lernstand(m.id) : null;
@@ -623,6 +621,9 @@ const ART_ICON = { Vorlesung: "dokument", Übung: "lernplan", Altklausur: "probe
   Formelsammlung: "formel", Lernstrategie: "einfach", ecoreps: "karten", Import: "ordner", Zusammenfassung: "zusammenfassung",
   "Nicht einsortiert": "plus", Sonstiges: "dokument" };
 
+// Nur lange Wörter dürfen getrennt werden: Die Seite ist deutsch, englische Kursnamen würden sonst zu „Accoun-ting“
+const silben = (name) => name.replace(/\p{L}{14,}/gu, '<span class="silben">$&</span>');
+
 // Leiste unten, solange „Auswählen“ an ist: Auswahl vergrößern, Art wählen, gemeinsam zuordnen
 function auswahlLeiste() {
   const n = zustand.auswahl.size;
@@ -632,9 +633,9 @@ function auswahlLeiste() {
   return `
     <div class="auswahl-leiste glas" role="region" aria-label="Auswahl">
       <span class="auswahl-zahl"><b>${n}</b> ausgewählt</span>
-      <button class="knopf-hell knopf-kompakt" data-aktion="auswahl-alle">Alle ${zustand.sichtbarePfade.length} in dieser Ansicht</button>
-      ${n ? '<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-leeren">Auswahl aufheben</button>' : ""}
-      <label class="auswahl-ziel">Zuordnen zu
+      ${zustand.sichtbarePfade.every((p) => zustand.auswahl.has(p)) ? "" : `<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-alle" title="Alle Dateien in dieser Ansicht">Alle ${zustand.sichtbarePfade.length} wählen</button>`}
+      ${n ? '<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-leeren" title="Auswahl aufheben">Aufheben</button>' : ""}
+      <label class="auswahl-ziel">
         <select id="auswahl-ziel" data-fokus="auswahl-ziel" aria-label="Art für die ausgewählten Dateien">
           <option value="" disabled ${ziel ? "" : "selected"}>Art wählen …</option>${arten}
           <option value="auto" ${ziel === "auto" ? "selected" : ""}>↺ Automatisch (Wahl zurücknehmen)</option>
@@ -653,7 +654,7 @@ function artKachel(m, d, art) {
   const eigen = gruppen.filter((g) => g.eigen).reduce((n, g) => n + g.dateien.length, 0);
   const neu = dateien.filter((f) => f.neu).length;
   const loesungen = dateien.filter((f) => f.loesung).length;
-  const info = [anzahl(dateien.length, "Datei", "Dateien"), loesungen ? `davon ${loesungen} Lösungen` : "", eigen ? `${eigen} eigen` : ""]
+  const info = [anzahl(dateien.length, "Datei", "Dateien"), loesungen ? `davon ${anzahl(loesungen, "Lösung", "Lösungen")}` : "", eigen ? `${eigen} eigen` : ""]
     .filter(Boolean).join(" · ");
   return `
     <a class="kachel glas art-kachel" href="#/modul/${m.id}/dokumente/${ART_SLUG[art]}" aria-label="${ART_NAME[art]} öffnen">
@@ -721,6 +722,7 @@ function tabDokumenteLernplan(m, d) {
   const aktiverFilter = nurNeu ? "neu" : zustand.lernplanFilter;
   const dateien = alleDateien(d);
   const neu = dateien.filter((f) => f.neu).length;
+  const eigene = dateien.filter((f) => f.eigen).length;
   const stand = lernstand(m.id);
   const filter = [
     { id: "alles", name: "Alles" },
@@ -732,7 +734,7 @@ function tabDokumenteLernplan(m, d) {
       aria-pressed="${aktiverFilter === f.id}">${f.name}</button>`)
     .join("");
 
-  const gruppeZeigen = (g) => {
+  const gruppeZeigen = (g, _nr, alle) => {
       const eintraege = g.dateien.map((f) => findeEintrag(m.id, f.id)).filter(Boolean);
       const sichtbar = (nurNeu || aktiverFilter === "alles") ? g.dateien
         : g.dateien.filter((f) => { const e = findeEintrag(m.id, f.id); return e && passtZumFilter(e); });
@@ -747,18 +749,20 @@ function tabDokumenteLernplan(m, d) {
       const schluessel = `${m.id}|${g.gruppe}`;
       const titel = g.eigen && g.gruppe.startsWith("Eigene Dateien") ? g.gruppe.replace(/^Eigene Dateien\/?/, "") || "Nicht einsortiert" : g.gruppe;
       const klappSchluessel = nurNeu ? `neu|${schluessel}` : schluessel;
-      const offen = !zustand.zugeklappt.has(klappSchluessel);
-      const gruppeWaehlen = zustand.auswahlModus
+      // Eine einzige Gruppe, die wie ihre Art heißt: Der Titel steht schon darüber, hier nur die Liste
+      const ohneKopf = alle.length === 1 && alle[0].dateien.every((f) => titel === f.rubrik || titel === ART_NAME[f.rubrik]);
+      const offen = ohneKopf || !zustand.zugeklappt.has(klappSchluessel);
+      const gruppeWaehlen = zustand.auswahlModus && !(ohneKopf && gewaehlt)
         ? `<button class="knopf-hell knopf-kompakt" data-aktion="auswahl-gruppe" data-gruppe="${esc(`${m.id}|${g.gruppe}`)}">Alle ${sichtbar.length} in dieser Gruppe wählen</button>` : "";
       const aktionen = gruppeWaehlen + (offen && g.eigen && g.gruppe === "Eigene Dateien" ? FEATURES.dokumentKnoepfe(m, d, g) : ""); // lose Dateien
       const listeId = `gruppe-${m.id}-${g.gruppe.replace(/[^\p{L}\p{N}]+/gu, "-")}`;
       return `
         <section class="dok-gruppe" aria-label="${g.gruppe}">
-          <button class="abschnitt-kopf dok-gruppe-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(klappSchluessel)}"
+          ${ohneKopf ? "" : `<button class="abschnitt-kopf dok-gruppe-kopf klapp-kopf" data-aktion="klappen" data-schluessel="${esc(klappSchluessel)}"
             data-fokus="klapp-${listeId}" aria-expanded="${offen}" aria-controls="${listeId}">
             <h2>${icon("chevron", 16)} ${titel}</h2>
             <span class="dok-gruppe-stand">${zahl}</span>
-          </button>
+          </button>`}
           ${aktionen ? `<div class="dok-gruppe-aktionen">${aktionen}</div>` : ""}
           <ul class="glas liste-karte liste-zeilen" id="${listeId}" ${offen ? "" : "hidden"}>${offen ? sichtbar.map((f) => dokumentZeile(m, { ...f, eigen: g.eigen }, d)).join("") : ""}</ul>
         </section>`;
@@ -824,7 +828,8 @@ function tabDokumenteLernplan(m, d) {
   return `
     <div class="tab-inhalt">
       <div class="dok-leiste">
-        <p class="klein dok-stand">${anzahl(dateien.filter((f) => !f.eigen).length, "Datei", "Dateien")} aus ILIAS · ${dateien.filter((f) => f.eigen).length} eigene · ${neu} neu · ${stand.nochmal} nochmal üben</p>
+        <p class="klein dok-stand">${[`${anzahl(dateien.length - eigene, "Datei", "Dateien")} aus ILIAS`, eigene ? `${eigene} eigene` : "",
+    neu ? `${neu} neu` : "", stand.nochmal ? `${stand.nochmal} nochmal üben` : ""].filter(Boolean).join(" · ")}</p>
         <div class="segment" role="group" aria-label="Dateien filtern"
           title="Haken setzen: erledigt · Chip antippen: offen → in Arbeit → erledigt → nochmal üben · Name öffnet die Datei">${filter}</div>
         <div class="dok-aktionen">

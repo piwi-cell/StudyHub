@@ -843,16 +843,17 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
 
-### H81 · Rückfragen zur Bewertung (Mini-Chat unter „Teste mich“)
-**Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 30.12., Ansatz freigegeben 01.01.
+### H81 · Zweiter Durchgang: Kleinigkeiten der Oberfläche
+**Branch:** `claude/project-thread-yt2v46` · Wunsch Michael 01.01.
 
-- [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
-- [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
-- [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
-- [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.
-- [x] Beide Chats lesen Lernstand und Lernprofil und vermerken, was unklar war (Wunsch Michael 01.01.).
-- [ ] Am Mac mit echter KI prüfen.
-- [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
+- [x] Startguide ist deckend; die Seite scheint nicht mehr durch den Text.
+- [x] Kachel sagt „Angefangen“ bzw. „Alles erledigt“ statt „Noch nicht gestartet“, sobald etwas abgehakt ist.
+- [x] Doppeltes entfernt: „Modul aus ILIAS hinzufügen“ in der Seitenleiste, „● Live aus ILIAS“, Überschrift und Zählung in der Dateiliste, „Lernthema erstellen“ in jeder Zeile.
+- [x] Einstellungen: nur der gewählte KI-Anbieter und die Grundzeilen von ecoreps sind aufgeklappt.
+- [x] Einzahl, Prozent mit Abstand, Jahr bei alten Dateien, Silbentrennung, ein Aufklapp-Pfeil, eine Reihe im kleinen Fenster.
+- [x] Formeln mit Hoch- und Tiefstellung (`js/formeltext.js`) in Lernseiten, KI-Antworten, Probeklausur, Klausurfenster und Aufgabenpool; Fettdruck auch in Formel-, Begriffs- und Listenblöcken.
+- [x] Offener Chat verdeckt weder Tableiste noch Kopf; „Heute dran“ bricht mit zwei Listen nicht mehr in den Chips um.
+- [x] Am Mac im App-Fenster mit echten Kursdaten geprüft.
 
 ### H82 · Anzeige „Uni-VPN verbunden“
 **Branch:** `claude/project-thread-y3g6b3` · Wunsch Michael 30.12. (baut auf H72 auf)
@@ -860,7 +861,8 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Steht der Uni-VPN, verschwindet der Hinweis „Außerhalb des Campusnetzes …“ auf der Startseite; stattdessen steht dort „Uni-VPN verbunden“.
 - [x] Verbinden oder Trennen im Cisco-Client erscheint ohne Neuladen (beim Zurückkehren ins Fenster, sonst nach höchstens 30 Sekunden).
 - [x] Ein pausierter Abgleich läuft nach dem Verbinden gleich an; Einstellungen › Uni-VPN zeigt „Verbunden“ statt des Knopfs.
-- [ ] Am Mac mit dem echten Client ansehen.
+- [x] Ist der Cisco-Client installiert, hat der Hinweis immer den Knopf „Uni-VPN verbinden“, nicht erst bei pausiertem Abgleich (Michael 01.01.).
+- [x] Am Mac mit dem echten Client angesehen (01.01., Anzeige ohne den Knopf).
 
 ### H83 · Sortierung der Vorlesungen und Übungen nach Nummer
 **Branch:** `claude/project-thread-vtwbn5` · Wunsch Michael 30.12. (Themenbaum „Sortierung“)
@@ -870,3 +872,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Dateien ohne Nummer stehen hinter den nummerierten, nach ILIAS-Datum, dann Name; neue Anker folgen derselben Folge.
 - [x] Gilt auch für Ordnernamen (VL2 vor VL10) und für von Hand verschobene Dateien.
 - [ ] Offen: am Mac im Kurs Strategic and International Management ansehen.
+
+### H84 · Rückfragen zur Bewertung (Mini-Chat unter „Teste mich“)
+**Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 30.12., Ansatz freigegeben 01.01.
+
+- [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
+- [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
+- [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
+- [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.
+- [x] Beide Chats lesen Lernstand und Lernprofil und vermerken, was unklar war (Wunsch Michael 01.01.).
+- [ ] Am Mac mit echter KI prüfen.
+- [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.

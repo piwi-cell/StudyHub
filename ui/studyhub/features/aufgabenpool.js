@@ -67,7 +67,7 @@ const AUFGABENPOOL = (() => {
           <option value="">Melden …</option><option value="falsch">Lösung ist falsch</option>
           <option value="original">Aus Originalmaterial kopiert</option><option value="unpassend">Passt nicht zum Kurs</option></select>`;
     return `<li class="glas klausur-karte pool-aufgabe">
-      <p class="klausur-frage">${esc(t.frage)}</p>
+      <p class="klausur-frage">${formelText(esc(t.frage))}</p>
       <div class="klausur-aktionen"><span class="badge">${typen[t.typ]}</span>
         ${t.thema ? `<span class="badge">${esc(t.thema)}</span>` : ""}
         ${t.eigene ? '<span class="badge">Von dir</span>' : ""}
@@ -85,7 +85,7 @@ const AUFGABENPOOL = (() => {
     return `<form data-pool-teilen>
       ${[...gruppen].map(([titel, liste]) => `<fieldset class="klausur-optionen"><legend><b>${esc(titel)}</b></legend>
         ${liste.map((t) => `<label class="klausur-option"><input type="checkbox" name="id" value="${esc(t.id)}"
-          ${stand.wahl.has(t.id) ? "checked" : ""}><span class="klausur-frage">${esc(t.frage)}</span></label>`).join("")}</fieldset>`).join("")}
+          ${stand.wahl.has(t.id) ? "checked" : ""}><span class="klausur-frage">${formelText(esc(t.frage))}</span></label>`).join("")}</fieldset>`).join("")}
       <input class="eingabe" name="thema" maxlength="80" value="${esc(stand.thema)}" placeholder="Thema, z. B. Rentenrechnung (optional)" aria-label="Thema">
       <label class="pool-zusage"><input type="checkbox" name="eigenstaendig" required ${stand.zusage ? "checked" : ""}>
         <span>Diese Aufgaben habe ich selbst oder mit KI erstellt. Sie sind nicht aus Altklausuren, Folien oder anderen Quellen abgeschrieben.</span></label>
