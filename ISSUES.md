@@ -881,5 +881,7 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
 - [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.
 - [x] Beide Chats lesen Lernstand und Lernprofil und vermerken, was unklar war (Wunsch Michael 01.01.).
+- [x] Die Bewertung liefert das Thema mit (als vermutet markiert, unter „Meine Fehler“ korrigierbar), damit bewertete Antworten im Lernstand auftauchen.
+- [x] Zusammenfassungen und Suchfragen zählen nicht als Nachfrage.
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.

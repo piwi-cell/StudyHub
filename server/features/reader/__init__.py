@@ -182,13 +182,13 @@ def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
         answers = [str(a)[:4000] for a in body.antworten][:len(entry["fragen"])]
         answers += [""] * (len(entry["fragen"]) - len(answers))
         result = logic.grade(path, relative, entry["seite"], [f["frage"] for f in entry["fragen"]], answers,
-                             provider, model)
+                             provider, model, lernstand.known_topics(ctx.data_dir, relative.split("/", 1)[0]))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     logic.save_grade(ctx.data_dir, relative, body.runde, answers, result)
     logic.record_mistakes(ctx.data_dir, relative, entry["fragen"], result["bewertung"], answers)
     lernstand.record_results(ctx.data_dir, relative.split("/", 1)[0], [
-        {"frage": f["frage"], "urteil": r["urteil"], "herkunft": "app"}
+        {"frage": f["frage"], "urteil": r["urteil"], "thema": r.get("thema"), "vermutet": True, "herkunft": "app"}
         for f, r in zip(entry["fragen"], result["bewertung"], strict=False) if r["urteil"] in lernstand.VERDICTS])
     return _answer(ctx, relative, logic.get_round(ctx.data_dir, relative, body.runde))
 

@@ -1057,3 +1057,16 @@ def test_follow_up_knows_the_learning_state_and_writes_one_hint(doc, fake_ai, mo
     client.delete("/api/reader/nachfrage", headers=AUTH,
                   params={"pfad": doc, "runde": entry["id"], "nr": 0, "id": thread[0]["id"]})
     assert core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})["Statistik"]["hinweise"] == []
+
+
+def test_graded_answers_get_a_guessed_topic(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    monkeypatch.setattr(ai, "complete", lambda *a, **k: {"bewertung": [
+        {"urteil": "richtig", "thema": "Hypothesentest", "musterantwort": "M"},
+        {"urteil": "falsch", "thema": "", "musterantwort": "M"}]})
+    _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a", "b"])
+    state = client.get("/api/reader/lernstand", headers=AUTH, params={"kurs": "Statistik"}).json()["kurse"][0]
+    row = next(t for t in state["themen"] if t["name"] == "Hypothesentest")
+    assert row["belegt"]["richtig"] == 1 and row["vermutet"] == 1
+    assert [z["thema"] for z in state["zuordnen"]] == ["Hypothesentest"]  # lässt sich korrigieren

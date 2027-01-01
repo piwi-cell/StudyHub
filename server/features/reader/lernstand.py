@@ -112,6 +112,8 @@ def record_results(folder: Path, course: str, items: list[dict]) -> None:
     batch = []  # Themen aus dieser Meldung gelten schon für die folgenden Aufgaben derselben Meldung
     for item in items:
         topic, how = resolve(folder, course, item.get("thema"), str(item.get("frage") or ""), batch)
+        if item.get("vermutet") and topic:  # Thema von der KI bei der Bewertung: unter „Meine Fehler“ korrigierbar
+            how = "vermutet"
         if topic and topic not in batch:
             batch.append(topic)
         rows.append({"zeit": time(), "aufgabe": None, "revision": None, "themen": [topic] if topic else [],
