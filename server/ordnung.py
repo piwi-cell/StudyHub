@@ -37,6 +37,14 @@ FORMEL = re.compile(r"formelsammlung|spickzettel|merkblatt|cheat ?sheet", re.I)
 FOLDER_ORGA = re.compile(r"informationen zur|organisat|taschenrechner|hilfsmittel", re.I)  # „Ersttermin“ ist keins
 NUMBER = re.compile(r"(?:vorlesung|lecture|lec|kap(?:itel)?|chapter|blatt|übung|uebung|tutorium|exercise)"
                     r"\D{0,12}?(?<!\d)(\d{1,2})(?!\d)", re.I)
+# Fallbacks, wenn kein Stichwort aus NUMBER passt: „Ex 01“, „Tut3“, „Woche 2“, „Aufgaben_1“, „L05“, „E10“,
+# „MAN 301_2026_04_…“, „03 - Titel“. Datum und „Teil 2“ zählen nicht.
+EXERCISE = re.compile(r"(?<![a-zäöü])(?:ex|tut|vl|ue|ü|ps|week|woche|session|sitzung|lektion|einheit|unit|"
+                      r"aufgaben?)[ _.\-]{0,3}(\d{1,2})(?!\d)", re.I)
+LETTER = re.compile(r"(?<![A-Za-zÄÖÜäöü])[LE](\d{1,2})(?!\d)")  # nur groß: „L05“, „Example Solution E10“
+NOT_A_NUMBER = re.compile(r"(?<!\d)\d{1,2}[.\-_]\d{1,2}[.\-_](?:\d{4}|\d{2})?(?!\d)|(?<!\d)\d{1,2}\.\d{1,2}\.|"
+                          r"(?:teil|part)[ _]?\d{1,2}", re.I)
+SEGMENT = re.compile(r"(?:^|[ _\-(])(\d{2})(?=$|[ _\-)])|^(\d{1,2})(?=[ _\-)]|\.(?!\d))")
 YEAR = re.compile(r"(?<!\d)(20[0-3]\d)(?!\d)")
 TERM = re.compile(r"(?<![a-z])T\s?([12])(?!\d)", re.I)
 
@@ -46,6 +54,14 @@ def _own_art(parts: tuple[str, ...]) -> str | None:
     if len(parts) > 3 and parts[1] == uploads.FOLDER and parts[2] in OWN:
         return OWN[parts[2]]
     return None
+
+
+def number_of(stem: str) -> int | None:
+    """Laufende Nummer einer Vorlesung oder Übung aus dem Dateinamen, sonst None."""
+    if found := NUMBER.search(stem) or EXERCISE.search(stem) or LETTER.search(stem):
+        return int(found.group(1))
+    found = SEGMENT.search(NOT_A_NUMBER.sub(" ", stem))
+    return int(found.group(1) or found.group(2)) if found else None
 
 
 def classify(relative: str) -> dict:
@@ -81,8 +97,7 @@ def classify(relative: str) -> dict:
     else:
         art = "Sonstiges"
 
-    number = NUMBER.search(stem)
-    nr = int(number.group(1)) if number and art in ("Vorlesung", "Übung") else None
+    nr = number_of(stem) if art in ("Vorlesung", "Übung") else None
     jahr = termin = None
     if art == "Altklausur":
         year, term = YEAR.search(stem) or YEAR.search(folders), TERM.search(stem)
@@ -91,11 +106,21 @@ def classify(relative: str) -> dict:
     return {"art": art, "nr": nr, "jahr": jahr, "termin": termin, "loesung": loesung}
 
 
-def sort_key(info: dict, name: str) -> tuple:
+def natural(name: str) -> tuple:
+    """Name zum Vergleichen: Zahlen als Zahlen (E2 vor E10); Leerzeichen, „_“ und „-“ zählen gleich.
+    Die Endung zählt zuletzt, damit „Blatt.pdf“ vor „Blatt_Anhang.pdf“ bleibt."""
+    path = PurePosixPath(name.casefold())
+    parts = re.split(r"(\d+)", re.sub(r"[ _\-]+", " ", path.stem))
+    return [int(p) if i % 2 else p for i, p in enumerate(parts)], path.suffix
+
+
+def sort_key(info: dict, name: str, mtime: float = 0) -> tuple:
     """Reihenfolge innerhalb einer Art: Vorlesungen und Übungen nach Nummer (Lösung direkt hinter dem Blatt),
-    Altklausuren neueste zuerst (Termin 1 vor 2, Aufgabe vor Lösung), sonst nach Name."""
+    ohne Nummer dahinter nach Datum aus ILIAS (Tag), dann Name. Altklausuren neueste zuerst (Termin 1 vor 2,
+    Aufgabe vor Lösung), sonst nach Name."""
     if info["art"] == "Altklausur":
-        return (-(info["jahr"] or 0), info["termin"] or 0, info["loesung"], name.casefold())
+        return (-(info["jahr"] or 0), info["termin"] or 0, info["loesung"], natural(name))
     if info["art"] in ("Vorlesung", "Übung"):
-        return (info["nr"] is None, info["nr"] or 0, info["loesung"], name.casefold())
-    return (0, 0, info["loesung"], name.casefold())
+        day = int(mtime // 86400) if info["nr"] is None else 0
+        return (info["nr"] is None, info["nr"] or 0, info["loesung"], day, natural(name))
+    return (0, 0, info["loesung"], natural(name))
