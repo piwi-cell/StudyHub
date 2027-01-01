@@ -849,7 +849,8 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Steht der Uni-VPN, verschwindet der Hinweis „Außerhalb des Campusnetzes …“ auf der Startseite; stattdessen steht dort „Uni-VPN verbunden“.
 - [x] Verbinden oder Trennen im Cisco-Client erscheint ohne Neuladen (beim Zurückkehren ins Fenster, sonst nach höchstens 30 Sekunden).
 - [x] Ein pausierter Abgleich läuft nach dem Verbinden gleich an; Einstellungen › Uni-VPN zeigt „Verbunden“ statt des Knopfs.
-- [ ] Am Mac mit dem echten Client ansehen.
+- [x] Ist der Cisco-Client installiert, hat der Hinweis immer den Knopf „Uni-VPN verbinden“, nicht erst bei pausiertem Abgleich (Michael 01.01.).
+- [x] Am Mac mit dem echten Client angesehen (01.01., Anzeige ohne den Knopf).
 
 ### H83 · Sortierung der Vorlesungen und Übungen nach Nummer
 **Branch:** `claude/project-thread-vtwbn5` · Wunsch Michael 30.12. (Themenbaum „Sortierung“)

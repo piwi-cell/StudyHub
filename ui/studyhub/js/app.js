@@ -417,7 +417,7 @@ function vpnHinweis() {
           ? "<b>ILIAS-Abgleich pausiert.</b> Verbinde dich mit dem Uni-VPN oder Campusnetz. Lass StudyHub geöffnet. Alle zwei Minuten prüfen wir den Zugang und starten den Abgleich automatisch neu."
           : "<b>ILIAS vom 23.12.2026 bis 10.01.2027</b> · Außerhalb des Campusnetzes brauchst du das Uni-VPN."}
           Deine lokalen Dateien bleiben verfügbar. <a href="https://www.uni-mannheim.de/it/services-anleitungen/vpn/" target="_blank" rel="noopener noreferrer">Uni-VPN einrichten</a></p>
-        ${s.vpn && s.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
+        ${s.vpn_client ? `<button class="pille" data-aktion="live-vpn-verbinden">Uni-VPN verbinden</button>` : ""}
       </section>`;
 }
 
