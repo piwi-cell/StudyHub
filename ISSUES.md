@@ -848,6 +848,8 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 
 - [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
 - [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
-- [x] Urteil, Fehlerliste und Lernstand ändern sich durch Rückfragen nicht.
+- [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
+- [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.
+- [x] Beide Chats lesen Lernstand und Lernprofil und vermerken, was unklar war (Wunsch Michael 01.01.).
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.

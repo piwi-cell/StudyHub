@@ -385,3 +385,13 @@ def test_recall_suggestion_goes_when_no_remaining_question_asks_for_it(slide):
     TestClient(app).delete("/api/chat", headers=AUTH, params={"kurs": "Statistik", "pfad": PDF, "id": trigger})
     state = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})
     assert [q["frage"] for q in _questions()] == ["Frage B"] and state["Statistik"]["auffrischen"] == {}
+
+
+def test_model_choice_and_page_image_for_whole_document(slide):
+    assert _ask(seite=3, tiefe="gruendlich").json()["beitraege"][1]["modell"] == "Claude Opus 5.5"
+    assert slide["calls"][-1]["model"] == chat.page_context.DEEP_MODEL
+    whole = _ask(offen=2, tiefe="schnell").json()
+    call = slide["calls"][-1]
+    assert whole["modus"] == "dokument" and call["images"] == [b"jpg2"] and "Seite 2, ihr Bild" in call["prompt"]
+    assert call["model"] == chat.page_context.MODEL and "seite" not in whole["beitraege"][0]
+    assert _ask(tiefe="riesig").status_code == 422

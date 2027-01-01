@@ -19,6 +19,7 @@ const READER = {
   vollbild: false, // das Fenster ging durch uns in den Vollbildmodus, also auch wieder beenden
   runden: [], // Verlauf des Dokuments vom Server, älteste zuerst: { id, art, seite, fragen, antworten, bewertung, … }
   stand: { offen: 0, richtig: 0, gesamt: 0, fehler: 0 },
+  gescannt: false, // ohne Textfassung geht in Rückfragen nur die Seite
   fehlerliste: [], // Einträge der Fehlerliste dieses Dokuments (nicht zu verwechseln mit fehler = Fehlermeldung)
   tab: "ueben", // "ueben" oder ID eines readerTabs-Eintrags
   schwerpunkt: "", // Wunschfeld, gilt für die nächste Runde
@@ -224,7 +225,7 @@ READER.rueckmeldung = function (urteil) {
 
 // Mini-Chat unter einer Bewertung: Rückfragen zu genau dieser Aufgabe, der Verlauf liegt in der Runde auf dem Server
 const nachfrageSchluessel = (runde, nr) => `${READER.pfad}|${runde}|${nr}`;
-const nachfrageStand = (schluessel) => (READER.nachfragen[schluessel] ||= { offen: false, text: "", wartet: "", fehler: "" });
+const nachfrageStand = (schluessel) => (READER.nachfragen[schluessel] ||= { offen: false, text: "", wartet: "", fehler: "", ganz: false });
 
 READER.nachfrageBlock = function (r, i) {
   const s = nachfrageStand(nachfrageSchluessel(r.id, i));
@@ -237,6 +238,7 @@ READER.nachfrageBlock = function (r, i) {
   const beitraege = verlauf.map((n) => `
     <div class="chat-beitrag chat-nutzer">${esc(n.frage)}</div>
     <div class="chat-beitrag chat-claude"><div class="zf-md">${markdown(n.antwort)}</div>
+      ${n.modell || n.ganz ? `<p class="chat-modell">${esc([n.modell, n.ganz ? "ganzes Dokument" : ""].filter(Boolean).join(" · "))}</p>` : ""}
       <button class="icon-knopf klein-knopf" data-aktion="reader-nachfrage-loeschen" ${ziel} data-id="${esc(n.id)}"
         aria-label="Rückfrage und Antwort löschen" title="Rückfrage und Antwort löschen">${icon("schliessen", 12)}</button></div>`).join("");
   return `<div class="reader-nachfrage" ${ziel}>
@@ -244,6 +246,11 @@ READER.nachfrageBlock = function (r, i) {
     ${s.wartet ? `<div class="chat-beitrag chat-nutzer">${esc(s.wartet)}</div>
       <p class="chat-wartet" role="status">${icon("sync", 14)} Claude antwortet …</p>` : ""}
     ${s.fehler ? `<p class="reader-fehler" role="alert">${esc(s.fehler)}</p>` : ""}
+    <div class="reader-nachfrage-wahl">
+      <div class="segment" role="group" aria-label="Was Claude dazu liest">${[["", `Seite ${r.fragen[i].seite}`], ["1", "Ganzes Dokument"]].map(([wert, name]) => `
+        <button type="button" class="segment-knopf" data-aktion="reader-nachfrage-umfang" ${ziel} data-ganz="${wert}" aria-pressed="${(s.ganz && !READER.gescannt) === Boolean(wert)}" ${wert && READER.gescannt ? 'disabled title="Gescanntes Dokument: nur seitenweise"' : ""}>${name}</button>`).join("")}</div>
+      ${TIEFE.html("reader-tiefe")}
+    </div>
     <div class="reader-nachfrage-eingabe">
       <textarea class="eingabe" rows="2" maxlength="2000" data-reader-nachfrage ${ziel} aria-label="Rückfrage zur Bewertung von Aufgabe ${i + 1}"
         placeholder="${verlauf.length ? "Weiter nachfragen …" : "z. B. Was genau ist daran falsch?"}">${esc(s.text)}</textarea>
@@ -283,7 +290,7 @@ READER.nachfrageSenden = async function (runde, nr) {
   Object.assign(s, { wartet: text, text: "", fehler: "" });
   READER.nachfrageZeichnen(runde, nr, true);
   try {
-    const antwort = await api("/api/reader/nachfrage", { method: "POST", body: { pfad, runde, nr, text } });
+    const antwort = await api("/api/reader/nachfrage", { method: "POST", body: { pfad, runde, nr, text, ganz: s.ganz && !READER.gescannt, tiefe: TIEFE.waehlbar ? TIEFE.wert : "" } });
     nachfrageUebernehmen(pfad, runde, nr, antwort.nachfragen);
   } catch (fehler) {
     s.fehler = fehler.message;
@@ -425,6 +432,8 @@ READER.anfragen = async function (weg, optionen) {
 };
 
 READER.uebernehmen = function (antwort) {
+  TIEFE.uebernehmen(antwort);
+  if (antwort.gescannt !== undefined) READER.gescannt = antwort.gescannt;
   READER.runden = antwort.runden;
   READER.stand = antwort.stand;
   READER.fehlerliste = antwort.fehler || [];
@@ -780,6 +789,14 @@ FEATURES.register({
     "reader-import": (ds) => READER.importieren(ds.modus),
     "reader-fehler-loeschen": (ds) => READER.fehlerLoeschen(ds.id),
     "reader-pruefen": (ds) => READER.pruefen(ds.runde),
+    "reader-nachfrage-umfang": (ds) => {
+      nachfrageStand(nachfrageSchluessel(ds.runde, Number(ds.nr))).ganz = Boolean(ds.ganz);
+      READER.nachfrageZeichnen(ds.runde, Number(ds.nr));
+    },
+    "reader-tiefe": (ds) => { // gilt für alle Mini-Chats, also alle neu zeichnen
+      TIEFE.wert = ds.tiefe;
+      document.querySelectorAll("#reader-leiste .reader-nachfrage").forEach((b) => READER.nachfrageZeichnen(b.dataset.runde, Number(b.dataset.nr)));
+    },
     "reader-nachfrage-oeffnen": (ds) => READER.nachfrageOeffnen(ds.runde, Number(ds.nr)),
     "reader-nachfrage-senden": (ds) => READER.nachfrageSenden(ds.runde, Number(ds.nr)),
     "reader-nachfrage-loeschen": (ds) => READER.nachfrageLoeschen(ds.runde, Number(ds.nr), ds.id),

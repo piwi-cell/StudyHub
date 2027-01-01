@@ -214,6 +214,26 @@ def _topic_rows(folder: Path, course: str) -> dict:
     return rows
 
 
+OVERVIEW_TOPICS = 20
+
+
+def overview(folder: Path, course: str) -> str:
+    """Knapp für die Chats: nur Themen mit Daten, Schwierigkeiten zuerst, dazu was zuletzt unklar war."""
+    order = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "neu nachgefragt": 3, "sicher": 4}
+    rows = [r for r in _topic_rows(folder, course).values()
+            if r["id"] != UNASSIGNED and (r["fragen"] or any(r["belegt"].values()))]
+    rows.sort(key=lambda r: (order.get(r["einschaetzung"], 9), r["name"]))
+    unclear = {h["thema"]: h["schwierigkeit"] for h in _hints(folder, course) if h["schwierigkeit"]}
+    lines = []
+    for row in rows[:OVERVIEW_TOPICS]:
+        parts = [f"{row['belegt'][v]}× {v}" for v in VERDICTS if row["belegt"][v]]
+        if row["fragen"]:
+            parts.append(f"{row['fragen']}× nachgefragt")
+        note = f"; zuletzt unklar: {unclear[row['id']][:150]}" if row["id"] in unclear else ""
+        lines.append(f"- {row['name']}: {row['einschaetzung']} ({', '.join(parts)}{note})")
+    return "\n".join(lines)
+
+
 def state(folder: Path, course: str) -> dict:
     rows = [r for r in _topic_rows(folder, course).values()
             if r["id"] != UNASSIGNED or r["fragen"] or any(r["belegt"].values())]
@@ -302,14 +322,16 @@ def register() -> None:
     """Der Reader führt den Lernstand: Fragen aus dem Chat (Tab „Fragen“) landen hier als „nachgefragt“."""
     folder = core.APP_DIR / "reader"
 
-    def record(course: str, question: str, topic: str, path: str, page: int | None, repeat: bool) -> str:
-        return record_question(folder, course, question, topic, path=path, page=page,
+    def record(course: str, question: str, topic: str, path: str, page: int | None, repeat: bool,
+               unclear: str = "") -> str:
+        return record_question(folder, course, question, topic, unclear, path=path, page=page,
                                repeat="sinnvoll" if repeat else "", guessed=True)["id"]
 
     lernfragen.register(lernfragen.Keeper(
         active=lambda: bool(core.load_config().get("features", {}).get("reader", {}).get("enabled")),
         topics=lambda course: known_topics(folder, course), record=record,
-        forget=lambda course, ident: forget_question(folder, course, ident)))
+        forget=lambda course, ident: forget_question(folder, course, ident),
+        overview=lambda course: overview(folder, course)))
 
 
 def rename_course(folder: Path, old: str, new: str) -> None:

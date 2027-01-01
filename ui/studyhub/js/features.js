@@ -166,3 +166,21 @@ const FEATURES = (() => {
   return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, kopfChips, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, dateiHinweise, readerTabs, seiten, seite, aktion, tasten, ablage,
            beiRoute, tour, knoepfeZeichnen };
 })();
+
+// Modellwahl der Chats („Schnell“ = Sonnet, „Gründlich“ = Opus), gemeinsam für den Tab „Fragen“ und den Mini-Chat
+// unter „Teste mich“. Gemerkt wird sie auf dem Server (config.json → chat_tiefe), weil das App-Fenster
+// localStorage nicht behält. Bei anderen Anbietern als Claude gibt es nichts zu wählen.
+const TIEFE = {
+  wert: "schnell",
+  waehlbar: false,
+  uebernehmen(antwort) {
+    if (antwort.tiefe === undefined) return;
+    TIEFE.wert = antwort.tiefe;
+    TIEFE.waehlbar = antwort.modellwahl;
+  },
+  html(aktion) {
+    if (!TIEFE.waehlbar) return "";
+    const knopf = (wert, name, titel) => `<button type="button" class="segment-knopf" data-aktion="${aktion}" data-tiefe="${wert}" aria-pressed="${TIEFE.wert === wert}" title="${titel}">${name}</button>`;
+    return `<div class="segment" role="group" aria-label="Modell">${knopf("schnell", "Schnell", "Claude Sonnet")}${knopf("gruendlich", "Gründlich", "Claude Opus: genauer, dauert länger")}</div>`;
+  },
+};

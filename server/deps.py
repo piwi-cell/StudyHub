@@ -62,6 +62,19 @@ def provider_model(config: dict, provider: str) -> str | None:
             "openai": config.get("openai_model"), "gemini": config.get("gemini_model")}.get(provider)
 
 
+DEPTHS = ("schnell", "gruendlich")
+
+
+def chat_depth(choice: str = "") -> str:
+    """Modellwahl der Chats („schnell“ oder „gruendlich“), für beide gemeinsam gemerkt. Eine Wahl wird gespeichert."""
+    if choice in DEPTHS:
+        if core.load_config().get("chat_tiefe") != choice:
+            core.update_config(lambda config: config.update(chat_tiefe=choice))
+        return choice
+    stored = core.load_config().get("chat_tiefe")
+    return stored if stored in DEPTHS else DEPTHS[0]
+
+
 def ai_provider(config: dict) -> str:
     """Gewählter KI-Anbieter. Einmalige Umstellung: das Claude-Abo (headless) wird Standard."""
     if not config.get("abo_standard"):

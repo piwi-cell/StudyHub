@@ -19,6 +19,7 @@ import ai
 import app_platform
 import core
 import deps
+import page_context
 from features.contract import Context, CourseView, Feature, FeatureContext
 from features.reader import (
     claude_link,
@@ -88,6 +89,8 @@ class FollowUpRequest(BaseModel):
     runde: str
     nr: int = Field(ge=0, le=7)  # Aufgabe in der Runde, ab 0
     text: str = Field(min_length=1, max_length=2000)
+    ganz: bool = False  # ganzes Dokument statt Seite und Umgebung
+    tiefe: str = Field(default="", pattern="^(|schnell|gruendlich)$")
 
 
 def _target(pfad: str):
@@ -115,8 +118,10 @@ def history(ctx: FeatureContext, pfad: str) -> dict:
     """Alle Runden des Dokuments, Stand für die Statusleiste, zuletzt benutzte Seite und Seitenzahl (damit das Blättern
     am Ende stehen bleibt; null, wenn sie nicht lesbar ist)."""
     path, relative = _target(pfad)
-    return {**_answer(ctx, relative), "zuletzt": logic.last_page(ctx.data_dir, relative),
-            "seiten": logic.page_count(path)}
+    return {**_answer(ctx, relative), "tiefe": deps.chat_depth(),
+            "modellwahl": page_context.is_claude(deps.ai_provider(core.load_config())),
+            "zuletzt": logic.last_page(ctx.data_dir, relative),
+            "seiten": logic.page_count(path), "gescannt": logic.scanned(path, relative)}
 
 
 @router.post("/api/reader/fragen")
@@ -192,9 +197,12 @@ def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
 def follow_up(ctx: FeatureContext, body: FollowUpRequest) -> dict:
     """Rückfrage zur Bewertung einer Aufgabe (Mini-Chat unter dem Urteil)."""
     path, relative = _target(body.pfad)
-    provider, model = _ai()
+    config = core.load_config()
+    provider = deps.ai_provider(config)
+    model = page_context.model_for(provider, deps.provider_model(config, provider), deps.chat_depth(body.tiefe))
     try:
-        thread = logic.follow_up(ctx.data_dir, path, relative, body.runde, body.nr, body.text, provider, model)
+        thread = logic.follow_up(ctx.data_dir, path, relative, body.runde, body.nr, body.text, provider, model,
+                                 body.ganz)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     return {"nachfragen": thread}

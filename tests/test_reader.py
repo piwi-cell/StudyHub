@@ -5,6 +5,7 @@ from fastapi.testclient import TestClient
 
 import ai
 import core
+import ki_kontext
 import markdown_docs
 from app import app
 from features import reader as reader_feature
@@ -287,6 +288,8 @@ def test_matching_exercise_uses_original_task_and_excludes_solutions(doc, monkey
         "frage": "Aufgabe 2: Berechne die Residuen der Regression.",
         "seite": 2,
         "quelle": "Blatt 1.pdf, S. 1",
+        "quelle_pfad": "Statistik/Übungen/Blatt 1.pdf",
+        "quelle_seiten": [1],
     }]
     assert not fake_ai
 
@@ -305,7 +308,9 @@ def test_exam_task_picks_from_exams_without_solutions(doc, fake_ai):
     entry = answer.json()["runde"]
     assert entry["art"] == "altklausur" and entry["seite"] == 5
     assert entry["fragen"] == [{"frage": "Teste H0 gegen H1 (Aufgabe 1).", "seite": 5,
-                                "quelle": "Klausur 2023, Aufgabe 1"}]
+                                "quelle": "Klausur 2023, Aufgabe 1",
+                                "quelle_pfad": "Statistik/Eigene Dateien/Altklausur/Klausur 2023.pdf",
+                                "quelle_seiten": [1]}]
     prompt = fake_ai[0]["prompt"]
     assert 'altklausur pfad="Statistik/Eigene Dateien/Altklausur/Klausur 2023.pdf"' in prompt
     assert "Lösung" not in prompt and "Seite 6" not in prompt and "Folie 5" in prompt
@@ -1022,3 +1027,33 @@ def test_follow_up_questions_stay_with_their_task(doc, fake_ai, monkeypatch):
     assert client.post("/api/reader/nachfrage", headers=AUTH, json=ask).status_code == 400
     assert client.post("/api/reader/nachfrage", headers=AUTH, json={**ask, "nr": 5}).status_code == 400
     assert client.post("/api/reader/nachfrage", json=ask).status_code in (401, 403)
+
+
+def test_follow_up_knows_the_learning_state_and_writes_one_hint(doc, fake_ai, monkeypatch):
+    core.update_config(lambda config: config.setdefault("features", {}).update(reader={"enabled": True}))
+    ki_kontext.update_profile("Allgemein", "- Erklärt bitte mit Beispielen")
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    _grade(client, doc, entry, ["falsch", "richtig"], monkeypatch)
+    calls = []
+
+    def reply(provider, system, prompt, schema=None, model=None):
+        calls.append((prompt, model))
+        return {"antwort": "So.", "fachfrage": True, "thema": "Hypothesentest", "unklar": "H0 gegen H1"}
+
+    monkeypatch.setattr(ai, "complete", reply)
+    ask = {"pfad": doc, "runde": entry["id"], "nr": 0, "text": "Was genau ist falsch?"}
+    thread = client.post("/api/reader/nachfrage", headers=AUTH, json=ask).json()["nachfragen"]
+    thread = client.post("/api/reader/nachfrage", headers=AUTH,
+                         json={**ask, "ganz": True, "tiefe": "gruendlich"}).json()["nachfragen"]
+    assert "Erklärt bitte mit Beispielen" in calls[0][0] and "<lernstand>" not in calls[0][0]  # noch ohne Thema
+    assert "<lernstand>" in calls[1][0] and "zuletzt unklar: H0 gegen H1" in calls[1][0]
+    assert [model for _, model in calls] == ["claude-sonnet-5-5", "claude-opus-5-5"]
+    assert "ganzes Dokument" in calls[1][0] and "ganzes Dokument" not in calls[0][0]
+    assert [t["modell"] for t in thread] == ["Claude Sonnet 5.5", "Claude Opus 5.5"]
+    hints = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})["Statistik"]["hinweise"]
+    assert [(h["thema"], h["schwierigkeit"]) for h in hints] == [("Hypothesentest", "H0 gegen H1")]
+    assert client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()["tiefe"] == "gruendlich"
+    client.delete("/api/reader/nachfrage", headers=AUTH,
+                  params={"pfad": doc, "runde": entry["id"], "nr": 0, "id": thread[0]["id"]})
+    assert core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})["Statistik"]["hinweise"] == []
