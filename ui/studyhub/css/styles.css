@@ -497,6 +497,7 @@ button { font: inherit; color: inherit; }
 .frage-antwort summary { cursor: pointer; font-weight: 600; }
 .frage-antwort .zf-text { margin-top: 6px; }
 .suche:focus-within { outline: 2px solid var(--ink); outline-offset: 3px; }
+.suche input:not(:placeholder-shown) ~ kbd { display: none; } /* dort steht jetzt das Löschkreuz */
 .suche kbd {
   font-family: inherit;
   font-size: var(--gr-mini);
@@ -615,26 +616,9 @@ button { font: inherit; color: inherit; }
 .semester-kopf .icon { transition: transform var(--dauer) var(--ease); }
 .semester-kopf[aria-expanded="false"] .icon { transform: rotate(-90deg); }
 
-.modul-name { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; font-size: 14px; }
+.modul-name { flex: 1; min-width: 0; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; font-size: 14px; }
 .modul-prozent { font-size: var(--gr-klein); color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .modul-link.aktiv .modul-prozent { color: var(--gruen-dunkel); }
-
-.ilias-knopf {
-  margin-top: auto;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  min-height: 44px;
-  border-radius: var(--r-14);
-  border: var(--glas-kante);
-  background: var(--glas-stark);
-  box-shadow: var(--glas-rim), var(--schatten-1);
-  color: var(--ink);
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-}
 
 /* =====================================================
    Inhalt allgemein
@@ -747,13 +731,13 @@ main:focus, main:focus-visible { outline: none; }
   color: var(--ink);
 }
 .kachel h3 { font-size: 17px; }
-.kachel-info { font-size: 14px; color: var(--body); }
+.kachel-info { font-size: 14px; color: var(--body); margin-bottom: 8px; }
 .kachel-fuss {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  margin-top: 12px;
+  margin-top: auto; /* gleiche Höhe in einer Reihe, auch wenn die Zeile darüber umbricht */
   padding-top: 12px;
   border-top: 1px solid var(--trenner);
 }
@@ -1380,7 +1364,8 @@ body.ablegen::after {
 .thema-knopf[aria-current="true"] { background: var(--gruen-hell); }
 .thema-knopf[aria-current="true"] .zeile-titel { color: var(--gruen-dunkel); font-weight: 600; }
 /* Lange Thementitel umbrechen statt aus der Karte zu laufen */
-.thema-knopf .zeile-titel { display: block; white-space: normal; overflow-wrap: anywhere; }
+.thema-knopf .zeile-titel { display: block; white-space: normal; overflow-wrap: break-word; hyphens: auto; hyphenate-limit-chars: 10 4 4; -webkit-hyphenate-limit-before: 4; -webkit-hyphenate-limit-after: 4; }
+.thema-knopf .zeile-text { min-width: 0; }
 .thema-knopf .nr, .thema-knopf .ampel-punkt { flex-shrink: 0; }
 .zf-legende { flex-wrap: wrap; gap: 12px; padding: 8px 8px 0; border-top: 1px solid var(--trenner); }
 .zf-legende span { display: inline-flex; align-items: center; gap: 6px; }
@@ -1637,6 +1622,8 @@ button.ls-quelle:hover { color: var(--gruen-dunkel); background: var(--gruen-hel
 .begriff-name { font-weight: 600; color: var(--ink); }
 .begriff-text { font-size: 14px; line-height: 1.5; }
 
+input[type="checkbox"], input[type="radio"] { accent-color: var(--gruen); }
+
 /* Eingabefelder (Einstellungen, Einrichtung) */
 .tutor-feld {
   flex: 1;
@@ -1651,6 +1638,8 @@ button.ls-quelle:hover { color: var(--gruen-dunkel); background: var(--gruen-hel
   font-size: 14px;
   color: var(--ink);
 }
+
+textarea.tutor-feld { padding: 10px 16px; border-radius: var(--r-14); line-height: 1.5; }
 
 /* Eigene Zusammenfassungen */
 .zf-eigene { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 4px; }
@@ -1686,7 +1675,6 @@ a.badge-knopf { text-decoration: none; }
    Seiten „Kurse“ und „Einstellungen“ (einstellungen.js)
    ===================================================== */
 .sidebar-unten { margin-top: auto; display: flex; flex-direction: column; gap: 4px; padding-top: 12px; }
-.sidebar-unten .ilias-knopf { margin: 0 0 8px; }
 .nav-unten { font-weight: 500; }
 a.avatar { display: grid; place-items: center; text-decoration: none; }
 
@@ -1734,6 +1722,22 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 }
 .einst-unter .einst-zeile { border-top: 0; min-height: 0; padding: 0; }
 .einst-unter .segment { flex-wrap: wrap; }
+
+/* direkt in der Karte: Der Abstand darunter kommt aus der Karte, so steht der Text mittig zwischen den Linien */
+.einst-karte > .einst-zeile, .einst-mehr > .einst-zeile { min-height: 0; padding: 12px 0 0; }
+/* Aufklappzeilen: überall derselbe Pfeil statt des schwarzen Dreiecks vom Browser */
+:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details) > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: 8px; }
+:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details) > summary::-webkit-details-marker { display: none; }
+:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details) > summary::before {
+  content: ""; flex: none; width: 6px; height: 6px; margin: 0 4px; border: solid var(--muted); border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg); transition: transform var(--dauer) var(--ease);
+}
+:is(.ki-anbieter, .einst-mehr, .protokoll, .claude-hilfe, .zf-uebrige, .lernplan-ohne-termin, .lernplan-karte details)[open] > summary::before { transform: rotate(45deg); }
+.ki-anbieter > summary .status { margin-left: auto; }
+.ki-anbieter > :not(summary) { margin-top: 8px; }
+.einst-mehr { border-top: 1px solid var(--trenner); padding-top: 12px; }
+.einst-mehr > summary { font-weight: 500; color: var(--ink); }
+.einst-mehr > .einst-zeile { margin-top: 12px; }
 
 /* Schalter (an/aus) */
 .schalter { position: relative; display: inline-flex; cursor: pointer; }
@@ -1880,13 +1884,17 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
   .tab-trenner { margin: 6px 4px 20px; }
   .tab-trenner.stark { margin: 4px 6px 18px; }
   .semester-kopf { text-align: left; gap: 8px; }
-  .ilias-knopf { font-size: 13px; padding: 0 10px; white-space: nowrap; }
 }
 @media (max-width: 1100px) {
   .logo { min-width: 0; }
   #sync-knopf .knopf-text { display: none; }
   #sync-knopf { width: 40px; padding: 0; justify-content: center; }
   .widget-raster { grid-template-columns: minmax(0, 1fr); }
+}
+@media (min-width: 601px) and (max-width: 1100px) { /* Kursname, „Weiterlernen“ und Ring in einer Reihe; Filter neben den Knöpfen */
+  .modul-kopf-rechts { flex-wrap: nowrap; }
+  .weiter-knopf { max-width: 190px; }
+  .dok-stand { flex-basis: 100%; }
 }
 
 @media (max-width: 900px) {
@@ -1928,7 +1936,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .bib-raster { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; margin-top: 16px; }
 .bib-karte { display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; border-radius: var(--r-26); }
 .bib-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
-.bib-kopf h2 { font-size: var(--gr-titel); }
+.bib-kopf h2 { font-size: var(--gr-ueberschrift); }
 .bib-kopf h2 a { color: var(--ink); }
 .bib-info { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 4px; }
 .bib-wert { display: flex; flex-direction: column; align-items: flex-end; white-space: nowrap; }
@@ -1953,15 +1961,15 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .bib-live::after { content: ""; position: absolute; right: -3px; top: -3px; width: 8px; height: 8px; border-radius: 50%;
   background: var(--gruen-dunkel); box-shadow: 0 0 0 2px var(--glas-stark); }
 .bib-achse { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px; font-size: var(--gr-mini); color: var(--muted); }
-.bib-leer { padding: 24px 0; }
+.bib-leer { padding: 0 0 8px; }
 .bib-fuss { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; padding: 18px 22px; border-radius: var(--r-20); }
 .bib-schalter { display: flex; gap: 12px; align-items: flex-start; cursor: pointer; }
-.bib-schalter input { margin-top: 4px; width: 18px; height: 18px; accent-color: var(--gruen-dunkel); }
+.bib-schalter input { margin-top: 4px; width: 18px; height: 18px; }
 /* Telegram-Bot auf der Bibliotheken-Seite */
 .bib-tg { display: flex; flex-direction: column; gap: 14px; margin-top: 20px; padding: 20px 22px; border-radius: var(--r-26); }
 .bib-tg-kopf { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .bib-tg-titel { display: flex; gap: 12px; align-items: flex-start; flex: 1 1 320px; min-width: 0; }
-.bib-tg-titel h2 { font-size: var(--gr-titel); margin-bottom: 2px; }
+.bib-tg-titel h2 { font-size: var(--gr-ueberschrift); margin-bottom: 2px; }
 .bib-tg-symbol { display: grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 50%;
   background: var(--gruen-hell); color: var(--gruen-dunkel); }
 .bib-tg-schritte { display: flex; flex-direction: column; gap: 6px; padding-left: 20px; font-size: 14px; color: var(--body); }
@@ -2067,6 +2075,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .ecoreps-videos > ul { position: absolute; z-index: 5; top: calc(100% + 6px); left: 0; width: min(460px, 80vw);
   max-height: 60vh; overflow: auto; background: var(--canvas); }
 .fach-bausteine { margin-bottom: 24px; }
+.fach-bausteine .link-alle { align-self: flex-start; margin-left: -12px; }
 .ecoreps-rahmen { display: block; width: 100%; height: calc(100vh - 280px); min-height: 480px; border: 0;
   border-radius: 12px; background: transparent; } /* die Seite bringt Hell und Dunkel selbst mit */
 .seite:has(.ecoreps-tab) { max-width: none; } /* Kursseite nutzt die ganze Breite */
@@ -2320,6 +2329,7 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 #startguide {
   margin: auto; padding: 26px; width: min(560px, 94vw); max-height: 90vh; overflow: auto;
   border: var(--glas-kante); border-radius: 24px; color: var(--ink); text-align: left;
+  background: var(--canvas); /* deckend: sonst scheint die Seite durch den Text */
 }
 #startguide::backdrop { background: rgba(0, 0, 0, .38); }
 #startguide h2 { margin: 14px 0; font-size: 24px; line-height: 1.2; }

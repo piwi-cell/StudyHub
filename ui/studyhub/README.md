@@ -49,7 +49,7 @@ Das Mikrofon geht nur im Browser, nicht im nativen App-Fenster.
 ## Was drin ist
 
 - **Top-Bar:** Suche (⌘K), ILIAS-Status, simuliertes „Synchronisieren“
-- **Register links:** Semester, Module mit Lernstand, „+ Modul aus ILIAS hinzufügen“
+- **Register links:** Semester, Module mit Lernstand, darunter „Kurse“ und „Einstellungen“
 - **Startseite:** Begrüßung, nächste Klausur, „Heute dran“, Modul-Kacheln
 - **Modul Finanzmathematik** mit Kopfband (Fortschritt, „Weiterlernen“, Hinweise der Bausteine wie fällige Karten)
   und Tabbar `Dokumente Lernplan ┃ Zusammenfassung Karteikarten +` (frühere „Übersicht“ entfällt; alte Links

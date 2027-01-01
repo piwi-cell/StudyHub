@@ -90,7 +90,7 @@ test("Startseite bietet nur Kurse mit geeigneten Aufgaben an", () => {
     DATEN: {semester:[{module:moduleList}], nutzer:{}, heuteDran:[]},
     MODUL_DETAILS: {a:{live:true,features:{reader:{training:true}}}, b:{live:true}},
     FEATURES: {kursTab: () => true}, LIVE:{aktiv:false}, icon:String, heuteLang:String,
-    findeModul:()=>null, modulKachel:()=>"", begruessung:String,
+    findeModul:()=>null, modulKachel:()=>"", begruessung:String, anzahl:(n, eins, mehr) => `${n} ${n === 1 ? eins : mehr}`,
   });
   assert.match(render(), /#\/modul\/a\/probeklausur/);
   assert.doesNotMatch(render(), /#\/modul\/b\/probeklausur/);

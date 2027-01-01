@@ -43,3 +43,12 @@ test("Letzter Abgleich mit „heute“ und „gestern“ statt ISO-Datum", () =>
   assert.equal(text("2026-12-27 23:30 · Anmeldung abgelehnt", jetzt), "gestern 23:30 · Anmeldung abgelehnt");
   assert.equal(text("noch keiner", jetzt), "noch keiner");
 });
+
+test("Dateidatum nennt das Jahr erst, wenn es sonst mehrdeutig wäre", () => {
+  const src = code("app");
+  const start = src.indexOf("function datumKurz");
+  const kurz = vm.runInNewContext(src.slice(start, src.indexOf("\n}\n", start) + 3) + "\ndatumKurz", { Date });
+  const jetzt = new Date("2027-01-01T12:00:00");
+  assert.equal(kurz("2026-12-29", jetzt), "29. Dez.");
+  assert.equal(kurz("2025-12-29", jetzt), "29. Dez. 2025");
+});

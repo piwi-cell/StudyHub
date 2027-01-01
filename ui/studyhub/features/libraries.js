@@ -19,6 +19,7 @@ const BIBLIOTHEKEN = {
 };
 
 const STUFE_TEXT = { gering: "Geringe Auslastung", mittel: "Mittlere Auslastung", hoch: "Hohe Auslastung", unbekannt: "Auslastung" };
+const TAG_LANG = { Mo: "Montag", Di: "Dienstag", Mi: "Mittwoch", Do: "Donnerstag", Fr: "Freitag", Sa: "Samstag", So: "Sonntag" };
 const VERLAUF_VON = 7; // Stunden im Diagramm (die Bereiche haben unterschiedliche Öffnungszeiten)
 const VERLAUF_BIS = 23;
 
@@ -45,12 +46,12 @@ function bibliothekVerlauf(b, d, tag) {
   const stunden = b.woche[tag].slice(VERLAUF_VON, VERLAUF_BIS + 1);
   const heute = tag === d.jetzt.wochentag;
   if (!stunden.some((s) => s.mittel != null)) {
-    return `<p class="klein bib-leer">Für ${d.wochentage[tag]} gibt es noch zu wenige Messungen. Der Verlauf füllt sich mit jeder Messung.</p>`;
+    return `<p class="klein bib-leer">Für ${TAG_LANG[d.wochentage[tag]] || d.wochentage[tag]} gibt es noch zu wenige Messungen. Der Verlauf füllt sich mit jeder Messung.</p>`;
   }
   const saeulen = stunden.map((s) => {
     const jetzt = heute && s.stunde === d.jetzt.stunde;
     const titel = s.mittel == null ? `${d.wochentage[tag]} ${s.stunde}–${s.stunde + 1} Uhr: noch keine Daten`
-      : `${d.wochentage[tag]} ${s.stunde}–${s.stunde + 1} Uhr: im Schnitt ${s.mittel} % belegt (${s.messungen} Messungen)`;
+      : `${d.wochentage[tag]} ${s.stunde}–${s.stunde + 1} Uhr: im Schnitt ${s.mittel} % belegt (${anzahl(s.messungen, "Messung", "Messungen")})`;
     return `
       <div class="bib-saeule ${jetzt ? "jetzt" : ""}" title="${titel}" role="img" aria-label="${titel}">
         ${s.mittel == null ? `<span class="bib-balken leer"></span>` : `<span class="bib-balken" style="height:${Math.max(4, s.mittel)}%"></span>`}
@@ -65,6 +66,7 @@ function bibliothekVerlauf(b, d, tag) {
 
 function bibliothekKarte(b, d, tag) {
   const a = b.offen ? b.aktuell : null; // geschlossen: letzter Wert der UB sagt nichts über jetzt
+  const nurZeiten = /^öffnungszeit/i.test(b.info); // Ausleihzentrum: Die UB nennt statt einer Beschreibung die Zeiten
   let vergleich = "";
   if (a && b.typischJetzt != null) {
     const diff = a.prozent - b.typischJetzt;
@@ -76,8 +78,8 @@ function bibliothekKarte(b, d, tag) {
       <header class="bib-kopf">
         <div>
           <h2><a href="${esc(b.url)}" target="_blank" rel="noreferrer">${esc(b.name)}</a></h2>
-          <p class="klein bib-info">${esc(b.info)}</p>
-          ${b.zeiten && !/öffnungszeit/i.test(b.info) ? `<p class="klein bib-zeiten">${icon("kalender", 13)} ${esc(b.zeiten)}</p>` : ""}
+          ${nurZeiten ? "" : `<p class="klein bib-info" title="${esc(b.info)}">${esc(b.info)}</p>`}
+          ${nurZeiten || b.zeiten ? `<p class="klein bib-zeiten">${icon("kalender", 13)} ${esc(nurZeiten ? b.info.replace(/^öffnungszeiten:?\s*/i, "") : b.zeiten)}</p>` : ""}
         </div>
         ${a ? `<div class="bib-wert"><span class="zahl-gross">${a.prozent}&nbsp;%</span><span class="klein">belegt</span></div>` : ""}
       </header>
@@ -91,7 +93,7 @@ function bibliothekKarte(b, d, tag) {
           <span><b>Geschlossen</b>${b.oeffnet ? ` · öffnet ${esc(b.oeffnet)}` : ""}</span>
         </p>` : `<p class="klein">Zurzeit keine Angabe der UB.</p>`}
       ${vergleich ? `<p class="klein">${vergleich}</p>` : ""}
-      <h3 class="mini-titel">Typische Auslastung · ${d.wochentage[tag]}</h3>
+      <h3 class="mini-titel">Typische Auslastung · ${TAG_LANG[d.wochentage[tag]] || d.wochentage[tag]}</h3>
       ${bibliothekVerlauf(b, d, tag)}
     </article>`;
 }
@@ -221,7 +223,7 @@ function seiteBibliotheken() {
         <span><b>Auch messen, wenn die App geschlossen ist</b><br>
         <span class="klein">Alle ${d.intervallMinuten || 5} Minuten im Hintergrund. Ohne diese Option wächst der Verlauf nur, solange die App offen ist.</span></span>
       </label>`}
-      <p class="klein">Verlauf ${d.seit ? `seit ${datum(d.seit)} · ${d.messungen} Messungen` : "beginnt mit der ersten Messung"}.
+      <p class="klein">Verlauf ${d.seit ? `seit ${datum(d.seit)} · ${anzahl(d.messungen, "Messung", "Messungen")}` : "beginnt mit der ersten Messung"}.
         Aussagekräftig wird er nach etwa zwei Wochen. Messungen außerhalb der Öffnungszeiten zählen nicht. Die Werte sind Schätzungen der UB aus der WLAN-Nutzung und
         Zählungen des Personals, keine exakten Platzzahlen.</p>
     </section>`;

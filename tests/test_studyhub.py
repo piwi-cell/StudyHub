@@ -265,3 +265,13 @@ def test_rubrik_endpoint_validates_and_applies(tmp_path):
     client.patch("/api/studyhub/rubrik", headers=auth, json={"pfade": pfade})  # ohne Art: zurück auf automatisch
     dok = client.get("/api/studyhub", headers=auth).json()["details"]["analysis"]["dokumente"]
     assert {f["rubrik"] for g in dok for f in g["dateien"]} == {"Nicht einsortiert"}
+
+
+def test_tile_says_whether_a_course_was_started():
+    def info(states):
+        data = studyhub.overview(CONFIG, FILES, {}, states, now=NOW)
+        return next(m for m in data["daten"]["semester"][0]["module"] if m["id"] == "accounting")["info"]
+    paths = [f["path"] for f in FILES if f["path"].startswith("Accounting/")]
+    assert info({}) == "Noch nicht gestartet"
+    assert info({paths[0]: {"status": "inArbeit"}}) == "Angefangen"
+    assert info({p: {"status": "erledigt"} for p in paths}) == "Alles erledigt"

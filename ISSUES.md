@@ -842,3 +842,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Am MacBook mit echter KI geprüft (28.12.): 20 Fragen, 6 bis 14 s; Befunde nachgebessert (Scrollen, Absturz bei gleichzeitigen Seitenbildern, Claude-Auftrag, Scans, Tipp-Häufigkeit).
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
+
+### H81 · Zweiter Durchgang: Kleinigkeiten der Oberfläche
+**Branch:** `claude/project-thread-yt2v46` · Wunsch Michael 01.01.
+
+- [x] Startguide ist deckend; die Seite scheint nicht mehr durch den Text.
+- [x] Kachel sagt „Angefangen“ bzw. „Alles erledigt“ statt „Noch nicht gestartet“, sobald etwas abgehakt ist.
+- [x] Doppeltes entfernt: „Modul aus ILIAS hinzufügen“ in der Seitenleiste, „● Live aus ILIAS“, Überschrift und Zählung in der Dateiliste, „Lernthema erstellen“ in jeder Zeile.
+- [x] Einstellungen: nur der gewählte KI-Anbieter und die Grundzeilen von ecoreps sind aufgeklappt.
+- [x] Einzahl, Prozent mit Abstand, Jahr bei alten Dateien, Silbentrennung, ein Aufklapp-Pfeil, eine Reihe im kleinen Fenster.
+- [ ] Am Mac im App-Fenster prüfen.
