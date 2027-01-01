@@ -781,6 +781,12 @@ def vpn_connect() -> dict:
     return {"ok": True, "pausiert": bool(core.load_state().get("vpn_pending"))}
 
 
+@app.get("/api/vpn/status", dependencies=[api])
+def vpn_status() -> dict:
+    """Steht der Uni-VPN? Eigene Abfrage, weil „vpn state“ dauern kann und /api/studyhub nicht bremsen soll."""
+    return {"verbunden": not DEMO and uni_vpn.connected()}
+
+
 class TelegramConnect(BaseModel):
     token: str
     chat: str = ""  # leer: die App erkennt den Chat an der ersten Nachricht an den Bot

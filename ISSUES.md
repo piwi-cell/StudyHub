@@ -842,3 +842,11 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Am MacBook mit echter KI geprüft (28.12.): 20 Fragen, 6 bis 14 s; Befunde nachgebessert (Scrollen, Absturz bei gleichzeitigen Seitenbildern, Claude-Auftrag, Scans, Tipp-Häufigkeit).
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
+
+### H82 · Anzeige „Uni-VPN verbunden“
+**Branch:** `claude/project-thread-y3g6b3` · Wunsch Michael 30.12. (baut auf H72 auf)
+
+- [x] Steht der Uni-VPN, verschwindet der Hinweis „Außerhalb des Campusnetzes …“ auf der Startseite; stattdessen steht dort „Uni-VPN verbunden“.
+- [x] Verbinden oder Trennen im Cisco-Client erscheint ohne Neuladen (beim Zurückkehren ins Fenster, sonst nach höchstens 30 Sekunden).
+- [x] Ein pausierter Abgleich läuft nach dem Verbinden gleich an; Einstellungen › Uni-VPN zeigt „Verbunden“ statt des Knopfs.
+- [ ] Am Mac mit dem echten Client ansehen.
