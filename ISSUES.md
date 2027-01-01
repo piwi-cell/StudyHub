@@ -842,3 +842,11 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Am MacBook mit echter KI geprüft (28.12.): 20 Fragen, 6 bis 14 s; Befunde nachgebessert (Scrollen, Absturz bei gleichzeitigen Seitenbildern, Claude-Auftrag, Scans, Tipp-Häufigkeit).
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
+
+### H82 · Sortierung der Vorlesungen und Übungen nach Nummer
+**Branch:** `claude/project-thread-vtwbn5` · Wunsch Michael 30.12. (Themenbaum „Sortierung“)
+
+- [x] Nummern auch ohne Stichwort erkennen („MAN 301_2026_04_…“, „Ex 01“, „3 - Titel“); Kursnummer, Jahr und Datum zählen nicht.
+- [x] Namen natürlich vergleichen: E2 vor E10; Leerzeichen, „_“ und „-“ zählen gleich.
+- [x] Dateien ohne Nummer stehen hinter den nummerierten, nach Name.
+- [ ] Offen: am Mac im Kurs Strategic and International Management ansehen.

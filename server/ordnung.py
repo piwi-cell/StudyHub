@@ -37,6 +37,11 @@ FORMEL = re.compile(r"formelsammlung|spickzettel|merkblatt|cheat ?sheet", re.I)
 FOLDER_ORGA = re.compile(r"informationen zur|organisat|taschenrechner|hilfsmittel", re.I)  # „Ersttermin“ ist keins
 NUMBER = re.compile(r"(?:vorlesung|lecture|lec|kap(?:itel)?|chapter|blatt|übung|uebung|tutorium|exercise)"
                     r"\D{0,12}?(?<!\d)(\d{1,2})(?!\d)", re.I)
+# Fallbacks ohne Stichwort vor der Zahl: „Ex 01“, „MAN 301_2026_04_…“, „03 - Titel“. Datum und „Teil 2“ zählen nicht.
+EXERCISE = re.compile(r"(?<![a-zäöü])ex[ _.\-]{0,3}(\d{1,2})(?!\d)", re.I)
+NOT_A_NUMBER = re.compile(r"(?<!\d)\d{1,2}[.\-_]\d{1,2}[.\-_](?:\d{4}|\d{2})?(?!\d)|(?<!\d)\d{1,2}\.\d{1,2}\.|"
+                          r"(?:teil|part)[ _]?\d{1,2}", re.I)
+SEGMENT = re.compile(r"(?:^|[ _\-(])(\d{2})(?=$|[ _\-)])|^(\d{1,2})(?=[ _\-)]|\.(?!\d))")
 YEAR = re.compile(r"(?<!\d)(20[0-3]\d)(?!\d)")
 TERM = re.compile(r"(?<![a-z])T\s?([12])(?!\d)", re.I)
 
@@ -46,6 +51,14 @@ def _own_art(parts: tuple[str, ...]) -> str | None:
     if len(parts) > 3 and parts[1] == uploads.FOLDER and parts[2] in OWN:
         return OWN[parts[2]]
     return None
+
+
+def _number(stem: str) -> int | None:
+    """Laufende Nummer einer Vorlesung oder Übung aus dem Dateinamen, sonst None."""
+    if found := NUMBER.search(stem) or EXERCISE.search(stem):
+        return int(found.group(1))
+    found = SEGMENT.search(NOT_A_NUMBER.sub(" ", stem))
+    return int(found.group(1) or found.group(2)) if found else None
 
 
 def classify(relative: str) -> dict:
@@ -81,8 +94,7 @@ def classify(relative: str) -> dict:
     else:
         art = "Sonstiges"
 
-    number = NUMBER.search(stem)
-    nr = int(number.group(1)) if number and art in ("Vorlesung", "Übung") else None
+    nr = _number(stem) if art in ("Vorlesung", "Übung") else None
     jahr = termin = None
     if art == "Altklausur":
         year, term = YEAR.search(stem) or YEAR.search(folders), TERM.search(stem)
@@ -91,11 +103,19 @@ def classify(relative: str) -> dict:
     return {"art": art, "nr": nr, "jahr": jahr, "termin": termin, "loesung": loesung}
 
 
+def _natural(name: str) -> tuple:
+    """Name zum Vergleichen: Zahlen als Zahlen (E2 vor E10); Leerzeichen, „_“ und „-“ zählen gleich.
+    Die Endung zählt zuletzt, damit „Blatt.pdf“ vor „Blatt_Anhang.pdf“ bleibt."""
+    path = PurePosixPath(name.casefold())
+    parts = re.split(r"(\d+)", re.sub(r"[ _\-]+", " ", path.stem))
+    return [int(p) if i % 2 else p for i, p in enumerate(parts)], path.suffix
+
+
 def sort_key(info: dict, name: str) -> tuple:
     """Reihenfolge innerhalb einer Art: Vorlesungen und Übungen nach Nummer (Lösung direkt hinter dem Blatt),
     Altklausuren neueste zuerst (Termin 1 vor 2, Aufgabe vor Lösung), sonst nach Name."""
     if info["art"] == "Altklausur":
-        return (-(info["jahr"] or 0), info["termin"] or 0, info["loesung"], name.casefold())
+        return (-(info["jahr"] or 0), info["termin"] or 0, info["loesung"], _natural(name))
     if info["art"] in ("Vorlesung", "Übung"):
-        return (info["nr"] is None, info["nr"] or 0, info["loesung"], name.casefold())
-    return (0, 0, info["loesung"], name.casefold())
+        return (info["nr"] is None, info["nr"] or 0, info["loesung"], _natural(name))
+    return (0, 0, info["loesung"], _natural(name))

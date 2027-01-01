@@ -19,6 +19,14 @@ import ordnung
     ("VWL/Informationen zur Klausur/Loesungsbogen (Muster).pdf", "Organisatorisches", None),
     ("VWL/Wissenswertes/GrowthRates.pdf", "Sonstiges", None),
     ("Accounting/01_Lecture/Quizzes/L01.pdf", "Übung", None),
+    ("SIM/Lectures/MAN_301_02_2026_Microfoundations_21092026.pdf", "Vorlesung", 2),
+    ("SIM/Lectures/MAN 301_2026_04_GL PERI_05102026.pdf", "Vorlesung", 4),
+    ("SIM/Lectures/MAN 301_2026_Corporate Strategy_handout.pdf", "Vorlesung", None),
+    ("SIM/Exercises/MAN_301_2026_Ex_01_Business_Strategy_15092026.pdf", "Übung", 1),
+    ("ACC/02_Exercise/ACC300 Exercise Group Allocation_updated 11.Nov.pdf", "Übung", None),
+    ("K/Vorlesung/Folien 05.10.2026.pdf", "Vorlesung", None),
+    ("K/Vorlesung/Folien (Teil 2).pdf", "Vorlesung", None),
+    ("K/Vorlesung/3 - Märkte.pdf", "Vorlesung", 3),
 ])
 def test_ilias_names(path, art, nr):
     info = ordnung.classify(path)
@@ -50,3 +58,23 @@ def test_sort_exams_newest_first_and_solution_after_sheet():
     sheets = ["Blatt 10.pdf", "Blatt 2 Lösung.pdf", "Blatt 2.pdf"]
     ordered = sorted(sheets, key=lambda n: ordnung.sort_key(ordnung.classify(f"K/Übungen/{n}"), n))
     assert ordered == ["Blatt 2.pdf", "Blatt 2 Lösung.pdf", "Blatt 10.pdf"]
+
+
+def _ordered(folder: str, names: list[str]) -> list[str]:
+    return sorted(names, key=lambda n: ordnung.sort_key(ordnung.classify(f"K/{folder}/{n}"), n))
+
+
+def test_sort_lectures_with_course_code_and_mixed_separators():
+    # Leerzeichen und „_“ im Namen dürfen die Reihenfolge nicht bestimmen (VL04, VL06, …, VL02, VL00 war der Fehler)
+    names = ["MAN_301_2026_00_Introduction_07092026.pdf", "MAN_301_2026_01_Business_Strategy_14092026.pdf",
+             "MAN_301_02_2026_Microfoundations_21092026.pdf", "MAN 301_2026_04_GL PERI_05102026.pdf",
+             "MAN_301_2026_05_Competitive_Strategies_12102026.pdf", "MAN 301_2026_06_GL McKinsey_19102026.pdf",
+             "MAN 301_2026_Corporate Strategy_handout.pdf"]
+    assert _ordered("Lectures", sorted(names)) == names
+
+
+def test_sort_numbers_in_names_naturally():
+    names = ["Example Solution E1.pdf", "Example Solution E2.pdf", "Example Solution E10.pdf"]
+    assert _ordered("Example Solutions", sorted(names)) == names
+    names = ["Einführung.pdf", "Einführung_QR-Code.pdf"]
+    assert _ordered("Vorlesung", sorted(names, reverse=True)) == names
