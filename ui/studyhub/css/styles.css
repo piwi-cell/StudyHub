@@ -2177,6 +2177,14 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .reader-urteil.urteil-falsch { background: var(--warn-bg); color: var(--warn-text); }
 .reader-urteil details { margin-top: 4px; }
 .reader-urteil p { margin: 4px 0 0; }
+.reader-nachfrage { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; font-size: 14px; }
+.reader-nachfrage > .knopf-hell { align-self: flex-start; }
+.reader-nachfrage .chat-beitrag { max-width: 96%; }
+.reader-nachfrage .chat-claude { position: relative; padding-right: 36px; }
+.reader-nachfrage .chat-claude .klein-knopf { position: absolute; top: 6px; right: 4px; }
+.reader-nachfrage p { margin: 0; }
+.reader-nachfrage-eingabe { display: flex; align-items: flex-end; gap: 6px; }
+.reader-frage .reader-nachfrage-eingabe textarea.eingabe { flex: 1; min-width: 0; min-height: 60px; resize: vertical; line-height: 1.4; }
 .reader-ergebnis { margin: 0; font-weight: 600; color: var(--ink); }
 .reader-fehler { margin: 0; padding: 8px 10px; border-radius: var(--r-10); background: var(--warn-bg); color: var(--warn-text); font-size: 14px; }
 @media (max-width: 900px) {

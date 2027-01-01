@@ -3,9 +3,10 @@
 Die Anzeige selbst übernimmt die Oberfläche (PDF aus /api/file im Rahmen). Der Server stellt Fragen zu einer Seite oder
 wählt eine Altklausuraufgabe, bewertet Antworten (logic.py) und merkt sich jede Runde je Dokument in
 `APP_DIR/reader/verlauf.json`: GET /api/reader/verlauf, POST /api/reader/fragen und /altklausur, PATCH /runde
-(Entwurf der Antworten), POST /api/reader/bewerten, DELETE /api/reader/runde (wegklicken). Fehlerliste: Falsches und
-Teilrichtiges kommt nach der Bewertung hinein (fehler.json), POST /api/reader/wiederholen stellt offene Fehler neu,
-DELETE /api/reader/fehler entfernt einen Eintrag. Claude liest die Liste über MCP (read_study_mistakes).
+(Entwurf der Antworten), POST /api/reader/bewerten, DELETE /api/reader/runde (wegklicken). Rückfragen zu einer
+Bewertung: POST und DELETE /api/reader/nachfrage. Fehlerliste: Falsches und Teilrichtiges kommt nach der Bewertung
+hinein (fehler.json), POST /api/reader/wiederholen stellt offene Fehler neu, DELETE /api/reader/fehler entfernt einen
+Eintrag. Claude liest die Liste über MCP (read_study_mistakes).
 """
 
 import time
@@ -80,6 +81,13 @@ class AnswersRequest(BaseModel):
     pfad: str
     runde: str
     antworten: list[str] = Field(max_length=8)
+
+
+class FollowUpRequest(BaseModel):
+    pfad: str
+    runde: str
+    nr: int = Field(ge=0, le=7)  # Aufgabe in der Runde, ab 0
+    text: str = Field(min_length=1, max_length=2000)
 
 
 def _target(pfad: str):
@@ -178,6 +186,26 @@ def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
         {"frage": f["frage"], "urteil": r["urteil"], "herkunft": "app"}
         for f, r in zip(entry["fragen"], result["bewertung"], strict=False) if r["urteil"] in lernstand.VERDICTS])
     return _answer(ctx, relative, logic.get_round(ctx.data_dir, relative, body.runde))
+
+
+@router.post("/api/reader/nachfrage")
+def follow_up(ctx: FeatureContext, body: FollowUpRequest) -> dict:
+    """Rückfrage zur Bewertung einer Aufgabe (Mini-Chat unter dem Urteil)."""
+    path, relative = _target(body.pfad)
+    provider, model = _ai()
+    try:
+        thread = logic.follow_up(ctx.data_dir, path, relative, body.runde, body.nr, body.text, provider, model)
+    except ai.AIError as error:
+        raise HTTPException(400, str(error)) from None
+    return {"nachfragen": thread}
+
+
+@router.delete("/api/reader/nachfrage")
+def delete_follow_up(ctx: FeatureContext, pfad: str, runde: str, nr: Annotated[int, Query(ge=0, le=7)],
+                     id: str) -> dict:
+    """Eine Rückfrage samt Antwort löschen."""
+    _, relative = _target(pfad)
+    return {"nachfragen": logic.delete_follow_up(ctx.data_dir, relative, runde, nr, id)}
 
 
 @router.post("/api/reader/wiederholen")

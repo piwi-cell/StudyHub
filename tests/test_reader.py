@@ -976,3 +976,49 @@ def test_claude_link_allows_marked_extras_and_only_marks_logged_questions():
     text = claude_link.prompt("Statistik", DOC, 3, None, talk)
     assert "view_pages" in text and "Lerntaktiken" in text and "nur aus meinen Unterlagen" not in text
     assert "Frage [im Lernstand]: Was ist H0?" in text and "- Frage: Wann ist die Klausur?" in text
+
+
+def test_feedback_is_split_into_right_missing_and_wrong(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    monkeypatch.setattr(ai, "complete", lambda *a, **k: {"bewertung": [
+        {"urteil": "teilweise", "stimmt": "Beispiel passt.", "fehlt": "Das Muster.", "falsch": "",
+         "musterantwort": "M"},
+        {"urteil": "falsch", "stimmt": "", "fehlt": "", "falsch": "„H1“ ist nicht H0.", "musterantwort": "M"}]})
+    graded = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a", "b"]).json()
+    first, second = graded["runde"]["bewertung"]["bewertung"]
+    assert first["rueckmeldung"] == "Stimmt: Beispiel passt. Fehlt: Das Muster."
+    assert "falsch" not in first and second["falsch"] == "„H1“ ist nicht H0."
+    assert graded["fehler"][0]["rueckmeldung"]  # die Fehlerliste bekommt denselben Text
+
+
+def test_follow_up_questions_stay_with_their_task(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    ask = {"pfad": doc, "runde": entry["id"], "nr": 0, "text": "Was genau ist falsch?"}
+    early = client.post("/api/reader/nachfrage", headers=AUTH, json=ask)
+    assert early.status_code == 400 and "bewerteten" in early.json()["detail"]
+    graded = _grade(client, doc, entry, ["falsch", "richtig"], monkeypatch)
+    prompts = []
+
+    def reply(provider, system, prompt, schema=None, model=None):
+        prompts.append(prompt)
+        return {"antwort": f"Antwort {len(prompts)}"}
+
+    monkeypatch.setattr(ai, "complete", reply)
+    first = client.post("/api/reader/nachfrage", headers=AUTH, json=ask).json()["nachfragen"]
+    assert first[0]["antwort"] == "Antwort 1"
+    thread = client.post("/api/reader/nachfrage", headers=AUTH, json={**ask, "text": "Und warum?"}).json()["nachfragen"]
+    assert [t["frage"] for t in thread] == ["Was genau ist falsch?", "Und warum?"]
+    assert "<urteil>falsch</urteil>" in prompts[-1] and "<deine_antwort>Antwort 1</deine_antwort>" in prompts[-1]
+    assert "Seite 7" in prompts[-1] and prompts[-1].endswith("Rückfrage: Und warum?")
+    stored = client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()
+    assert len(stored["runden"][0]["nachfragen"]["0"]) == 2 and "1" not in stored["runden"][0]["nachfragen"]
+    assert stored["stand"] == graded["stand"]  # Urteil und Fehlerliste bleiben
+    left = client.delete("/api/reader/nachfrage", headers=AUTH,
+                         params={"pfad": doc, "runde": entry["id"], "nr": 0, "id": thread[0]["id"]}).json()
+    assert [t["frage"] for t in left["nachfragen"]] == ["Und warum?"]
+    monkeypatch.setattr(ai, "complete", lambda *a, **k: {"antwort": ""})
+    assert client.post("/api/reader/nachfrage", headers=AUTH, json=ask).status_code == 400
+    assert client.post("/api/reader/nachfrage", headers=AUTH, json={**ask, "nr": 5}).status_code == 400
+    assert client.post("/api/reader/nachfrage", json=ask).status_code in (401, 403)

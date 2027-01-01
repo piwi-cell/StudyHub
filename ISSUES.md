@@ -842,3 +842,12 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Am MacBook mit echter KI geprüft (28.12.): 20 Fragen, 6 bis 14 s; Befunde nachgebessert (Scrollen, Absturz bei gleichzeitigen Seitenbildern, Claude-Auftrag, Scans, Tipp-Häufigkeit).
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
+
+### H81 · Rückfragen zur Bewertung (Mini-Chat unter „Teste mich“)
+**Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 30.12., Ansatz freigegeben 01.01.
+
+- [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
+- [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
+- [x] Urteil, Fehlerliste und Lernstand ändern sich durch Rückfragen nicht.
+- [ ] Am Mac mit echter KI prüfen.
+- [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.

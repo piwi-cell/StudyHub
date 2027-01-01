@@ -25,6 +25,7 @@ const READER = {
   wartet: "", // "fragen" | "altklausur" | "bewerten", solange die KI arbeitet
   fehler: "",
   importVon: "", importBis: "", importMeldung: "", importOffen: false, // PDF-Einstieg (Aufgaben aus dieser PDF)
+  nachfragen: {}, // Mini-Chat unter einer Bewertung, je Aufgabe: { offen, text, wartet (gesendete Frage), fehler }
 };
 
 const readerName = () => READER.pfad.split("/").pop();
@@ -194,8 +195,9 @@ READER.rundeZeichnen = function (r) {
         <textarea class="eingabe" rows="${r.art === "altklausur" ? 6 : 3}" data-reader-runde="${esc(r.id)}" data-reader-antwort="${i}"
           aria-label="Antwort zu Frage ${i + 1}" placeholder="Deine Antwort …"
           ${READER.wartet || b ? "disabled" : ""}>${esc(r.antworten?.[i] || "")}</textarea>
-        ${urteil ? `<div class="reader-urteil urteil-${esc(urteil.urteil)}"><b>${esc(urteil.urteil)}</b> · ${esc(urteil.rueckmeldung)}
-          <details><summary>Musterantwort</summary><p>${esc(urteil.musterantwort)}</p></details></div>` : ""}
+        ${urteil ? `<div class="reader-urteil urteil-${esc(urteil.urteil)}">${READER.rueckmeldung(urteil)}
+          <details><summary>Musterantwort</summary><p>${esc(urteil.musterantwort)}</p></details></div>
+          ${READER.nachfrageBlock(r, i)}` : ""}
       </li>`;
   }).join("");
   return `
@@ -211,6 +213,98 @@ READER.rundeZeichnen = function (r) {
         ? `<p class="reader-ergebnis">${b.richtig} von ${b.gesamt} richtig</p>`
         : `<button class="pille" data-aktion="reader-pruefen" data-runde="${esc(r.id)}" ${READER.wartet ? "disabled" : ""}>Antworten prüfen</button>`}
     </section>`;
+};
+
+// Gegliederte Rückmeldung (Stimmt, Fehlt, Falsch); ältere Runden haben nur den einen Text
+READER.rueckmeldung = function (urteil) {
+  const teile = [["stimmt", "Stimmt"], ["fehlt", "Fehlt"], ["falsch", "Falsch"]].filter(([k]) => urteil[k]);
+  if (!teile.length) return `<b>${esc(urteil.urteil)}</b> · ${esc(urteil.rueckmeldung)}`;
+  return `<b>${esc(urteil.urteil)}</b>${teile.map(([k, name]) => `<p><b>${name}:</b> ${esc(urteil[k])}</p>`).join("")}`;
+};
+
+// Mini-Chat unter einer Bewertung: Rückfragen zu genau dieser Aufgabe, der Verlauf liegt in der Runde auf dem Server
+const nachfrageSchluessel = (runde, nr) => `${READER.pfad}|${runde}|${nr}`;
+const nachfrageStand = (schluessel) => (READER.nachfragen[schluessel] ||= { offen: false, text: "", wartet: "", fehler: "" });
+
+READER.nachfrageBlock = function (r, i) {
+  const s = nachfrageStand(nachfrageSchluessel(r.id, i));
+  const verlauf = r.nachfragen?.[i] || [];
+  const ziel = `data-runde="${esc(r.id)}" data-nr="${i}"`;
+  const offen = s.offen || verlauf.length || s.wartet;
+  if (!offen) {
+    return `<div class="reader-nachfrage" ${ziel}><button class="knopf-hell" data-aktion="reader-nachfrage-oeffnen" ${ziel}>${icon("funken", 14)} Nachfragen</button></div>`;
+  }
+  const beitraege = verlauf.map((n) => `
+    <div class="chat-beitrag chat-nutzer">${esc(n.frage)}</div>
+    <div class="chat-beitrag chat-claude"><div class="zf-md">${markdown(n.antwort)}</div>
+      <button class="icon-knopf klein-knopf" data-aktion="reader-nachfrage-loeschen" ${ziel} data-id="${esc(n.id)}"
+        aria-label="Rückfrage und Antwort löschen" title="Rückfrage und Antwort löschen">${icon("schliessen", 12)}</button></div>`).join("");
+  return `<div class="reader-nachfrage" ${ziel}>
+    ${beitraege}
+    ${s.wartet ? `<div class="chat-beitrag chat-nutzer">${esc(s.wartet)}</div>
+      <p class="chat-wartet" role="status">${icon("sync", 14)} Claude antwortet …</p>` : ""}
+    ${s.fehler ? `<p class="reader-fehler" role="alert">${esc(s.fehler)}</p>` : ""}
+    <div class="reader-nachfrage-eingabe">
+      <textarea class="eingabe" rows="2" maxlength="2000" data-reader-nachfrage ${ziel} aria-label="Rückfrage zur Bewertung von Aufgabe ${i + 1}"
+        placeholder="${verlauf.length ? "Weiter nachfragen …" : "z. B. Was genau ist daran falsch?"}">${esc(s.text)}</textarea>
+      <button class="pille" data-aktion="reader-nachfrage-senden" ${ziel} ${s.wartet ? "disabled" : ""}>Senden</button>
+    </div>
+  </div>`;
+};
+
+// Nur diesen Block neu zeichnen, damit die Leiste nicht springt und andere Eingaben unberührt bleiben
+READER.nachfrageZeichnen = function (runde, nr, fokus) {
+  const block = document.querySelector(`#reader-leiste .reader-nachfrage[data-runde="${CSS.escape(runde)}"][data-nr="${nr}"]`);
+  const r = READER.runden.find((x) => x.id === runde);
+  if (!block || !r) return;
+  const hatte = block.contains(document.activeElement);
+  block.outerHTML = READER.nachfrageBlock(r, nr);
+  const neu = document.querySelector(`#reader-leiste .reader-nachfrage[data-runde="${CSS.escape(runde)}"][data-nr="${nr}"]`);
+  if (fokus || hatte) neu?.querySelector("textarea")?.focus({ preventScroll: true });
+  if (fokus) neu?.scrollIntoView({ block: "nearest" });
+};
+
+READER.nachfrageOeffnen = function (runde, nr) {
+  nachfrageStand(nachfrageSchluessel(runde, nr)).offen = true;
+  READER.nachfrageZeichnen(runde, nr, true);
+};
+
+// Die Antwort gehört zur Aufgabe, auch wenn inzwischen ein anderes Dokument offen ist (der Server hat sie gespeichert)
+const nachfrageUebernehmen = function (pfad, runde, nr, verlauf) {
+  const r = READER.offen && READER.pfad === pfad && READER.runden.find((x) => x.id === runde);
+  if (r) (r.nachfragen ||= {})[nr] = verlauf;
+};
+
+READER.nachfrageSenden = async function (runde, nr) {
+  const pfad = READER.pfad;
+  const s = nachfrageStand(nachfrageSchluessel(runde, nr));
+  const text = s.text.trim();
+  if (!text || s.wartet) return;
+  Object.assign(s, { wartet: text, text: "", fehler: "" });
+  READER.nachfrageZeichnen(runde, nr, true);
+  try {
+    const antwort = await api("/api/reader/nachfrage", { method: "POST", body: { pfad, runde, nr, text } });
+    nachfrageUebernehmen(pfad, runde, nr, antwort.nachfragen);
+  } catch (fehler) {
+    s.fehler = fehler.message;
+    s.text ||= text; // die Frage bleibt zum erneuten Senden im Feld
+  }
+  s.wartet = "";
+  s.offen = true;
+  if (READER.offen && READER.pfad === pfad) READER.nachfrageZeichnen(runde, nr);
+};
+
+READER.nachfrageLoeschen = async function (runde, nr, id) {
+  const pfad = READER.pfad;
+  const s = nachfrageStand(nachfrageSchluessel(runde, nr));
+  try {
+    const antwort = await api(`/api/reader/nachfrage?pfad=${encodeURIComponent(pfad)}&runde=${encodeURIComponent(runde)}&nr=${nr}&id=${encodeURIComponent(id)}`, { method: "DELETE" });
+    nachfrageUebernehmen(pfad, runde, nr, antwort.nachfragen);
+    Object.assign(s, { fehler: "", offen: true });
+  } catch (fehler) {
+    s.fehler = fehler.message;
+  }
+  if (READER.offen && READER.pfad === pfad) READER.nachfrageZeichnen(runde, nr);
 };
 
 // Kurs des offenen Dokuments (für die Schalter „Bausteine in diesem Fach“)
@@ -472,6 +566,14 @@ document.addEventListener("change", (e) => {
 });
 document.addEventListener("input", (e) => {
   if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfPlanen(e.target);
+  if (e.target.dataset?.readerNachfrage !== undefined) {
+    nachfrageStand(nachfrageSchluessel(e.target.dataset.runde, e.target.dataset.nr)).text = e.target.value;
+  }
+});
+document.addEventListener("keydown", (e) => { // Enter sendet, Umschalt+Enter macht eine neue Zeile (wie im Tab „Fragen“)
+  if (e.target.dataset?.readerNachfrage === undefined || e.key !== "Enter" || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  READER.nachfrageSenden(e.target.dataset.runde, Number(e.target.dataset.nr));
 });
 document.addEventListener("keydown", (e) => {
   if (e.key === "Enter" && e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
@@ -678,6 +780,9 @@ FEATURES.register({
     "reader-import": (ds) => READER.importieren(ds.modus),
     "reader-fehler-loeschen": (ds) => READER.fehlerLoeschen(ds.id),
     "reader-pruefen": (ds) => READER.pruefen(ds.runde),
+    "reader-nachfrage-oeffnen": (ds) => READER.nachfrageOeffnen(ds.runde, Number(ds.nr)),
+    "reader-nachfrage-senden": (ds) => READER.nachfrageSenden(ds.runde, Number(ds.nr)),
+    "reader-nachfrage-loeschen": (ds) => READER.nachfrageLoeschen(ds.runde, Number(ds.nr), ds.id),
     "reader-verwerfen": (ds) => READER.verwerfen(ds.runde),
   },
 });
