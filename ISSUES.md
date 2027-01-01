@@ -871,3 +871,14 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Dateien ohne Nummer stehen hinter den nummerierten, nach ILIAS-Datum, dann Name; neue Anker folgen derselben Folge.
 - [x] Gilt auch für Ordnernamen (VL2 vor VL10) und für von Hand verschobene Dateien.
 - [ ] Offen: am Mac im Kurs Strategic and International Management ansehen.
+
+### H84 · Tab „Fragen“: Modellwahl, Kontextwahl und Lernstand
+**Branch:** `claude/fragen-modell-kontext` · Wunsch Michael 01.01. (baut auf H80 auf)
+
+- [x] Modell im Tab wählbar: „Schnell“ (Sonnet) oder „Gründlich“ (Opus), gemerkt; unter jeder Antwort steht das Modell.
+- [x] Umfang wählbar: Seite, Dokument oder Kurs. Das Bild der aufgeschlagenen Seite geht immer mit.
+- [x] Jede Frage kennt den Stand der Person: Lernstand, offene Fehler, letzte Nachfragen, Lernprofil, Klausurtermin.
+- [x] Schreiben: Fachfragen in den Lernstand (mit ausdrücklich genannter Unklarheit), Notizen ins Lernprofil nur auf Klick.
+- [x] Am MacBook an einer Testkopie mit echter KI geprüft (18 Fragen).
+- [ ] Im App-Fenster mit echten Daten benutzen.
+- [ ] Offen: Konzept, wie sich der Lernstand schneller füllt (Selbsteinschätzung je Thema, Startabfrage).

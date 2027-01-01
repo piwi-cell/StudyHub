@@ -28,6 +28,8 @@ MAX_NEW_TOPICS = 30  # neue Themen pro Kurs, die nur aus Meldungen entstehen
 UNASSIGNED = "ohne Zuordnung"
 REPEAT = ("sinnvoll", "nicht_noetig")  # Einschätzung von Claude beim Eintragen einer Frage
 DAILY_LIMIT = 3  # höchstens so viele Themen zum Auffrischen auf einmal
+OVERVIEW_TOPICS = 6  # je Einschätzung in der Kurzfassung für den Chat
+OVERVIEW_CHARS = 2500  # so lang wird die Kurzfassung höchstens
 VERDICTS = ("richtig", "teilweise", "falsch", "offen")
 
 
@@ -266,6 +268,42 @@ def markdown(data: dict, hints: list[dict]) -> str:
     return "\n".join(lines)
 
 
+def _overview_line(rows: list[dict], verdict: str) -> str:
+    """„Schwierigkeiten: Bias (1 von 4 richtig)“; leer, wenn kein Thema so eingeschätzt ist."""
+    found = [r for r in rows if r["einschaetzung"] == verdict and r["id"] != UNASSIGNED]
+    found.sort(key=lambda r: -sum(r["belegt"].values()))
+    names = []
+    for row in found[:OVERVIEW_TOPICS]:
+        graded = sum(row["belegt"][v] for v in ("richtig", "teilweise", "falsch"))
+        names.append(row["name"] + (f" ({row['belegt']['richtig']} von {graded} richtig)" if graded else ""))
+    more = f" und {len(found) - OVERVIEW_TOPICS} weitere" if len(found) > OVERVIEW_TOPICS else ""
+    return f"{verdict}: {', '.join(names)}{more}" if names else ""
+
+
+def overview(folder: Path, course: str) -> str:
+    """Kurzfassung für den Chat: was belegt sicher oder schwierig ist, offene Fehler, letzte Nachfragen, dazu je eine
+    Zeile zu anderen Kursen. Leer, wenn es noch nichts gibt; Themen ohne Daten bleiben weg, sonst wird sie zu lang."""
+    from features.reader import logic
+
+    def verdicts(name: str, kinds: tuple[str, ...]) -> list[str]:
+        rows = list(_topic_rows(folder, name).values())
+        return [line for line in (_overview_line(rows, kind) for kind in kinds) if line]
+
+    lines = [f"- {line}" for line in verdicts(course, ("Schwierigkeiten", "gemischt", "sicher", "erst ein Ergebnis"))]
+    wrong = [" ".join(m["frage"].split())[:120] for m in logic.mistakes(folder, course=course, only_open=True)[:3]]
+    if wrong:
+        lines.append("- Zuletzt falsch beantwortet, noch offen: " + " | ".join(wrong))
+    for hint in _hints(folder, course)[-4:][::-1]:
+        unclear = f"; dabei unklar: {hint['schwierigkeit'][:120]}" if hint["schwierigkeit"] else ""
+        lines.append(f"- Nachgefragt ({hint['thema'] or UNASSIGNED}): {hint['frage'][:100]}{unclear}")
+    others = []
+    for other in courses(folder):
+        found = verdicts(other, ("Schwierigkeiten", "sicher")) if other != course else []
+        if found:
+            others.append(f"- Anderer Kurs, {other}: {'; '.join(found)}")
+    return "\n".join([*lines, *others[:4]])[:OVERVIEW_CHARS]
+
+
 def correct(folder: Path, course: str, ident: str, topic: str) -> dict:
     """Zuordnung eines Eintrags ändern (ident aus state()["zuordnen"]); danach gilt sie als bestätigt."""
     topic = _label(topic)
@@ -302,13 +340,15 @@ def register() -> None:
     """Der Reader führt den Lernstand: Fragen aus dem Chat (Tab „Fragen“) landen hier als „nachgefragt“."""
     folder = core.APP_DIR / "reader"
 
-    def record(course: str, question: str, topic: str, path: str, page: int | None, repeat: bool) -> str:
-        return record_question(folder, course, question, topic, path=path, page=page,
+    def record(course: str, question: str, topic: str, path: str, page: int | None, repeat: bool,
+               unclear: str) -> str:
+        return record_question(folder, course, question, topic, unclear, path=path, page=page,
                                repeat="sinnvoll" if repeat else "", guessed=True)["id"]
 
     lernfragen.register(lernfragen.Keeper(
         active=lambda: bool(core.load_config().get("features", {}).get("reader", {}).get("enabled")),
         topics=lambda course: known_topics(folder, course), record=record,
+        overview=lambda course: overview(folder, course),
         forget=lambda course, ident: forget_question(folder, course, ident)))
 
 

@@ -338,7 +338,8 @@ def test_changed_question_replaces_the_old_one_in_place(slide):
     _ask("Frage 2 neu", seite=2, ersetzt=ids[1])
     assert [p["text"] for p in chat.history(DATA, "Statistik", PDF)[::2]] == ["Frage 1", "Frage 2 neu", "Frage 3"]
     prompt = slide["calls"][-1]["prompt"]
-    assert "Frage (Seite 1): Frage 1" in prompt and "Frage 3" not in prompt  # nur das Gespräch davor
+    talk = prompt.split("<verlauf>")[1].split("</verlauf>")[0]
+    assert "Frage (Seite 1): Frage 1" in talk and "Frage 3" not in talk  # nur das Gespräch davor
     assert sorted(q["frage"] for q in _questions()) == ["Frage 1", "Frage 2 neu", "Frage 3"]
 
 
@@ -385,3 +386,93 @@ def test_recall_suggestion_goes_when_no_remaining_question_asks_for_it(slide):
     TestClient(app).delete("/api/chat", headers=AUTH, params={"kurs": "Statistik", "pfad": PDF, "id": trigger})
     state = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})
     assert [q["frage"] for q in _questions()] == ["Frage B"] and state["Statistik"]["auffrischen"] == {}
+
+
+# --- Modellwahl, Umfang und Kurzfassung zur Person ---------------------------------------------------
+
+
+def test_model_choice_applies_to_the_tab_only_and_is_remembered(slide):
+    client, params = TestClient(app), {"kurs": "Statistik", "pfad": PDF}
+    first = client.get("/api/chat", headers=AUTH, params=params).json()
+    assert first["modell"] == "schnell" and [m["id"] for m in first["modelle"]] == ["schnell", "gruendlich"]
+    answer = _ask(seite=3, umfang="seite", modell="gruendlich").json()["beitraege"][1]
+    assert slide["calls"][-1]["model"] == chat.ai.DEFAULT_CLAUDE_MODEL and answer["modell"] == "Claude Opus 5.5"
+    assert client.get("/api/chat", headers=AUTH, params=params).json()["modell"] == "gruendlich"
+    assert _ask(seite=3).json()["beitraege"][1]["modell"] == "Claude Sonnet 5.5"  # ohne Wahl wie bisher
+    assert _ask(seite=3, modell="erfunden").status_code == 422
+    chat.ask(DATA, "Statistik", "Was?", [], "openai", "gpt-x", core.MIRROR_DIR / PDF, PDF, 3, chosen="gruendlich")
+    assert slide["calls"][-1]["model"] == "gpt-x"  # andere Anbieter behalten ihr Modell
+
+
+def test_document_question_keeps_the_open_page_as_image(slide):
+    body = _ask(seite=3, umfang="dokument").json()
+    call = slide["calls"][-1]
+    assert body["modus"] == "dokument" and call["images"] == [b"jpg3"] and "## Seite 1" in call["prompt"]
+    assert "Aufgeschlagen ist Seite 3" in call["prompt"]
+    assert body["beitraege"][0]["umfang"] == "dokument" and body["beitraege"][1]["seiten"] == [2, 3]
+    slide["image_error"] = "PDF nicht lesbar"
+    assert "Ohne Bild" in _ask(seite=3, umfang="dokument").json()["hinweis"]
+    slide["image_error"] = ""
+    assert _ask(seite=9, umfang="dokument").status_code == 400
+
+
+def test_course_question_from_the_tab_stays_in_the_document_talk(slide, monkeypatch):
+    _doc("Statistik/Übung/Blatt 1.txt")
+    small = _ask(seite=3, umfang="kurs").json()
+    assert small["modus"] == "kurs" and slide["calls"][-1]["images"] == [b"jpg3"]
+    assert small["beitraege"][1]["seiten"] == []  # Seitenzahlen wären ohne Datei nicht eindeutig
+    assert len(chat.history(DATA, "Statistik", PDF)) == 2 and chat.history(DATA, "Statistik") == []
+    seen = {}
+
+    def run(prompt, system, model, schema=None, read_dirs=None, max_turns=1):
+        seen.update(prompt=prompt, dirs=read_dirs, image=[p.read_bytes() for p in read_dirs[1].iterdir()])
+        return {"output": slide["output"]}
+
+    monkeypatch.setattr(claude_cli, "run", run)
+    monkeypatch.setattr(chat, "TAB_COURSE_CHARS", 10)
+    assert _ask(seite=3, umfang="kurs").json()["modus"] == "kurs-lesen"
+    assert seen["dirs"][0] == markdown_docs.MD_DIR / "Statistik" and seen["image"] == [b"jpg3"]
+    assert "Bild 1 = Seite 3" in seen["prompt"] and not seen["dirs"][1].exists()  # Bild nur für die Anfrage
+
+
+def test_question_knows_what_the_person_can_already_do(slide):
+    import ki_kontext
+    from features.reader import lernstand
+
+    assert _ask(seite=3).status_code == 200 and "<person>" not in slide["calls"][-1]["prompt"]  # noch nichts bekannt
+    _reader_on()
+    folder = core.APP_DIR / "reader"
+    lernstand.record_results(folder, "Statistik", [{"frage": "?", "urteil": u, "thema": t} for t, u in
+                             [("Bias", "falsch"), ("Bias", "falsch"), *[("Median", "richtig")] * 3]])
+    lernstand.record_results(folder, "Mathe", [{"frage": "?", "urteil": "richtig", "thema": "Ketten"}] * 3)
+    ki_kontext.update_profile("Statistik", "- Mag Beispiele mit Zahlen")
+    _ask(seite=3)
+    prompt = slide["calls"][-1]["prompt"]
+    person = prompt.split("<person>")[1].split("</person>")[0]
+    assert "Schwierigkeiten: Bias (0 von 2 richtig)" in person and "sicher: Median (3 von 3 richtig)" in person
+    assert "Anderer Kurs, Mathe: sicher: Ketten" in person and "Mag Beispiele mit Zahlen" in person
+    assert "Lernzeiten" not in person  # leere Punkte der Vorlage bleiben weg
+
+
+def test_question_notes_what_may_still_be_unclear(slide):
+    _reader_on()
+    slide["output"] = {**FULL, "unklar": "Bias und Varianz"}
+    _ask(seite=3)
+    assert _questions()[0]["schwierigkeit"] == "Bias und Varianz"
+    _ask(seite=3)
+    assert "dabei unklar: Bias und Varianz" in slide["calls"][-1]["prompt"]
+
+
+def test_suggested_note_enters_the_profile_only_on_click(slide):
+    import ki_kontext
+
+    slide["output"] = {**FULL, "merken": "Kann die\n## Kettenregel schon"}
+    answer = _ask(seite=3).json()["beitraege"][1]
+    assert answer["merken"] == "Kann die ## Kettenregel schon" and not ki_kontext.profile_file().exists()
+    client, body = TestClient(app), {"kurs": "Statistik", "pfad": PDF, "id": answer["id"]}
+    for _ in range(2):  # zweiter Klick trägt nicht doppelt ein
+        assert client.post("/api/chat/merken", headers=AUTH, json=body).json() == {"ok": True}
+    assert ki_kontext.read_profile("Statistik")["inhalt"].count("Kettenregel") == 1
+    assert chat.history(DATA, "Statistik", PDF)[1]["gemerkt"] is True
+    assert client.post("/api/chat/merken", headers=AUTH, json={**body, "id": "x"}).status_code == 404
+    assert client.post("/api/chat/merken", json=body).status_code == 403

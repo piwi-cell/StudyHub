@@ -6,6 +6,8 @@ macht Formeln, Grafiken und gescannte Folien lesbar, die in der Textfassung fehl
 
 import re
 import tempfile
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -90,11 +92,9 @@ def build(path: Path, relative: str, page: int, provider: str, limit: int, scan_
                        total or max(pages, default=0) or None, scanned)
 
 
-def complete(provider: str, system: str, prompt: str, schema: dict, model: str | None,
-             shots: list[tuple[int, bytes]]) -> dict:
-    """KI-Anfrage mit oder ohne Seitenbilder. Die Bilder liegen nur für die Dauer der Anfrage in einem Temp-Ordner."""
-    if not shots:
-        return ai.complete(provider, system, prompt, schema, model)
+@contextmanager
+def image_files(shots: list[tuple[int, bytes]]) -> Iterator[tuple[list[Path], str]]:
+    """Seitenbilder als Dateien, nur für die Dauer der Anfrage: (Dateien, Satz für den Prompt)."""
     with tempfile.TemporaryDirectory(prefix="studyhub-seite-") as folder:
         files = []
         for number, data in shots:
@@ -102,4 +102,13 @@ def complete(provider: str, system: str, prompt: str, schema: dict, model: str |
             file.write_bytes(data)
             files.append(file)
         shown = ", ".join(f"Bild {i} = Seite {n}" for i, (n, _) in enumerate(shots, 1))
-        return ai.look(provider, system, f"Mitgegebene Seitenbilder: {shown}.\n\n{prompt}", files, schema, model)
+        yield files, f"Mitgegebene Seitenbilder: {shown}.\n\n"
+
+
+def complete(provider: str, system: str, prompt: str, schema: dict, model: str | None,
+             shots: list[tuple[int, bytes]]) -> dict:
+    """KI-Anfrage mit oder ohne Seitenbilder. Die Bilder liegen nur für die Dauer der Anfrage in einem Temp-Ordner."""
+    if not shots:
+        return ai.complete(provider, system, prompt, schema, model)
+    with image_files(shots) as (files, shown):
+        return ai.look(provider, system, shown + prompt, files, schema, model)

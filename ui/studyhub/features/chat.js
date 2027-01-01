@@ -11,8 +11,8 @@ const CHAT = {
   kontext: null, // { schluessel, kurs, pfad, label } oder { grund } ohne Kurs
   gezeichnet: null, // Schlüssel des zuletzt gezeichneten Kontexts
   daten: {}, // Schlüssel → { verlauf, anmelden, fehler } (vom Server geladen)
-  wartet: {}, // Schlüssel → { text, seite, ersetzt }, solange Claude antwortet
-  aendern: {}, // Schlüssel → { id, seite, entwurf }: diese Frage wird gerade geändert (entwurf: was vorher im Feld stand)
+  wartet: {}, // Schlüssel → { text, seite, umfang, ersetzt }, solange Claude antwortet
+  aendern: {}, // Schlüssel → { id, seite, umfang, entwurf }: diese Frage wird gerade geändert (entwurf: was vorher im Feld stand)
   entwurf: {}, // Schlüssel → noch nicht abgeschickter Text
   loeschen: null, // Schlüssel, für den „Wirklich löschen?“ gerade gezeigt wird
 };
@@ -63,11 +63,15 @@ CHAT.laden = async function (k) {
   try {
     const antwort = await api(`/api/chat?${chatAbfrage(k)}`);
     CHAT.daten[k.schluessel] = { verlauf: antwort.verlauf, anmelden: antwort.anmelden, gescannt: antwort.gescannt };
+    CHAT.modelle = antwort.modelle || [];
+    CHAT.modell = CHAT.modell || antwort.modell;
   } catch (fehler) {
     CHAT.daten[k.schluessel] = { fehler: fehler.message };
   }
   CHAT.neu(k);
 };
+
+const UMFANG = { dokument: "Ganzes Dokument", kurs: "Ganzer Kurs" }; // „seite“ steht als Seitenzahl da
 
 // Seitenzahl als Knopf, wenn der Reader dorthin springen kann, sonst als Text
 CHAT.seitenKnopf = (k, nr) => (k.pfad && /\.pdf$/i.test(k.pfad) && FEATURES.eingeschaltet("reader")
@@ -76,7 +80,7 @@ CHAT.seitenKnopf = (k, nr) => (k.pfad && /\.pdf$/i.test(k.pfad) && FEATURES.eing
 
 CHAT.beitrag = function (b, k, frage) {
   if (b.rolle === "nutzer") {
-    return `<div class="chat-bezug" data-frage="${esc(b.id)}">${b.seite ? CHAT.seitenKnopf(k, b.seite) : ""}
+    return `<div class="chat-bezug" data-frage="${esc(b.id)}">${UMFANG[b.umfang] ? `<span>${UMFANG[b.umfang]}, offen:</span>` : ""}${b.seite ? CHAT.seitenKnopf(k, b.seite) : ""}
         <button class="icon-knopf klein-knopf" data-aktion="chat-aendern" data-id="${esc(b.id)}" aria-label="Frage ändern und neu stellen" title="Ändern und neu stellen">${icon("notiz", 14)}</button>
         <button class="icon-knopf klein-knopf" data-aktion="chat-frage-loeschen" data-id="${esc(b.id)}" aria-label="Frage und Antwort löschen" title="Frage und Antwort löschen, auch aus dem Lernstand">${icon("schliessen", 14)}</button></div>
       <div class="chat-beitrag chat-nutzer">${esc(b.text)}</div>`;
@@ -93,11 +97,17 @@ CHAT.beitrag = function (b, k, frage) {
       ${b.tipp ? `<div class="chat-extra chat-tipp"><h4>${b.tipp_quelle ? `Lerntipp nach Erfahrungsbericht (${esc(b.tipp_quelle)})` : "Lerntipp, allgemein"}</h4>
         <div class="zf-md">${markdown(b.tipp)}</div>${b.tipp_beleg ? `<blockquote>„${esc(b.tipp_beleg)}“</blockquote>` : ""}</div>` : ""}
       ${b.hinweis ? `<p class="klein">${esc(b.hinweis)}</p>` : ""}
-      ${b.lernfrage ? `<div class="chat-fuss">
+      ${b.merken ? `<div class="chat-extra chat-merken"><h4>Fürs Lernprofil</h4><p>${esc(b.merken)}</p>
+        ${b.gemerkt ? '<span class="klein">Gemerkt</span>' : `<button class="knopf-hell" data-aktion="chat-merken" data-id="${esc(b.id)}" title="Ins Lernprofil übernehmen. Dann kennt es auch Claude Desktop">Merken</button>`}</div>` : ""}
+      ${b.lernfrage || b.modell ? `<div class="chat-fuss">
         ${ueben ? `<button class="knopf-hell" data-aktion="reader-ueben" data-pfad="${esc(k.pfad)}" data-seite="${frage.seite || seiten[0] || ""}" data-schwerpunkt="${esc(frage.text.slice(0, 200))}">Dazu üben</button>` : ""}
-        <span title="Als Nachfrage vermerkt, nicht als Schwäche. Zuordnung ändern: Seite „Meine Fehler“">Im Lernstand${b.thema ? `: ${esc(b.thema)}` : ""}</span></div>` : ""}
+        ${b.lernfrage ? `<span title="Als Nachfrage vermerkt, nicht als Schwäche. Zuordnung ändern: Seite „Meine Fehler“">Im Lernstand${b.thema ? `: ${esc(b.thema)}` : ""}</span>` : ""}
+        ${b.modell ? `<span>${esc(b.modell)}</span>` : ""}</div>` : ""}
     </div>`;
 };
+
+CHAT.liest = (k, w) => (w.umfang === "kurs" || !k.pfad ? "die Kursunterlagen"
+  : w.seite && w.umfang !== "dokument" ? `Seite ${w.seite}` : "das Dokument");
 
 // Inhalt des Gesprächs (Panel und Tab). `leer`: Text, solange noch nichts gefragt wurde
 CHAT.gespraechHtml = function (k, leer) {
@@ -107,7 +117,7 @@ CHAT.gespraechHtml = function (k, leer) {
   if (d.fehler && !d.verlauf) return `<p class="chat-leer">${esc(d.fehler)}</p>`;
   if (!d.verlauf) return '<p class="chat-leer">Lädt …</p>';
   const laeuft = wartet ? `<div class="chat-beitrag chat-nutzer">${esc(wartet.text)}</div>
-    <div class="chat-beitrag chat-claude chat-wartet" role="status">${icon("sync", 14)} Claude liest ${wartet.seite ? `Seite ${wartet.seite}` : k.pfad ? "das Dokument" : "die Kursunterlagen"} …</div>` : "";
+    <div class="chat-beitrag chat-claude chat-wartet" role="status">${icon("sync", 14)} Claude liest ${CHAT.liest(k, wartet)} …</div>` : "";
   let html = "";
   let gezeigt = false;
   verlauf.forEach((b, i) => {
@@ -127,8 +137,9 @@ CHAT.aendernZeile = (k) => (CHAT.aendern[k.schluessel]
   ? `<div class="chat-umfang"><span>Frage ändern${CHAT.aendern[k.schluessel].seite ? ` (Seite ${CHAT.aendern[k.schluessel].seite})` : ""}</span>
       <button class="chat-text-knopf" data-aktion="chat-aendern-abbrechen">Abbrechen</button></div>` : "");
 
-CHAT.loeschKnopf = (k) => (CHAT.daten[k.schluessel]?.verlauf?.length
-  ? `<button class="chat-text-knopf" data-aktion="chat-loeschen" title="Der Lernstand behält deine Fragen">${CHAT.loeschen === k.schluessel ? "Wirklich löschen?" : "Verlauf löschen"}</button>` : "");
+// kurz: im schmalen Tab nur das Symbol, damit Umfang, Modell und Löschen in eine Zeile passen
+CHAT.loeschKnopf = (k, kurz) => (CHAT.daten[k.schluessel]?.verlauf?.length
+  ? `<button class="chat-text-knopf" data-aktion="chat-loeschen" aria-label="${CHAT.loeschen === k.schluessel ? "Wirklich löschen?" : "Verlauf löschen"}" title="Verlauf löschen. Der Lernstand behält deine Fragen">${CHAT.loeschen === k.schluessel ? "Wirklich löschen?" : kurz ? icon("papierkorb", 15) : "Verlauf löschen"}</button>` : "");
 
 // Nach dem Zeichnen: Anfang der neuesten Frage nach oben, damit lange Antworten von vorn gelesen werden.
 // Solange Claude arbeitet oder ein Fehler gemeldet wird, ans Ende.
@@ -185,7 +196,7 @@ CHAT.umschalten = function (offen = !CHAT.offen) {
 
 // ---------- Tab „Fragen“ im Reader (Andockstelle readerTabs in js/features.js) ----------
 
-CHAT.tab = { el: null, k: null, seite: 1, ganz: false }; // ganz: Frage zum ganzen Dokument statt zur Seite
+CHAT.tab = { el: null, k: null, seite: 1, umfang: "seite" }; // umfang: seite | dokument | kurs
 
 const chatKontext = (pfad) => ({ schluessel: pfad, kurs: pfad.split("/")[0], pfad });
 
@@ -209,7 +220,7 @@ CHAT.gespraech = function (pfad) {
 CHAT.tabOeffnen = function (el, { pfad, seite }) {
   const t = CHAT.tab;
   const frisch = !el.querySelector(".chat-form") || t.k?.schluessel !== pfad;
-  Object.assign(t, { el, seite, k: chatKontext(pfad), ganz: frisch ? false : t.ganz });
+  Object.assign(t, { el, seite, k: chatKontext(pfad), umfang: frisch ? "seite" : t.umfang });
   if (frisch) {
     el.innerHTML = `
       <div class="chat-verlauf" aria-live="polite"></div>
@@ -227,8 +238,8 @@ CHAT.tabOeffnen = function (el, { pfad, seite }) {
 CHAT.tabZeichnen = function (nachUnten) {
   const { el, k, seite } = CHAT.tab;
   const gescannt = Boolean(CHAT.daten[k.schluessel]?.gescannt); // ohne Textfassung nur seitenweise
-  if (gescannt) CHAT.tab.ganz = false;
-  const ganz = CHAT.tab.ganz;
+  if (gescannt && CHAT.tab.umfang === "dokument") CHAT.tab.umfang = "seite";
+  const { umfang } = CHAT.tab;
   const liste = el.querySelector(".chat-verlauf");
   const stand = CHAT.gespraechHtml(k, `Frag etwas zu Seite ${seite}. Claude sieht die Seite als Bild, auch Formeln, Grafiken und Gescanntes.
     Allgemeinwissen und Lerntipps stehen getrennt unter der Antwort.`);
@@ -238,12 +249,16 @@ CHAT.tabZeichnen = function (nachUnten) {
     CHAT.tab.stand = stand;
   }
   const aendern = CHAT.aendern[k.schluessel];
-  const wahl = (an, name, wert, aus = "") => `<button type="button" class="segment-knopf" data-aktion="chat-umfang" data-ganz="${wert}" aria-pressed="${an}" ${aus}>${name}</button>`;
+  const wahl = (wert, name, mehr) => `<button type="button" class="segment-knopf" data-aktion="chat-umfang" data-umfang="${wert}" aria-pressed="${umfang === wert}" ${mehr}>${name}</button>`;
+  const modelle = CHAT.modelle || [];
+  const imModell = el.querySelector(".chat-modell")?.matches(":focus");
   el.querySelector(".chat-tab-umfang").innerHTML = `
     <div class="chat-umfang">${aendern ? `<span>Frage ändern</span> <button class="chat-text-knopf" data-aktion="chat-aendern-abbrechen">Abbrechen</button>` : ""}
-      <div class="segment" role="group" aria-label="Worauf sich die Frage bezieht">${wahl(!ganz, `Seite ${seite}`, "")}${wahl(ganz, "Ganzes Dokument", "1", gescannt ? 'disabled title="Gescanntes Dokument: Claude liest es nur seitenweise"' : "")}</div>
-      ${aendern ? "" : CHAT.loeschKnopf(k)}</div>`;
-  el.querySelector("textarea").placeholder = ganz ? "Frage zum ganzen Dokument …" : `Frage zu Seite ${seite} …`;
+      <div class="segment" role="group" aria-label="Worauf sich die Frage bezieht">${wahl("seite", `Seite ${seite}`, 'title="Bild der Seite und Text drumherum"')}${wahl("dokument", "Dokument", gescannt ? 'disabled title="Gescanntes Dokument: Claude liest es nur seitenweise"' : 'title="Text des ganzen Dokuments, dazu das Bild der offenen Seite"')}${wahl("kurs", "Kurs", 'title="Alle Unterlagen des Kurses, dazu das Bild der offenen Seite. Dauert länger"')}</div>
+      ${modelle.length ? `<label class="chat-modell-wahl"><select class="chat-modell" aria-label="Modell" title="${esc(modelle.find((m) => m.id === CHAT.modell)?.info || "")}">${modelle.map((m) => `<option value="${esc(m.id)}" title="${esc(m.info)}" ${m.id === CHAT.modell ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select>${icon("chevron", 12)}</label>` : ""}
+      ${aendern ? "" : CHAT.loeschKnopf(k, true)}</div>`;
+  if (imModell) el.querySelector(".chat-modell")?.focus(); // Tastatur bleibt an der Auswahl
+  el.querySelector("textarea").placeholder = { dokument: "Frage zum ganzen Dokument …", kurs: "Frage zum ganzen Kurs …" }[umfang] || `Frage zu Seite ${seite} …`;
   el.querySelector(".chat-form .pille").disabled = Boolean(CHAT.wartet[k.schluessel]) || !CHAT.daten[k.schluessel]?.verlauf;
 };
 
@@ -261,18 +276,18 @@ CHAT.entwurfSetzen = function (k, text, fokus) {
 
 // ---------- Fragen stellen, ändern, löschen ----------
 
-CHAT.senden = async function (k, text, seite) {
+CHAT.senden = async function (k, text, seite, umfang = "", modell = "") {
   const frage = text.trim();
   if (!k?.schluessel || !frage || CHAT.wartet[k.schluessel]) return;
   const d = CHAT.daten[k.schluessel];
   if (!d?.verlauf) return;
   const aendern = CHAT.aendern[k.schluessel];
   delete CHAT.aendern[k.schluessel];
-  CHAT.wartet[k.schluessel] = { text: frage, seite, ersetzt: aendern?.id };
+  CHAT.wartet[k.schluessel] = { text: frage, seite, umfang, ersetzt: aendern?.id };
   d.fehler = null;
   CHAT.entwurfSetzen(k, aendern?.entwurf || "");
   try {
-    const a = await api("/api/chat", { method: "POST", body: { kurs: k.kurs, pfad: k.pfad, text: frage, seite: seite || null, ersetzt: aendern?.id || "" } });
+    const a = await api("/api/chat", { method: "POST", body: { kurs: k.kurs, pfad: k.pfad, text: frage, seite: seite || null, umfang, modell, ersetzt: aendern?.id || "" } });
     const stelle = aendern ? d.verlauf.findIndex((b) => b.id === aendern.id) : -1;
     if (aendern) d.verlauf = d.verlauf.filter((b) => b.id !== aendern.id);
     d.verlauf.splice(stelle < 0 ? d.verlauf.length : stelle, 0, ...a.beitraege);
@@ -297,9 +312,9 @@ CHAT.aendernStarten = function (id, el) {
   if (!frage || CHAT.wartet[k.schluessel]) return;
   CHAT.entwurfMerken();
   const vorher = CHAT.aendern[k.schluessel];
-  CHAT.aendern[k.schluessel] = { id, seite: frage.seite || null, entwurf: vorher ? vorher.entwurf : CHAT.entwurf[k.schluessel] || "" };
+  CHAT.aendern[k.schluessel] = { id, seite: frage.seite || null, umfang: frage.umfang || (frage.seite ? "seite" : "dokument"), entwurf: vorher ? vorher.entwurf : CHAT.entwurf[k.schluessel] || "" };
   if (CHAT.imReader(k)) {
-    CHAT.tab.ganz = !frage.seite;
+    CHAT.tab.umfang = CHAT.aendern[k.schluessel].umfang;
     if (frage.seite) FEATURES.aktion("reader-seite", { pfad: k.pfad, seite: frage.seite });
   }
   CHAT.entwurfSetzen(k, frage.text, true);
@@ -322,6 +337,20 @@ CHAT.frageLoeschen = async function (id, el) {
     const d = CHAT.daten[k.schluessel];
     d.verlauf = d.verlauf.filter((b) => b.id !== id);
     if (CHAT.aendern[k.schluessel]?.id === id) CHAT.aendernAbbrechen(k);
+  } catch (fehler) {
+    zeigeToast(fehler.message);
+  }
+  CHAT.entwurfMerken();
+  CHAT.neu(k);
+};
+
+// Vorgeschlagene Notiz ins Lernprofil übernehmen (nur auf Klick)
+CHAT.merken = async function (id, el) {
+  const k = CHAT.aktuell(el);
+  try {
+    await api("/api/chat/merken", { method: "POST", body: { kurs: k.kurs, pfad: k.pfad, id } });
+    const b = CHAT.daten[k.schluessel].verlauf.find((x) => x.id === id && x.rolle === "claude");
+    if (b) b.gemerkt = true;
   } catch (fehler) {
     zeigeToast(fehler.message);
   }
@@ -352,8 +381,17 @@ document.addEventListener("submit", (e) => {
   if (!form) return;
   e.preventDefault();
   const text = form.elements.text.value;
-  if (form.dataset.form === "chat-reader") CHAT.senden(CHAT.tab.k, text, CHAT.tab.ganz ? null : CHAT.tab.seite);
-  else CHAT.senden(CHAT.kontext, text, CHAT.aendern[CHAT.kontext?.schluessel]?.seite);
+  if (form.dataset.form === "chat-reader") CHAT.senden(CHAT.tab.k, text, CHAT.tab.seite, CHAT.tab.umfang, CHAT.modelle?.length ? CHAT.modell : "");
+  else {
+    const aendern = CHAT.aendern[CHAT.kontext?.schluessel];
+    CHAT.senden(CHAT.kontext, text, aendern?.seite, aendern?.seite ? aendern.umfang : "");
+  }
+});
+
+document.addEventListener("change", (e) => {
+  if (!e.target.matches?.(".chat-modell")) return;
+  CHAT.modell = e.target.value;
+  e.target.title = CHAT.modelle.find((m) => m.id === CHAT.modell)?.info || "";
 });
 
 document.addEventListener("input", (e) => { // Entwurf des Tabs übersteht Schließen und Tabwechsel
@@ -390,7 +428,8 @@ FEATURES.register({
     "chat-frage-loeschen": (ds, e) => CHAT.frageLoeschen(ds.id, e.target),
     "chat-aendern": (ds, e) => CHAT.aendernStarten(ds.id, e.target),
     "chat-aendern-abbrechen": (ds, e) => CHAT.aendernAbbrechen(CHAT.aktuell(e.target)),
-    "chat-umfang": (ds) => { CHAT.tab.ganz = Boolean(ds.ganz); CHAT.tabZeichnen(); },
+    "chat-umfang": (ds) => { CHAT.tab.umfang = ds.umfang; CHAT.tabZeichnen(); },
+    "chat-merken": (ds, e) => CHAT.merken(ds.id, e.target),
   },
   tour: [{ ziel: "#chat-knopf", text: "Hier fragst du Claude zum gerade geöffneten Kurs oder Dokument." }],
 });
