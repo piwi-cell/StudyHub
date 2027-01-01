@@ -59,6 +59,7 @@ Formeln enthalten nur `<sub>`/`<sup>`, Kernideen nur `<b>` und `<br>`.
 | Datei in der App aus-/einblenden (Tab „Dokumente“) | `PATCH /api/studyhub/ausblenden` `{ pfad, ausgeblendet }`; ausgeblendete Dateien fehlen überall in der App (Dokumente, Lernplan, Tutor, MCP), bleiben aber im Spiegel und im Zielordner. `GET /api/studyhub` liefert sie je Modul unter `ausgeblendet: [{ pfad, name, ordner }]` |
 | Eigene Datei neu einsortieren (Tab „Dokumente“) | `PATCH /api/studyhub/kategorie` `{ pfad, kategorie }`: verschiebt `<Kurs>/Eigene Dateien/…` nach `<Kurs>/Eigene Dateien/<Kategorie>/`, Lernplan-Status und Ausblendung ziehen mit. Erlaubte Kategorien: `GET /api/studyhub` → `kategorien` |
 | „Synchronisieren“ | `POST /api/sync`, dann `GET /api/status` alle 3 s bis `running: false`, danach `/api/studyhub` neu laden. Statuszeile: `sync.letzter`, `sync.running` |
+| Uni-VPN-Stand | `GET /api/vpn/status` → `{ verbunden }` (fragt den Cisco-Client; alle 30 s und beim Zurückkehren ins Fenster, nur wenn `sync.vpn_client`). Verbunden: Startseite zeigt statt des Hinweises „Uni-VPN verbunden“, ein pausierter Abgleich läuft gleich an. Verbinden: `POST /api/vpn/connect` |
 | Dokument öffnen | `POST /api/open` `{ path }` (öffnet in Vorschau) oder `GET /api/file?path=…&t=…` (im Fenster anzeigen) |
 | Zusammenfassung erstellen (Thema) | `POST /api/ai/run` `{ path, task: "thema" }` (ca. 10 s), danach `/api/studyhub` neu laden |
 | „Karten erstellen“ | `POST /api/ai/run` `{ path, task: "flashcards" }`, danach neu laden |

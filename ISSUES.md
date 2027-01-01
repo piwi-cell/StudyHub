@@ -843,7 +843,15 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Offen: echte Handschrift.
 - [ ] Später: eigene PDF-Anzeige, damit die App die Seite beim Scrollen selbst erkennt und Text markierbar ist.
 
-### H82 · Sortierung der Vorlesungen und Übungen nach Nummer
+### H82 · Anzeige „Uni-VPN verbunden“
+**Branch:** `claude/project-thread-y3g6b3` · Wunsch Michael 30.12. (baut auf H72 auf)
+
+- [x] Steht der Uni-VPN, verschwindet der Hinweis „Außerhalb des Campusnetzes …“ auf der Startseite; stattdessen steht dort „Uni-VPN verbunden“.
+- [x] Verbinden oder Trennen im Cisco-Client erscheint ohne Neuladen (beim Zurückkehren ins Fenster, sonst nach höchstens 30 Sekunden).
+- [x] Ein pausierter Abgleich läuft nach dem Verbinden gleich an; Einstellungen › Uni-VPN zeigt „Verbunden“ statt des Knopfs.
+- [ ] Am Mac mit dem echten Client ansehen.
+
+### H83 · Sortierung der Vorlesungen und Übungen nach Nummer
 **Branch:** `claude/project-thread-vtwbn5` · Wunsch Michael 30.12. (Themenbaum „Sortierung“)
 
 - [x] Nummern auch ohne Stichwort erkennen („MAN 301_2026_04_…“, „Ex 01“, „3 - Titel“); Kursnummer, Jahr und Datum zählen nicht.
