@@ -40,6 +40,7 @@ import ecoreps.jobs  # noqa: E402
 import ecoreps.store  # noqa: E402
 import events  # noqa: E402
 import features  # noqa: E402
+import feedback  # noqa: E402
 import goodnotes  # noqa: E402
 import ilias_vpn  # noqa: E402
 import integrations  # noqa: E402
@@ -189,6 +190,28 @@ def app_update(kind: str, build: str = "") -> dict:
         return {"enabled": False}
     app_updates.busy = lambda: sync_running() or ecoreps.jobs.running()
     return app_updates.action(kind, build)
+
+
+class Feedback(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    contact: str = Field(default="", max_length=200)
+
+
+@app.post("/api/feedback", dependencies=[api])
+def send_feedback(body: Feedback) -> dict:
+    if not body.text.strip():
+        raise HTTPException(400, "Die Nachricht ist leer")
+    if DEMO:
+        raise HTTPException(400, "Im Demo-Modus wird nichts gesendet")
+    try:
+        feedback.send(body.text.strip(), body.contact.strip(), app_version())
+    except feedback.FeedbackError as error:
+        raise HTTPException(502, str(error)) from None
+    return {"ok": True}
+
+
+def app_version() -> str:
+    return app_updates.state()["version"] if app_updates.installed() else VERSION
 
 
 def sync_running() -> bool:
@@ -619,7 +642,7 @@ def settings() -> dict:
         "remarkable": integrations.remarkable_status(),
         "demo": DEMO,
         "data_dir": str(APP_DIR),
-        "version": app_updates.state()["version"] if app_updates.installed() else VERSION,
+        "version": app_version(),
         "build_id": BUILD_ID,
         "code_dir": str(ROOT),
         "folder_suggestions": folder_suggestions(),

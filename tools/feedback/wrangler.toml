@@ -1,0 +1,14 @@
+# Eigener kleiner Dienst für Feedback aus der App. Einrichtung: docs/feedback.md
+name = "studyhub-feedback"
+main = "worker.mjs"
+compatibility_date = "2026-12-01"
+workers_dev = true
+preview_urls = false
+
+[observability]
+enabled = false
+
+[[d1_databases]]
+binding = "DB"
+database_name = "studyhub-feedback"
+database_id = "0745dc49-281a-4c89-8d8a-cee943debea6"

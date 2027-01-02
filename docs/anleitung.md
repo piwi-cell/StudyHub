@@ -106,6 +106,10 @@ wenn ein Bereich voll ist und wenn dort wieder Platz ist. Der Bot antwortet, sol
 - **reMarkable**: per USB (Webinterface am Tablet einschalten) oder über die reMarkable-App für macOS.
 - **GoodNotes**: neue PDFs automatisch importieren (Goodnotes für Mac ab macOS 15.7).
 
+### Feedback
+Fehlt dir etwas oder läuft etwas nicht? Der Knopf oben rechts (auch unter Einstellungen › Über die App) schickt
+deine Nachricht an den Entwickler. Eine Antwort bekommst du nur, wenn du einen Kontakt dazuschreibst.
+
 ## KI mit dem Claude-Abo (ohne API-Key)
 
 Standard ist **Claude (Abo)**: StudyHub nutzt dafür Claude Code im Hintergrund (headless) mit deinem
@@ -135,6 +139,7 @@ beim ersten Mal selbst in Markdown. Die PDFs bleiben für dich unverändert.
 | Gemma über Ollama | Bleibt komplett auf dem Mac |
 | Claude (Abo) | Nur wenn du eine KI-Funktion nutzt: die Markdown-Fassung der Unterlagen an Anthropic, bei Fragen im Reader auch die aufgeschlagene Seite als Bild, wie bei jedem Claude-Chat |
 | Telegram, reMarkable | Nur was du selbst schickst bzw. was der Bot auf deine Befehle antwortet |
+| Feedback | Nur wenn du es abschickst: deine Nachricht, ein freiwilliger Kontakt und die App-Version an den Entwickler (Dienst bei Cloudflare) |
 
 Die App öffnet keinen Zugang von außen: Ihr Server hört nur auf dem eigenen Mac (`127.0.0.1`). Was ein
 KI-Anbieter mit den Inhalten macht, regeln seine Nutzungsbedingungen. Lade nur Material hoch, das du

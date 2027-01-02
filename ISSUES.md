@@ -877,6 +877,7 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 **Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 30.12., Ansatz freigegeben 01.01.
 
 - [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
+- [x] Sachlich Richtiges, das nicht im Material steht, erscheint als „Passt, steht nicht im Material“ statt unter „Falsch“ und senkt das Urteil nicht (Michael 02.01.).
 - [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
 - [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
 - [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.
@@ -886,7 +887,17 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
 
-### H85 · Folien werden beim schnellen Blättern weiß
+### H85 · Feedback aus der App
+**Branch:** `claude/project-thread-yhva9z` · Wunsch Michael 02.01.
+
+- [x] Knopf „Feedback geben“ oben rechts und unter Einstellungen › Über die App; ein nicht gesendeter Entwurf bleibt erhalten.
+- [x] Gesendet werden nur Nachricht, freiwilliger Kontakt und App-Version, und nur auf Klick. Im Demo-Modus nichts.
+- [x] Eigener Dienst (`tools/feedback`) mit passwortgeschützter Ansicht, ohne Kennung und IP-Adressen.
+- [x] Dienst eingerichtet, Datenschutzseite ergänzt, echt gegen den Dienst gesendet (02.01.).
+- [ ] Offen: den Knopf in der installierten App ansehen.
+- Nicht enthalten: Zählung der Nutzer (zurückgestellt).
+
+### H88 · Folien werden beim schnellen Blättern weiß
 **Branch:** `claude/project-thread-auulbu` · Fehlermeldung Michael 01.01. (Themenbaum „Fehler bei Vorschau“)
 
 - [x] Gehaltene Pfeiltaste im Reader lädt nicht mehr je Seite einen neuen PDF-Rahmen; es lädt immer nur einer, danach die zuletzt gewählte Seite.

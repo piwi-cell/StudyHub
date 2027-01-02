@@ -1,4 +1,4 @@
-// Blättern im Reader: gehaltene Pfeiltaste darf nicht je Seite einen eigenen PDF-Rahmen laden (H85, Folien wurden weiß)
+// Blättern im Reader: gehaltene Pfeiltaste darf nicht je Seite einen eigenen PDF-Rahmen laden (H88, Folien wurden weiß)
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const vm = require("node:vm");

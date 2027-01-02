@@ -300,7 +300,9 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}
       ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
-        '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}`);
+        '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}
+      ${zeile("Feedback", "Sag dem Entwickler, was dir fehlt oder nicht läuft",
+        '<button class="knopf-hell" data-feedback-start>Feedback geben</button>')}`);
 
     return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}${protokollKarte()}</div>`;
   });

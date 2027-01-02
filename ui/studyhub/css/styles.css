@@ -2445,3 +2445,19 @@ details:not(.ecoreps-videos)[open] > summary::before { transform: rotate(45deg);
 .pool-automatik { margin-top: 12px; text-align: left; }
 .pool-zusage { display: flex; align-items: baseline; gap: 10px; }
 .pool-code { font-size: var(--gr-titel); letter-spacing: .06em; user-select: all; }
+
+/* Feedback-Fenster */
+#feedback {
+  margin: auto; padding: 26px; width: min(520px, 94vw); max-height: 90vh; overflow: auto;
+  border: var(--glas-kante); border-radius: 24px; color: var(--ink); background: var(--canvas);
+}
+#feedback::backdrop { background: rgba(0, 0, 0, .38); }
+#feedback h2 { margin: 0 0 8px; font-size: 24px; }
+#feedback p { line-height: 1.5; color: var(--body); margin: 0 0 12px; }
+#feedback form { display: flex; flex-direction: column; gap: 10px; }
+#feedback .tutor-feld { flex: none; width: 100%; box-sizing: border-box; }
+#feedback textarea { resize: vertical; }
+#feedback p.klein { margin: 0; }
+#feedback .feedback-fehler { color: var(--warn-text); }
+#feedback .feedback-fehler:empty { display: none; }
+@media (max-width: 600px) { #feedback-knopf { display: none; } } /* Handybreite: nur noch unter Einstellungen */
