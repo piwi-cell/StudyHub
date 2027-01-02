@@ -887,7 +887,7 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
 
-### H85 · Lernkontext: eine Kontextschicht für alle Nutzer
+### H87 · Lernkontext: eine Kontextschicht für alle Nutzer
 **Branch:** `claude/project-thread-j26k4x` · Wunsch Michael 01.01., Bau freigegeben 02.01. (ohne Vergleichstest) · `docs/lernkontext.md`
 
 - [x] Arbeitsregeln und Auswahl je Aufgabe an einer Stelle; die Bewertung bekommt nie Angaben oder Lernstand.
