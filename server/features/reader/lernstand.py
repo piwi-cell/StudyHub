@@ -20,7 +20,7 @@ from uuid import uuid4
 
 import core
 import lernfragen
-from features.reader import importer, learning, sessions
+from features.reader import importer, learning, logic, sessions
 
 FILE = "lernstand.json"
 MAX_HINTS = 200  # je Kurs; die ältesten fallen heraus
@@ -29,6 +29,9 @@ UNASSIGNED = "ohne Zuordnung"
 REPEAT = ("sinnvoll", "nicht_noetig")  # Einschätzung von Claude beim Eintragen einer Frage
 DAILY_LIMIT = 3  # höchstens so viele Themen zum Auffrischen auf einmal
 VERDICTS = ("richtig", "teilweise", "falsch", "offen")
+CONFIDENCE = ("sicher", "unsicher", "geraten")  # freiwillige Angabe beim Üben
+QUESTION_CHARS = 200
+RECENT = 6  # so viele letzte Antworten je Thema bestimmen die Einschätzung (Startwert)
 
 
 def norm(text: str) -> str:
@@ -103,10 +106,11 @@ def mark_known(folder: Path, course: str, topic: str, discard: bool = False) -> 
     return {"ok": True}
 
 
-def record_results(folder: Path, course: str, items: list[dict]) -> None:
-    """Bewertete Antworten außerhalb der Probeklausur: items [{frage, urteil, thema?, quelle?}] → belegt."""
+def record_results(folder: Path, course: str, items: list[dict]) -> list[str]:
+    """Bewertete Antworten außerhalb der Probeklausur: items [{frage, urteil, thema?, fehler?, fehlerart?, sicherheit?,
+    hilfe?}] → belegt. Liefert je Eintrag die Kennung für `correct` („ereignis:…“)."""
     if not items:
-        return
+        return []
     path = folder / learning.FILE
     rows = []
     batch = []  # Themen aus dieser Meldung gelten schon für die folgenden Aufgaben derselben Meldung
@@ -117,14 +121,14 @@ def record_results(folder: Path, course: str, items: list[dict]) -> None:
         if topic and topic not in batch:
             batch.append(topic)
         rows.append({"zeit": time(), "aufgabe": None, "revision": None, "themen": [topic] if topic else [],
-                     "urteil": item["urteil"], "geraten": False, "fehlerart": None, "zuordnung": how,
-                     "frage": str(item.get("frage") or "")[:200],
+                     "urteil": item["urteil"], "geraten": item.get("sicherheit") == "geraten", "zuordnung": how,
+                     **_observed(item), "frage": str(item.get("frage") or "").strip()[:QUESTION_CHARS],
                      "herkunft": item.get("herkunft", "claude")})
     with core.locked(path):
         data = core.load_json(path, {})
         events = data.setdefault(course, {})
-        for row in rows:
-            events[f"ext-{uuid4().hex[:12]}"] = row
+        keys = [f"ext-{uuid4().hex[:12]}" for _ in rows]
+        events.update(zip(keys, rows, strict=True))
         core.save_json(path, data)
     graded = [(r["themen"][0], r["urteil"]) for r in rows if r["themen"] and r["urteil"] != "offen"]
     if graded:  # eine bewertete Antwort zählt als Auffrischen des Themas
@@ -134,18 +138,31 @@ def record_results(folder: Path, course: str, items: list[dict]) -> None:
             for topic, verdict in graded:
                 _advance(_recall(state_data, course), topic, verdict == "richtig")
             core.save_json(file, state_data)
+    return [f"ereignis:{key}" for key in keys]
+
+
+def _observed(item: dict) -> dict:
+    """Was die Antwort über den Fehler zeigt. Fehler und Fehlerart nur bei falsch und teilweise."""
+    wrong = item["urteil"] in ("falsch", "teilweise")
+    text = " ".join(str(item.get("fehler") or "").split())[:300] if wrong else ""
+    return {"fehlerart": item.get("fehlerart") if wrong and item.get("fehlerart") in learning.KINDS else None,
+            **({"fehler": text} if text else {}),
+            **({"sicherheit": item["sicherheit"]} if item.get("sicherheit") in CONFIDENCE else {}),
+            **({"hilfe": True} if item.get("hilfe") else {})}
 
 
 def record_question(folder: Path, course: str, question: str, topic: str = "", difficulty: str = "",
                     path: str = "", page: int | None = None, repeat: str = "", reason: str = "",
-                    guessed: bool = False) -> dict:
-    """Eine normale Frage aus dem Chat: Hinweis (vermutet), kein Beleg für Können oder Nichtkönnen."""
+                    guessed: bool = False, task: str = "") -> dict:
+    """Eine normale Frage aus dem Chat: Hinweis (vermutet), kein Beleg für Können oder Nichtkönnen. `task`: Aufgabe, zu
+    der nachgefragt wurde; „Was heißt das?“ sagt allein nichts."""
     thema, how = resolve(folder, course, topic, f"{question} {difficulty}")
     if guessed and thema:  # Thema von der KI nebenbei gewählt: prüfbar unter „vermutete Zuordnungen“
         how = "vermutet"
     hint = {"id": uuid4().hex[:12], "zeit": time(), "frage": str(question)[:300], "thema": thema, "zuordnung": how,
             "schwierigkeit": str(difficulty)[:300], "pfad": path[:300], "seite": page,
-            "wiederholung": repeat if repeat in REPEAT else "", "grund": str(reason)[:200]}
+            "wiederholung": repeat if repeat in REPEAT else "", "grund": str(reason)[:200],
+            **({"aufgabe": str(task)[:QUESTION_CHARS]} if task else {})}
     file = folder / FILE
     with core.locked(file):
         data = core.load_json(file, {})
@@ -184,6 +201,17 @@ def forget_question(folder: Path, course: str, ident: str) -> None:
         core.save_json(file, data)
 
 
+def _answers(folder: Path, course: str) -> dict[str, list[dict]]:
+    """Thema → bewertete Antworten (ohne „offen“), älteste zuerst."""
+    found: dict[str, list[dict]] = {}
+    events = core.load_json(folder / learning.FILE, {}).get(course, {}).values()
+    for event in sorted(events, key=lambda e: e["zeit"]):
+        if event["urteil"] != "offen":
+            for topic in event["themen"] or [UNASSIGNED]:
+                found.setdefault(topic, []).append(event)
+    return found
+
+
 def _topic_rows(folder: Path, course: str) -> dict:
     stats = learning.summary(folder, course)["themen"]
     rows = {}
@@ -193,17 +221,21 @@ def _topic_rows(folder: Path, course: str) -> dict:
                        "belegt": {v: (s["urteile"].get(v, 0) if s else 0) for v in VERDICTS},
                        "geraten": s["geraten"] if s else 0, "vermutet": s["vermutet"] if s else 0, "fragen": 0,
                        "zuletzt_gefragt": None}
+    answers = _answers(folder, course)
     for hint in _hints(folder, course):
         row = rows[hint["thema"] if hint["thema"] in rows else UNASSIGNED]
         row["fragen"] += 1
         row["zuletzt_gefragt"] = max(row["zuletzt_gefragt"] or 0, hint["zeit"])
     for row in rows.values():
-        b = row["belegt"]
-        wrong = b["falsch"] + b["teilweise"]
-        n = wrong + b["richtig"]
-        if n >= 2 and wrong > b["richtig"]:
+        done = answers.get(row["id"], [])
+        last = done[-RECENT:]  # der heutige Stand, nicht die Summe seit Semesterbeginn
+        row["zuletzt"] = done[-1]["zeit"] if done else None
+        row["mit_hilfe"] = sum(1 for e in done if e.get("hilfe"))
+        right, n = sum(1 for e in last if e["urteil"] == "richtig"), len(last)
+        alone = not any(e["geraten"] or e.get("hilfe") for e in last)
+        if n >= 2 and n - right > right:
             row["einschaetzung"] = "Schwierigkeiten"
-        elif n >= 3 and b["richtig"] >= 2 * wrong and not row["geraten"]:
+        elif n >= 3 and right >= 2 * (n - right) and alone:
             row["einschaetzung"] = "sicher"
         elif n == 1:
             row["einschaetzung"] = "erst ein Ergebnis"
@@ -216,31 +248,46 @@ def _topic_rows(folder: Path, course: str) -> dict:
     return rows
 
 
-OVERVIEW_TOPICS = 20
+ORDER = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "neu nachgefragt": 3, "sicher": 4, "offen": 5}
 
 
-def overview(folder: Path, course: str) -> str:
-    """Knapp für die Chats: nur Themen mit Daten, Schwierigkeiten zuerst, dazu was zuletzt unklar war."""
-    order = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "neu nachgefragt": 3, "sicher": 4}
-    rows = [r for r in _topic_rows(folder, course).values()
-            if r["id"] != UNASSIGNED and (r["fragen"] or any(r["belegt"].values()))]
-    rows.sort(key=lambda r: (order.get(r["einschaetzung"], 9), r["name"]))
-    unclear = {h["thema"]: h["schwierigkeit"] for h in _hints(folder, course) if h["schwierigkeit"]}
-    lines = []
-    for row in rows[:OVERVIEW_TOPICS]:
-        parts = [f"{row['belegt'][v]}× {v}" for v in VERDICTS if row["belegt"][v]]
-        if row["fragen"]:
-            parts.append(f"{row['fragen']}× nachgefragt")
-        note = f"; zuletzt unklar: {unclear[row['id']][:150]}" if row["id"] in unclear else ""
-        lines.append(f"- {row['name']}: {row['einschaetzung']} ({', '.join(parts)}{note})")
-    return "\n".join(lines)
+def _open_errors(folder: Path, course: str) -> dict[str, list[dict]]:
+    """Thema → konkrete Fehler, neueste zuerst. Offen ist, was noch offen auf der Fehlerliste steht: Zweimal richtig
+    wiederholt oder dort entfernt heißt, der Fehler geht nicht mehr an die KI."""
+    open_ones = {e["frage"].strip()[:QUESTION_CHARS] for e in logic.mistakes(folder, course=course, only_open=True)}
+    found: dict[str, dict[str, dict]] = {}
+    events = core.load_json(folder / learning.FILE, {}).get(course, {}).values()
+    for event in sorted(events, key=lambda e: e["zeit"]):
+        question = event.get("frage") or ""
+        if event.get("fehler") and event["themen"] and question in open_ones:  # je Frage zählt der letzte Fehler
+            found.setdefault(event["themen"][0], {})[question] = {
+                "text": event["fehler"], "art": event["fehlerart"] or "", "zeit": event["zeit"],
+                "sicher": event.get("sicherheit") == "sicher"}
+    return {topic: sorted(rows.values(), key=lambda e: -e["zeit"]) for topic, rows in found.items()}
+
+
+def facts(folder: Path, course: str) -> list[dict]:
+    """Themen mit Daten für lernkontext.py, Schwierigkeiten zuerst: [{thema, einschaetzung, richtig, gesamt, geraten,
+    mit_hilfe, vermutet, zuletzt, fehler, unklar, unklar_zeit}]."""
+    errors = _open_errors(folder, course)
+    unclear = {h["thema"]: h for h in _hints(folder, course) if h["schwierigkeit"]}
+    rows = []
+    for row in _topic_rows(folder, course).values():
+        total = sum(row["belegt"][v] for v in VERDICTS if v != "offen")
+        if row["id"] == UNASSIGNED or not (total or row["fragen"]):
+            continue
+        hint = unclear.get(row["id"], {})
+        rows.append({"thema": row["name"], "einschaetzung": row["einschaetzung"], "richtig": row["belegt"]["richtig"],
+                     "gesamt": total, **{k: row[k] for k in ("geraten", "mit_hilfe", "vermutet", "zuletzt")},
+                     "fehler": errors.get(row["id"], []), "unklar": hint.get("schwierigkeit", ""),
+                     "unklar_zeit": hint.get("zeit")})
+    return sorted(rows, key=lambda r: (ORDER[r["einschaetzung"]], -(r["zuletzt"] or 0), r["thema"]))
 
 
 def state(folder: Path, course: str) -> dict:
     rows = [r for r in _topic_rows(folder, course).values()
             if r["id"] != UNASSIGNED or r["fragen"] or any(r["belegt"].values())]
-    order = {"Schwierigkeiten": 0, "gemischt": 1, "erst ein Ergebnis": 2, "neu nachgefragt": 3, "sicher": 4, "offen": 5}
-    rows.sort(key=lambda r: (order[r["einschaetzung"]], r["id"] == UNASSIGNED, r["name"]))
+    rows.sort(key=lambda r: (ORDER[r["einschaetzung"]], r["id"] == UNASSIGNED, r["name"]))
     events = core.load_json(folder / learning.FILE, {}).get(course, {})
     check = [{"id": f"ereignis:{k}", "art": "Antwort", "text": e.get("frage") or "", "thema": (e["themen"] or [""])[0],
               "zeit": e["zeit"]} for k, e in events.items() if e.get("zuordnung") == "vermutet"]
@@ -263,7 +310,7 @@ def markdown(data: dict, hints: list[dict]) -> str:
              "Belegt = bewertete Antworten. Nachgefragt = Fragen im Chat: Zeichen von Neugier, kein Beleg für "
              "Können oder Nichtkönnen. "
              "„(Zuordnung vermutet)“ = Thema aus dem Text abgeleitet."]
-    for row in data["themen"]:
+    for row in [r for r in data["themen"] if r["einschaetzung"] != "offen" or any(r["belegt"].values())]:
         b = row["belegt"]
         parts = []
         if any(b.values()):
@@ -277,9 +324,13 @@ def markdown(data: dict, hints: list[dict]) -> str:
         lines.append(f"- **{row['name']}** – {row['einschaetzung']}{detail}{flag}")
         for hint in [h for h in hints if (h["thema"] or UNASSIGNED) == row["id"] and h["schwierigkeit"]][-2:]:
             lines.append(f"  - Zuletzt nachgefragt, noch unklar: {hint['schwierigkeit']} "
-                         f"(Frage: {hint['frage'][:100]})")
+                         f"(Frage: {hint['frage'][:100]}"
+                         + (f"; zur Aufgabe: {hint['aufgabe'][:150]}" if hint.get("aufgabe") else "") + ")")
     if len(lines) == 3:
         lines.append("- Noch keine Daten.")
+    elif blank := len(data["alle_themen"]) - sum(1 for r in data["themen"] if r["einschaetzung"] != "offen"
+                                                 and r["id"] != UNASSIGNED):
+        lines.append(f"- Noch ohne Daten: {blank} weitere Themen")
     if data["auffrischen"]:
         lines += ["", "Zum Auffrischen vorgeschlagen (freiwillig; kurze Selbsttest-Frage, erst die Antwort "
                       "zählt als Ergebnis):"]
@@ -315,6 +366,12 @@ def correct(folder: Path, course: str, ident: str, topic: str) -> dict:
     return {"ok": True}
 
 
+def assigned(folder: Path, course: str) -> dict[str, dict]:
+    """Kennung einer bewerteten Antwort → aktuelles {thema, zuordnung} (für die Anzeige an der Bewertung)."""
+    return {f"ereignis:{key}": {"thema": (e["themen"] or [""])[0], "zuordnung": e.get("zuordnung", "")}
+            for key, e in core.load_json(folder / learning.FILE, {}).get(course, {}).items()}
+
+
 def courses(folder: Path) -> list[str]:
     names = set(core.load_json(folder / learning.FILE, {})) | set(core.load_json(folder / FILE, {}))
     return sorted(names)
@@ -325,15 +382,15 @@ def register() -> None:
     folder = core.APP_DIR / "reader"
 
     def record(course: str, question: str, topic: str, path: str, page: int | None, repeat: bool,
-               unclear: str = "") -> str:
+               unclear: str = "", task: str = "") -> str:
         return record_question(folder, course, question, topic, unclear, path=path, page=page,
-                               repeat="sinnvoll" if repeat else "", guessed=True)["id"]
+                               repeat="sinnvoll" if repeat else "", guessed=True, task=task)["id"]
 
     lernfragen.register(lernfragen.Keeper(
         active=lambda: bool(core.load_config().get("features", {}).get("reader", {}).get("enabled")),
         topics=lambda course: known_topics(folder, course), record=record,
         forget=lambda course, ident: forget_question(folder, course, ident),
-        overview=lambda course: overview(folder, course)))
+        facts=lambda course: facts(folder, course)))
 
 
 def rename_course(folder: Path, old: str, new: str) -> None:

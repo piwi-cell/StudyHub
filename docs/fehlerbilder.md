@@ -421,4 +421,6 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
 - **„Dieses Dokument ist gescannt …“:** „Ganzes Dokument“ braucht eine Textfassung. Fragen zu einer einzelnen Seite gehen trotzdem, außer mit
   Gemma (liest keine Bilder).
 - **„Ohne Bild der Seite beantwortet“:** Die Seite ließ sich nicht als Bild erzeugen; Formeln und Grafiken können in der Antwort fehlen.
-- **Falsches Thema im Lernstand:** Die Zuordnung ist vermutet und unter „Meine Fehler“ › Lernstand änderbar.
+- **Falsches Thema im Lernstand:** Die Zuordnung ist vermutet und direkt unter der Bewertung oder unter „Meine Fehler“ › Lernstand änderbar.
+- **KI richtet sich nicht nach meinem Stand:** Einstellungen › „Was die KI über dich weiß“ › „Was wirklich mitgeht“ zeigt den Text. Leer heißt: keine
+  bewerteten Antworten mit Thema, keine Angaben, oder der Schalter ist aus. Die Bewertung bekommt absichtlich nichts davon.

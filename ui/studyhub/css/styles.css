@@ -1727,6 +1727,14 @@ a.avatar { display: grid; place-items: center; text-decoration: none; }
 .einst-form .tutor-feld { flex: 1; min-width: 160px; max-width: 100%; }
 .einst-form .eco-konto-titel { flex-basis: 100%; }
 .einst-form-zugang .pille { min-height: 40px; }
+.einst-form-spalte { flex-direction: column; flex-wrap: nowrap; }
+.einst-form-spalte label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--muted); }
+.einst-form-spalte textarea { min-height: 64px; resize: vertical; line-height: 1.4; }
+.einst-form-spalte .pille { align-self: flex-start; }
+.lernkontext-vorschau .einst-titel { margin: 12px 0 0; }
+.einst-karte:has(.lernkontext-vorschau) { scroll-margin-top: 80px; }
+.lernkontext-text { margin: 6px 0 12px; padding: 10px 12px; border-radius: var(--r-10); background: rgba(var(--tint), .05); color: var(--body);
+  font-size: 12.5px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
 .einst-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .einst-unter {
   display: flex;
@@ -2221,6 +2229,10 @@ details:not(.ecoreps-videos)[open] > summary::before { transform: rotate(45deg);
 .reader-urteil.urteil-falsch { background: var(--warn-bg); color: var(--warn-text); }
 .reader-urteil details { margin-top: 4px; }
 .reader-urteil p { margin: 4px 0 0; }
+.reader-sicherheit { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 4px; font-size: 12px; color: var(--muted); }
+.reader-sicherheit .chip[aria-pressed="true"] { background: var(--gruen-hell); color: var(--gruen-dunkel); }
+.reader-thema { display: flex; align-items: center; gap: 6px; margin-top: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.reader-thema .eingabe { flex: 1; min-width: 0; min-height: 30px; padding: 4px 8px; font-size: 12.5px; }
 .reader-nachfrage { display: flex; flex-direction: column; gap: 8px; margin-top: 6px; font-size: 14px; }
 .reader-nachfrage > .knopf-hell { align-self: flex-start; }
 .reader-nachfrage .chat-beitrag { max-width: 96%; }

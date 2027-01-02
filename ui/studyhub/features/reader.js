@@ -26,6 +26,7 @@ const READER = {
   wartet: "", // "fragen" | "altklausur" | "bewerten", solange die KI arbeitet
   fehler: "",
   importVon: "", importBis: "", importMeldung: "", importOffen: false, // PDF-Einstieg (Aufgaben aus dieser PDF)
+  themen: [], // Themenliste des Kurses, zum Ändern der Zuordnung unter einer Bewertung
   nachfragen: {}, // Mini-Chat unter einer Bewertung, je Aufgabe: { offen, text, wartet (gesendete Frage), fehler }
 };
 
@@ -196,8 +197,10 @@ READER.rundeZeichnen = function (r) {
         <textarea class="eingabe" rows="${r.art === "altklausur" ? 6 : 3}" data-reader-runde="${esc(r.id)}" data-reader-antwort="${i}"
           aria-label="Antwort zu Frage ${i + 1}" placeholder="Deine Antwort …"
           ${READER.wartet || b ? "disabled" : ""}>${esc(r.antworten?.[i] || "")}</textarea>
+        ${b ? "" : READER.sicherheitWahl(r, i)}
         ${urteil ? `<div class="reader-urteil urteil-${esc(urteil.urteil)}">${READER.rueckmeldung(urteil)}
           <details><summary>Musterantwort</summary><p>${esc(urteil.musterantwort)}</p></details></div>
+          ${READER.themaZeile(r, i, urteil)}
           ${READER.nachfrageBlock(r, i)}` : ""}
       </li>`;
   }).join("");
@@ -214,6 +217,50 @@ READER.rundeZeichnen = function (r) {
         ? `<p class="reader-ergebnis">${b.richtig} von ${b.gesamt} richtig</p>`
         : `<button class="pille" data-aktion="reader-pruefen" data-runde="${esc(r.id)}" ${READER.wartet ? "disabled" : ""}>Antworten prüfen</button>`}
     </section>`;
+};
+
+// Freiwillig: Wie sicher war die Antwort? Ein zweiter Klick nimmt die Angabe zurück. Nur der Lernstand nutzt sie.
+READER.sicherheitWahl = (r, i) => `
+  <div class="reader-sicherheit" role="group" aria-label="Wie sicher bist du bei Frage ${i + 1}? (freiwillig)">
+    <span>Wie sicher?</span>${[["sicher", "Sicher"], ["unsicher", "Unsicher"], ["geraten", "Geraten"]].map(([wert, name]) => `
+    <button type="button" class="chip chip-klein" data-aktion="reader-sicher" data-runde="${esc(r.id)}" data-nr="${i}" data-wert="${wert}"
+      aria-pressed="${r.sicherheit?.[i] === wert}" ${READER.wartet ? "disabled" : ""}>${name}</button>`).join("")}
+  </div>`;
+
+READER.sicherSetzen = function (knopf) {
+  const { runde, nr, wert } = knopf.dataset;
+  const r = READER.runden.find((x) => x.id === runde);
+  if (!r || r.bewertung) return;
+  r.sicherheit = r.fragen.map((_, i) => r.sicherheit?.[i] || "");
+  r.sicherheit[nr] = r.sicherheit[nr] === wert ? "" : wert;
+  knopf.parentElement.querySelectorAll("button").forEach((k) => k.setAttribute("aria-pressed", String(k.dataset.wert === r.sicherheit[nr])));
+  entwurfRunde = runde;
+  READER.entwurfSenden();
+};
+
+// Thema, unter dem die Antwort im Lernstand zählt. Die KI wählt es, deshalb ist es hier direkt änderbar (auch neu benennbar).
+READER.themaZeile = function (r, i, urteil) {
+  if (!urteil.ereignis) return ""; // ältere Runden und Übungen aus Claude: ändern unter „Meine Fehler“
+  const art = urteil.fehlerart && urteil.fehlerart !== "Unklar" ? ` · ${esc(urteil.fehlerart)}` : "";
+  return `<label class="reader-thema">Thema${urteil.zuordnung === "vermutet" ? " (vermutet)" : ""}
+    <input class="eingabe" list="reader-themen" maxlength="80" value="${esc(urteil.thema || "")}" placeholder="ohne Zuordnung"
+      data-reader-thema="${esc(urteil.ereignis)}" data-runde="${esc(r.id)}" data-nr="${i}" title="Ändern und Enter drücken">${art}</label>`;
+};
+
+READER.themaSetzen = async function (feld) {
+  const urteil = READER.runden.find((x) => x.id === feld.dataset.runde)?.bewertung?.bewertung[feld.dataset.nr];
+  const thema = feld.value.trim();
+  if (!urteil || thema === (urteil.thema || "")) return;
+  try {
+    await api("/api/reader/lernstand", { method: "PATCH", body: { kurs: READER.pfad.split("/")[0], id: feld.dataset.readerThema, thema } });
+    Object.assign(urteil, { thema, zuordnung: "bestaetigt" });
+    if (thema && !READER.themen.includes(thema)) READER.themen.push(thema);
+    zeigeToast(thema ? `Zählt jetzt zu „${thema}“` : "Ohne Zuordnung");
+    feld.parentElement.firstChild.textContent = "Thema "; // nicht mehr vermutet; ohne Neuzeichnen bleiben Klappen offen
+  } catch (fehler) {
+    feld.value = urteil.thema || "";
+    zeigeToast(fehler.message);
+  }
 };
 
 // Gegliederte Rückmeldung (Stimmt, Passt ohne Beleg, Fehlt, Falsch); ältere Runden haben nur den einen Text
@@ -401,6 +448,7 @@ READER.uebenZeichnen = function (platz) {
     </details>
     ${READER.wartet ? `<p class="chat-wartet" role="status">${icon("funken", 16)} ${wartetText}</p>` : ""}
     ${READER.fehler ? `<p class="reader-fehler" role="alert">${esc(READER.fehler)}</p>` : ""}
+    <datalist id="reader-themen">${READER.themen.map((t) => `<option value="${esc(t)}">`).join("")}</datalist>
     ${neu.length ? READER.rundeZeichnen(neu[0]) : ""}
     ${READER.fehlerlisteZeichnen()}
     ${aelter.length ? `<details class="reader-frueher"><summary>Frühere Runden (${aelter.length})</summary>${aelter.map((r) => READER.rundeZeichnen(r)).join("")}</details>` : ""}`;
@@ -437,6 +485,7 @@ READER.uebernehmen = function (antwort) {
   READER.runden = antwort.runden;
   READER.stand = antwort.stand;
   READER.fehlerliste = antwort.fehler || [];
+  READER.themen = antwort.themen || [];
 };
 
 // Neue Runde: Fragen oder Altklausuraufgabe zur aktuellen Seite
@@ -514,7 +563,7 @@ READER.pruefen = async function (id) {
   }
   Object.assign(READER, { wartet: "bewerten", fehler: "" });
   READER.leisteZeichnen();
-  if (!await READER.anfragen("/api/reader/bewerten", { method: "POST", body: { pfad: READER.pfad, runde: id, antworten: runde.antworten } })) return;
+  if (!await READER.anfragen("/api/reader/bewerten", { method: "POST", body: { pfad: READER.pfad, runde: id, antworten: runde.antworten, sicherheit: runde.sicherheit || [] } })) return;
   READER.wartet = "";
   READER.leisteZeichnen();
 };
@@ -546,7 +595,7 @@ READER.entwurfSenden = function () {
   READER.antwortenLesen();
   const r = READER.runden.find((x) => x.id === id);
   if (r && !r.bewertung) {
-    const body = { pfad: READER.pfad, runde: r.id, antworten: [...r.antworten] };
+    const body = { pfad: READER.pfad, runde: r.id, antworten: [...r.antworten], sicherheit: r.sicherheit || [] };
     entwurfLaeuft = entwurfLaeuft.then(() => api("/api/reader/runde", { method: "PATCH", body })).catch(() => {});
   }
   return entwurfLaeuft;
@@ -572,6 +621,7 @@ document.addEventListener("fullscreenchange", () => { if (READER.offen && READER
 document.addEventListener("change", (e) => {
   if (e.target.id === "reader-seitenfeld") READER.seiteSetzen(e.target.value);
   else if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfSenden();
+  else if (e.target.dataset?.readerThema !== undefined) READER.themaSetzen(e.target);
 });
 document.addEventListener("input", (e) => {
   if (e.target.dataset?.readerAntwort !== undefined) READER.entwurfPlanen(e.target);
@@ -666,7 +716,8 @@ FEHLER.lernstandKarte = function (k) {
         <button class="knopf-hell" data-aktion="lernstand-gekonnt" data-verwerfen="1" data-kurs="${esc(k.kurs)}" data-thema="${esc(a.thema)}">Nicht nötig</button></li>`).join("")}</ul></div>` : "";
   return `<section class="widget glas">
       <div class="widget-kopf"><h2>Lernstand ${esc(k.kurs)}</h2></div>${auffrischen}
-      <ul class="lernstand-liste">${k.themen.map(zeile).join("")}</ul>${raten}</section>`;
+      <ul class="lernstand-liste">${k.themen.map(zeile).join("")}</ul>${raten}
+      <a class="link-leise" href="#/einstellungen" data-lernkontext-zeigen="${esc(k.kurs)}">Was die KI davon erfährt</a></section>`;
 };
 
 function seiteFehler() {
@@ -772,6 +823,8 @@ FEATURES.register({
       neuZeichnen();
     },
     "fehler-erledigte": () => { FEHLER.erledigte = !FEHLER.erledigte; neuZeichnen(); },
+    "reader-sicher": (ds) => READER.sicherSetzen(document.querySelector(
+      `#reader-leiste [data-aktion="reader-sicher"][data-runde="${CSS.escape(ds.runde)}"][data-nr="${ds.nr}"][data-wert="${ds.wert}"]`)),
     "reader-claude": () => {
       READER.antwortenLesen();
       claudeOeffnen(READER.pfad, READER.seite, null, READER.tabs().flatMap((t) => t.gespraech?.(READER.pfad) || []));

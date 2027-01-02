@@ -1048,13 +1048,14 @@ def test_follow_up_knows_the_learning_state_and_writes_one_hint(doc, fake_ai, mo
     thread = client.post("/api/reader/nachfrage", headers=AUTH, json=ask).json()["nachfragen"]
     thread = client.post("/api/reader/nachfrage", headers=AUTH,
                          json={**ask, "ganz": True, "tiefe": "gruendlich"}).json()["nachfragen"]
-    assert "Erklärt bitte mit Beispielen" in calls[0][0] and "<lernstand>" not in calls[0][0]  # noch ohne Thema
-    assert "<lernstand>" in calls[1][0] and "zuletzt unklar: H0 gegen H1" in calls[1][0]
+    assert "Erklärt bitte mit Beispielen" in calls[0][0] and "Nachgefragt" not in calls[0][0]  # noch ohne Thema
+    assert "Thema „Hypothesentest“" in calls[1][0] and "zuletzt unklar: H0 gegen H1" in calls[1][0]
     assert [model for _, model in calls] == ["claude-sonnet-5-5", "claude-opus-5-5"]
     assert "ganzes Dokument" in calls[1][0] and "ganzes Dokument" not in calls[0][0]
     assert [t["modell"] for t in thread] == ["Claude Sonnet 5.5", "Claude Opus 5.5"]
     hints = core.load_json(core.APP_DIR / "reader" / "lernstand.json", {})["Statistik"]["hinweise"]
     assert [(h["thema"], h["schwierigkeit"]) for h in hints] == [("Hypothesentest", "H0 gegen H1")]
+    assert hints[0]["aufgabe"] == entry["fragen"][0]["frage"][:200]  # „Was genau ist falsch?“ sagt allein nichts
     assert client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()["tiefe"] == "gruendlich"
     client.delete("/api/reader/nachfrage", headers=AUTH,
                   params={"pfad": doc, "runde": entry["id"], "nr": 0, "id": thread[0]["id"]})
@@ -1072,3 +1073,39 @@ def test_graded_answers_get_a_guessed_topic(doc, fake_ai, monkeypatch):
     row = next(t for t in state["themen"] if t["name"] == "Hypothesentest")
     assert row["belegt"]["richtig"] == 1 and row["vermutet"] == 1
     assert [z["thema"] for z in state["zuordnen"]] == ["Hypothesentest"]  # lässt sich korrigieren
+
+
+def test_grading_keeps_error_confidence_and_topic_editable_in_place(doc, fake_ai, monkeypatch):
+    client = TestClient(app)
+    entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
+    client.patch("/api/reader/runde", headers=AUTH, json={"pfad": doc, "runde": entry["id"], "antworten": ["a", "b"],
+                                                          "sicherheit": ["sicher", ""]})
+    stored = client.get("/api/reader/verlauf", headers=AUTH, params={"pfad": doc}).json()["runden"][0]
+    assert stored["sicherheit"] == ["sicher", ""]  # bleibt nach Schließen und Neustart
+    systems = []
+
+    def reply(provider, system, prompt, schema=None, model=None):
+        systems.append((system, prompt))
+        return {"bewertung": [
+            {"urteil": "falsch", "musterantwort": "M", "thema": "Sammelthema", "fehler": "Hält H0 für bewiesen.",
+             "fehlerart": "Verständnis"},
+            {"urteil": "richtig", "musterantwort": "M", "thema": "Sammelthema", "fehler": "", "fehlerart": ""}]}
+
+    monkeypatch.setattr(ai, "complete", reply)
+    graded = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a", "b"],
+                   sicherheit=["sicher", ""]).json()
+    assert "ohne Annahmen über die Person" in systems[0][0] and "<lernkontext" not in systems[0][1]
+    first = graded["runden"][0]["bewertung"]["bewertung"][0]
+    assert first["zuordnung"] == "vermutet" and "Sammelthema" in graded["themen"]
+    event = core.load_json(DATA / "lernereignisse.json", {})["Statistik"][first["ereignis"].partition(":")[2]]
+    assert (event["fehler"], event["fehlerart"], event["sicherheit"]) == ("Hält H0 für bewiesen.", "Verständnis",
+                                                                          "sicher")
+    client.patch("/api/reader/lernstand", headers=AUTH, json={"kurs": "Statistik", "id": first["ereignis"],
+                                                              "thema": "Hypothesentests"})
+    rated = client.get("/api/reader/verlauf", headers=AUTH,
+                       params={"pfad": doc}).json()["runden"][0]["bewertung"]["bewertung"]
+    assert [r["thema"] for r in rated] == ["Hypothesentests", "Sammelthema"] and rated[0]["zuordnung"] == "bestaetigt"
+    monkeypatch.setattr(ai, "complete", lambda p, system, prompt, *a, **k: systems.append((system, prompt)) or
+                        {"fragen": [{"frage": "Neu?", "seite": 7}]})
+    _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=1)
+    assert "Hält H0 für bewiesen." in systems[-1][1] and "zuerst offene Fehler" in systems[-1][0]
