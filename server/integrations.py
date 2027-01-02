@@ -25,6 +25,7 @@ import threading
 import time
 from collections.abc import Callable
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx2 as httpx  # kommt mit dem Anthropic-SDK, gleiche API wie httpx
 import keyring
@@ -33,6 +34,12 @@ import keyring.errors
 import goodnotes
 import telegram_bot
 from core import KEYCHAIN_SERVICE, load_config, log
+
+
+def claude_chat_url(text: str) -> str:
+    """Neuer Chat in Claude Desktop mit dem Text im Eingabefeld (gesendet wird erst nach Bestätigung)."""
+    return "claude://claude.ai/new?q=" + quote(text, safe="")
+
 
 REMARKABLE_USB = "http://10.11.99.1"
 REMARKABLE_APP_NAMES = ("reMarkable.app", "reMarkable Desktop.app")

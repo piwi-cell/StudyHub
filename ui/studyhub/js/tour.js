@@ -138,7 +138,8 @@ const TOUR = (() => {
     return `<p>Ist Claude Desktop mit StudyHub verbunden, kennt dein Claude die App und deine Kurse. Du musst nichts auswendig wissen: frag einfach.</p>
       <ul class="einst-liste">${PROMPTS.map(([titel, kurz], i) => `
         <li class="einst-zeile"><div class="einst-text"><span class="einst-titel">${titel}</span><span class="klein">${kurz}</span></div>
-          <div class="einst-rechts"><button class="knopf-hell knopf-kompakt" data-prompt="${i}">Frage kopieren</button></div></li>`).join("")}</ul>
+          <div class="einst-rechts">${i < 2 && LIVE.aktiv ? `<button class="knopf-hell knopf-kompakt" data-claude-frage="${i}">In Claude öffnen</button> ` : ""}
+            <button class="knopf-hell knopf-kompakt" data-prompt="${i}">Kopieren</button></div></li>`).join("")}</ul>
       <p class="klein">Claude Desktop liest Unterlagen und legt Lernseiten, Karten, Zusammenfassungen und Links an. Einstellungen ändern und Dateien verschieben kann es nicht. Der Chat in StudyHub beantwortet Fragen zu deinen Unterlagen und ändert nichts.</p>
       <div class="guide-kopf"><span class="klein">Noch nicht verbunden?</span><button class="knopf-hell" data-guide="ende" data-claude-verbinden>Claude Desktop verbinden</button></div>`;
   }
@@ -257,6 +258,13 @@ const TOUR = (() => {
     if (probe) return void ausprobieren(probe);
     const aus = event.target.closest("[data-baustein-aus]")?.dataset.bausteinAus;
     if (aus) return void ausschalten(aus);
+    const frage = event.target.closest("[data-claude-frage]");
+    if (frage) { // Rückmeldung am Knopf, ein Toast läge hinter dem Dialog
+      api("/api/claude/frage", { method: "POST", body: { frage: PROMPTS[frage.dataset.claudeFrage][2] } })
+        .then(() => { frage.textContent = "Steht in Claude, dort absenden"; })
+        .catch(() => { frage.textContent = "Öffnen nicht möglich"; });
+      return;
+    }
     const prompt = event.target.closest("[data-prompt]")?.dataset.prompt;
     if (prompt !== undefined) {
       const knopf = event.target.closest("[data-prompt]"); // Rückmeldung am Knopf: ein Toast läge hinter dem Dialog

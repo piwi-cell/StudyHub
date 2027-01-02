@@ -500,6 +500,17 @@ def ai_claude_login() -> dict:
     return {"ok": True}
 
 
+class ClaudeQuestion(BaseModel):
+    frage: str = Field(min_length=1, max_length=6000)
+
+
+@app.post("/api/claude/frage", dependencies=[api])
+def claude_question(body: ClaudeQuestion) -> dict:
+    """Beispielfrage aus dem Startguide in Claude Desktop öffnen."""
+    app_platform.open_url(integrations.claude_chat_url(body.frage))
+    return {"ok": True}
+
+
 @app.post("/api/markdown/zeigen", dependencies=[api])
 def markdown_reveal() -> dict:
     """Ordner mit den Markdown-Fassungen im Finder öffnen (für Claude oder andere KI-Werkzeuge)."""

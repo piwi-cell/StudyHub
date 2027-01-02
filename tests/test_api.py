@@ -294,3 +294,12 @@ def test_collapsed_groups_survive_restart(client):
     assert core.load_config()["zugeklappt"] == expected
     assert client.get("/api/studyhub", headers=AUTH).json()["zugeklappt"] == expected
     assert client.patch("/api/settings", json={"zugeklappt": ["x" * 301]}, headers=AUTH).status_code == 422
+
+
+def test_claude_question_opens_desktop_link(client, monkeypatch):
+    opened = []
+    monkeypatch.setattr(app_module.app_platform, "open_url", opened.append)
+    assert client.post("/api/claude/frage", headers=AUTH, json={"frage": "Was kann StudyHub?"}).status_code == 200
+    assert opened == ["claude://claude.ai/new?q=Was%20kann%20StudyHub%3F"]
+    assert client.post("/api/claude/frage", json={"frage": "x"}).status_code == 403
+    assert client.post("/api/claude/frage", headers=AUTH, json={"frage": ""}).status_code == 422
