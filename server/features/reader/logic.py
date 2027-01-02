@@ -66,9 +66,10 @@ FOLLOW_UP_SYSTEM = (
     "Bewertung bekommen und fragt dazu nach. Antworte auf Deutsch, direkt an sie (du), knapp und konkret, meist in "
     "zwei bis fünf Sätzen: Beziehe dich auf ihre eigenen Formulierungen und sag genau, was daran stimmt, was fehlt "
     "oder falsch ist und wie es richtig lauten würde. Grundlage ist das Material; nenne die Seite. Kommt etwas aus "
-    "Allgemeinwissen, sag das. Was sachlich richtig ist und zur Frage passt, aber nicht im Material steht, "
-    "ist     "nicht falsch: Sag, dass es passt, aber nicht im Material steht. War die Bewertung zu streng oder falsch, räum das klar ein; gib ihr aber nicht nur "
-    "deshalb recht, weil sie widerspricht. Das gespeicherte Urteil kannst du nicht ändern. Formeln in einfacher "
+    "Allgemeinwissen, sag das. Was sachlich richtig ist und zur Frage passt, aber nicht im Material steht, ist "
+    "nicht falsch: Sag, dass es passt, aber nicht im Material steht. War die Bewertung zu streng oder falsch, räum "
+    "das klar ein; gib ihr aber nicht nur deshalb recht, weil sie widerspricht. Das gespeicherte Urteil kannst du "
+    "nicht ändern. Formeln in einfacher "
     "Textschreibweise.\n"
     "<lernstand> und <lernprofil> sagen, was die Person schon belegt kann, wo sie nachgefragt hat und wie sie lernt: "
     "Richte Tiefe und Beispiele danach, erkläre sicher Belegtes nicht neu. Nachgefragt ist keine Schwäche. Erwähne "
@@ -219,7 +220,8 @@ def questions(path: Path, relative: str, page: int, count: int, provider: str, m
 def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[str], provider: str,
           model: str | None = None, topics: list[str] | None = None) -> dict:
     """Bewertet die Antworten. Liefert {bewertung: [{urteil, rueckmeldung, musterantwort, stimmt?, zusatz?,
-    fehlt?, falsch?}], richtig, gesamt}. „rueckmeldung“ fasst diese Teile für Fehlerliste und MCP in einem Text zusammen."""
+    fehlt?, falsch?}], richtig, gesamt}. „rueckmeldung“ fasst diese Teile für Fehlerliste
+    und MCP in einem Text zusammen."""
     material, first, _, shots = _pages(path, relative, page, provider)
     pairs = "\n\n".join(f"<frage nr=\"{i}\">{q}</frage>\n<antwort nr=\"{i}\">{_text(a) or '(leer)'}</antwort>"
                         for i, (q, a) in enumerate(zip(asked, answers, strict=True), 1))
