@@ -987,12 +987,14 @@ def test_feedback_is_split_into_right_missing_and_wrong(doc, fake_ai, monkeypatc
     client = TestClient(app)
     entry = _post(client, "/api/reader/fragen", pfad=doc, seite=7, anzahl=2).json()["runde"]
     monkeypatch.setattr(ai, "complete", lambda *a, **k: {"bewertung": [
-        {"urteil": "teilweise", "stimmt": "Beispiel passt.", "fehlt": "Das Muster.", "falsch": "",
+        {"urteil": "teilweise", "stimmt": "Beispiel passt.", "zusatz": "Preiskrieg.",
+         "fehlt": "Das Muster.", "falsch": "",
          "musterantwort": "M"},
         {"urteil": "falsch", "stimmt": "", "fehlt": "", "falsch": "„H1“ ist nicht H0.", "musterantwort": "M"}]})
     graded = _post(client, "/api/reader/bewerten", pfad=doc, runde=entry["id"], antworten=["a", "b"]).json()
     first, second = graded["runde"]["bewertung"]["bewertung"]
-    assert first["rueckmeldung"] == "Stimmt: Beispiel passt. Fehlt: Das Muster."
+    assert first["rueckmeldung"] == ("Stimmt: Beispiel passt. Passt, steht nicht im Material: Preiskrieg. "
+                                     "Fehlt: Das Muster.")
     assert "falsch" not in first and second["falsch"] == "„H1“ ist nicht H0."
     assert graded["fehler"][0]["rueckmeldung"]  # die Fehlerliste bekommt denselben Text
 
