@@ -43,6 +43,8 @@ import features  # noqa: E402
 import goodnotes  # noqa: E402
 import ilias_vpn  # noqa: E402
 import integrations  # noqa: E402
+import ki_kontext  # noqa: E402
+import lernkontext  # noqa: E402
 import lernplan  # noqa: E402
 import library  # noqa: E402
 import markdown_docs  # noqa: E402
@@ -995,6 +997,49 @@ class LernplanSettings(BaseModel):
 class LernplanStrategy(BaseModel):
     kurs: str
     pfad: str
+
+
+class LernkontextPerson(BaseModel):
+    kurs: str = ""
+    felder: dict[Literal["studiengang", "erklaerung", "sprache", "vorwissen"],
+                 Annotated[str, Field(max_length=lernkontext.MAX_FIELD)]]
+    notizen: str = Field(default="", max_length=5000)
+    kursnotizen: str = Field(default="", max_length=5000)
+
+
+class LernkontextSwitch(BaseModel):
+    an: bool
+
+
+@app.get("/api/lernkontext", dependencies=[api])
+def lernkontext_get(kurs: str = "") -> dict:
+    """„Was die KI über dich weiß“: Angaben, Schalter und der Text, der zu einem Kurs wirklich mitgeht."""
+    course = _course(kurs) if kurs else ""
+    return lernkontext.view(course)
+
+
+@app.put("/api/lernkontext", dependencies=[api])
+def lernkontext_put(body: LernkontextPerson) -> dict:
+    course = _course(body.kurs) if body.kurs else ""
+    try:
+        lernkontext.save_person(body.felder, body.notizen, course, body.kursnotizen)
+    except ki_kontext.ProfileError as error:
+        raise HTTPException(400, str(error)) from None
+    return lernkontext.view(course)
+
+
+@app.patch("/api/lernkontext", dependencies=[api])
+def lernkontext_switch(body: LernkontextSwitch) -> dict:
+    """Lernstand und Angaben mitschicken oder nicht (die Arbeitsregeln bleiben)."""
+    lernkontext.set_enabled(body.an)
+    return {"an": lernkontext.enabled()}
+
+
+@app.delete("/api/lernkontext", dependencies=[api])
+def lernkontext_delete() -> dict:
+    """Alle Angaben samt Sicherungen löschen; der Lernstand bleibt (er steht unter „Meine Fehler“)."""
+    ki_kontext.clear_profile()
+    return lernkontext.view("")
 
 
 @app.get("/api/lernplan", dependencies=[api])

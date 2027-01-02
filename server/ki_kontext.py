@@ -31,16 +31,15 @@ RECENT_CHANGES = 10
 
 PROFILE_TEMPLATE = """# Lernprofil
 
-Wie diese Person lernt. KI-Instanzen lesen es vor dem Coachen und ergänzen es nach Rückfrage
-(MCP: read_learning_profile, update_learning_profile). Ältere Fassungen liegen unter versionen/.
+Freiwillige Angaben dieser Person, auch in StudyHub unter Einstellungen zu ändern. KI-Instanzen lesen sie vor dem
+Coachen und ergänzen sie nur nach Rückfrage (MCP: read_learning_profile, update_learning_profile). Keine Vermutungen
+über Lerntyp, Motivation oder Gesundheit eintragen. Ältere Fassungen liegen unter versionen/.
 
 ## Allgemein
 
-- Lernzeiten und Rhythmus:
-- Bevorzugte Formate (Karten, Zusammenfassungen, Altklausuren, Erklärvideos):
-- Erklärstil und Tempo:
-- Was nicht funktioniert:
-- Geräte (Tablet, reMarkable, Handy):
+- Studiengang und Semester:
+- So hilft mir eine Erklärung:
+- Sprache der Erklärungen:
 """
 
 CHANGES_TEMPLATE = """# Änderungsprotokoll
@@ -324,22 +323,34 @@ def update_profile(section: str, markdown: str, append: bool = False) -> dict:
     if re.search(r"^#{1,2} ", body, re.M):
         raise ProfileError("Im Abschnitt nur Überschriften ab ### verwenden; Abschnitte sind ## Überschriften")
     file = profile_file()
-    old = file.read_text(encoding="utf-8") if file.exists() else PROFILE_TEMPLATE
-    span = _section_span(old, section)
-    if span is None:
-        new = old.rstrip() + f"\n\n## {section}\n\n{body}\n"
-    else:
-        current = old[span[0]:span[1]].strip()
-        content = f"{current}\n{body}" if append and current else body
-        new = old[:span[0]] + f"\n\n{content}\n" + ("\n" if span[1] < len(old) else "") + old[span[1]:]
-    if len(new) > MAX_PROFILE:
-        raise ProfileError(f"Lernprofil würde zu lang ({len(new)} von höchstens {MAX_PROFILE} Zeichen): zusammenfassen")
-    backup = _backup(file)
-    file.parent.mkdir(parents=True, exist_ok=True)
-    file.write_text(new, encoding="utf-8")
-    core.log(f"KI: Lernprofil, Abschnitt „{section}“ {'ergänzt' if append else 'aktualisiert'}")
-    return {"gespeichert": True, "abschnitt": section, "modus": "ergänzt" if append else "ersetzt",
-            "sicherung": str(backup) if backup else None}
+    with core.locked(file):  # App und MCP-Server schreiben beide
+        old = file.read_text(encoding="utf-8") if file.exists() else PROFILE_TEMPLATE
+        span = _section_span(old, section)
+        if span is None:
+            new = old.rstrip() + f"\n\n## {section}\n\n{body}\n"
+        else:
+            current = old[span[0]:span[1]].strip()
+            content = f"{current}\n{body}" if append and current else body
+            new = old[:span[0]] + f"\n\n{content}\n" + ("\n" if span[1] < len(old) else "") + old[span[1]:]
+        if len(new) > MAX_PROFILE:
+            raise ProfileError(f"Lernprofil würde zu lang ({len(new)} von höchstens {MAX_PROFILE} Zeichen): "
+                               "zusammenfassen")
+        backup = _backup(file)
+        file.parent.mkdir(parents=True, exist_ok=True)
+        file.write_text(new, encoding="utf-8")
+        core.log(f"KI: Lernprofil, Abschnitt „{section}“ {'ergänzt' if append else 'aktualisiert'}")
+        return {"gespeichert": True, "abschnitt": section, "modus": "ergänzt" if append else "ersetzt",
+                "sicherung": str(backup) if backup else None}
+
+
+def clear_profile() -> None:
+    """Lernprofil samt seinen Sicherungen löschen: Wer seine Angaben entfernt, will sie nicht in versionen/ behalten."""
+    file = profile_file()
+    with core.locked(file):
+        file.unlink(missing_ok=True)
+        for old in (data_dir() / "versionen").glob(f"{file.stem}-*.md"):
+            old.unlink()
+    core.log("KI: Lernprofil gelöscht")
 
 
 def _backup(file: Path) -> Path | None:

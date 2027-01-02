@@ -82,6 +82,8 @@ class AnswersRequest(BaseModel):
     pfad: str
     runde: str
     antworten: list[str] = Field(max_length=8)
+    # freiwillig, je Antwort: Wie sicher war sich die Person? Leer = keine Angabe
+    sicherheit: list[Literal["", "sicher", "unsicher", "geraten"]] = Field(default_factory=list, max_length=8)
 
 
 class FollowUpRequest(BaseModel):
@@ -108,9 +110,13 @@ def _ai() -> tuple[str, str | None]:
 
 def _answer(ctx: Context, relative: str, entry: dict | None = None) -> dict:
     done = logic.rounds(ctx.data_dir, relative)
+    course = relative.split("/", 1)[0]
+    assigned = lernstand.assigned(ctx.data_dir, course)  # das Thema steht nur im Lernstand, dort wird es korrigiert
+    for rated in (r for item in done if item.get("bewertung") for r in item["bewertung"]["bewertung"]):
+        rated.update(assigned.get(rated.get("ereignis"), {}))
     listed = logic.mistakes(ctx.data_dir, relative)
     return {"runden": done, "fehler": listed, "stand": logic.stats(done, sum(1 for e in listed if not e["erledigt"])),
-            **({"runde": entry} if entry else {})}
+            "themen": lernstand.known_topics(ctx.data_dir, course), **({"runde": entry} if entry else {})}
 
 
 @router.get("/api/reader/verlauf")
@@ -166,7 +172,7 @@ def exercise(ctx: FeatureContext, body: ExamRequest) -> dict:
 def draft(ctx: FeatureContext, body: AnswersRequest) -> dict:
     """Entwurf der Antworten sichern (sie bleiben nach Schließen und Neustart stehen)."""
     _, relative = _target(body.pfad)
-    logic.save_answers(ctx.data_dir, relative, body.runde, body.antworten)
+    logic.save_answers(ctx.data_dir, relative, body.runde, body.antworten, body.sicherheit)
     return {"ok": True}
 
 
@@ -185,11 +191,15 @@ def grade(ctx: FeatureContext, body: AnswersRequest) -> dict:
                              provider, model, lernstand.known_topics(ctx.data_dir, relative.split("/", 1)[0]))
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
-    logic.save_grade(ctx.data_dir, relative, body.runde, answers, result)
+    sure = [*body.sicherheit, *[""] * len(answers)]
     logic.record_mistakes(ctx.data_dir, relative, entry["fragen"], result["bewertung"], answers)
-    lernstand.record_results(ctx.data_dir, relative.split("/", 1)[0], [
-        {"frage": f["frage"], "urteil": r["urteil"], "thema": r.get("thema"), "vermutet": True, "herkunft": "app"}
-        for f, r in zip(entry["fragen"], result["bewertung"], strict=False) if r["urteil"] in lernstand.VERDICTS])
+    idents = lernstand.record_results(ctx.data_dir, relative.split("/", 1)[0], [
+        {**{key: r.get(key) for key in ("urteil", "thema", "fehler", "fehlerart")}, "frage": f["frage"],
+         "sicherheit": s, "vermutet": True, "herkunft": "app"}
+        for f, r, s in zip(entry["fragen"], result["bewertung"], sure, strict=False)])
+    for rated, ident in zip(result["bewertung"], idents, strict=True):
+        rated["ereignis"] = ident  # darunter lässt sich das Thema direkt an der Bewertung ändern
+    logic.save_grade(ctx.data_dir, relative, body.runde, answers, result, sure[:len(answers)])
     return _answer(ctx, relative, logic.get_round(ctx.data_dir, relative, body.runde))
 
 
@@ -201,8 +211,11 @@ def follow_up(ctx: FeatureContext, body: FollowUpRequest) -> dict:
     provider = deps.ai_provider(config)
     model = page_context.model_for(provider, deps.provider_model(config, provider), deps.chat_depth(body.tiefe))
     try:
+        rated = (logic.get_round(ctx.data_dir, relative, body.runde).get("bewertung") or {}).get("bewertung", [])
+        ident = rated[body.nr].get("ereignis") if body.nr < len(rated) else None
+        topic = lernstand.assigned(ctx.data_dir, relative.split("/", 1)[0]).get(ident, {}).get("thema", "")
         thread = logic.follow_up(ctx.data_dir, path, relative, body.runde, body.nr, body.text, provider, model,
-                                 body.ganz)
+                                 body.ganz, topic)
     except ai.AIError as error:
         raise HTTPException(400, str(error)) from None
     return {"nachfragen": thread}

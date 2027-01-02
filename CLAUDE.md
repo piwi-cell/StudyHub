@@ -27,6 +27,8 @@ Die ursprüngliche Roadmap (Windows, `src/`-Struktur, MCP) steht in `ISSUES.md` 
   anderer Bausteine oder von `app`, ab Werk aus. Vertragstests in `tests/test_features.py`.
 - `server/page_context.py` – Seite eines Dokuments für KI-Anfragen (Bild plus Text), `server/lernfragen.py` – Vermittler,
   über den Bausteine Fachfragen in den Lernstand melden (Reader registriert sich, kein Querimport).
+- `server/lernkontext.py` – einzige Stelle, die auswählt, welche Arbeitsregeln, welcher Lernstand und welche Angaben je
+  Aufgabe an die KI gehen (`docs/lernkontext.md`). Neue KI-Aufrufe zum Lernen nutzen `rules()` und `build()`.
 - `server/ai.py` – KI-Anbieter hinter einer Schnittstelle (`run()`), Ergebnis-Cache pro Dateiinhalt.
 - `server/integrations.py` – Weitergabe (Telegram, reMarkable, Text→PDF).
 - `server/html_pdf.py`, `server/page_images.py` – HTML mit installiertem Chrome drucken, PDF-Seiten und Fotos als Bilder.

@@ -43,12 +43,13 @@ import claude_cli  # noqa: E402
 import core  # noqa: E402
 import features  # noqa: E402
 import ki_kontext  # noqa: E402
+import lernkontext  # noqa: E402
 import page_images  # noqa: E402
 import projektpaket  # noqa: E402
 import schedule  # noqa: E402
 from features.artefakte import logic as artefakte  # noqa: E402
 from features.lernseiten import logic as lernseiten  # noqa: E402
-from features.reader import exam_layout, past_exams, profiles, solution_check  # noqa: E402
+from features.reader import exam_layout, learning, past_exams, profiles, solution_check  # noqa: E402
 from features.reader import logic as reader  # noqa: E402
 
 PROVIDER = "claude-desktop"
@@ -76,7 +77,8 @@ mcp = MCPServer(
         "Übungsaufgaben meldest du mit save_study_result. Fragen sind Neugier, keine Schwäche. "
         "Zugriff auf die ILIAS-Kursunterlagen der Uni Mannheim aus der App StudyHub. "
         "Neu in dieser Installation oder unklar, wo etwas liegt: zuerst studyhub_guide (Einweisung, Orte, Regeln "
-        "für Änderungen); bei Problemen studyhub_diagnose. Vor dem Coachen read_learning_profile lesen. "
+        "für Änderungen); bei Problemen studyhub_diagnose. Vor dem Erklären, Üben oder Planen in "
+        "einem Kurs read_learning_context aufrufen (Arbeitsregeln, Lernstand, Angaben der Person). "
         "Für einen Kurs zuerst get_course_index: feste Anker je Datei; Folien und Aufgaben mit get_slide und "
         "get_task holen und so zitieren, z. B. [VL03 · F12] oder [Ü04 · A2b]. "
         "Ablauf: list_courses → list_files (Pfad suchen) → read_file (Text lesen) → save_thema, "
@@ -173,8 +175,9 @@ def coach_prompt(course: str | None = None) -> str:
         "studyhub_overview, save_thema, save_flashcards).",
         "",
         "So arbeitest du:",
-        "- Lies zuerst mein Lernprofil (read_learning_profile) und richte dich danach. Lernst du etwas Neues "
-        "über meine Lerngewohnheiten, schlag vor, es mit update_learning_profile festzuhalten.",
+        "- Hol dir je Kurs zuerst read_learning_context (Aufgabe ueben, erklaeren oder planen): Arbeitsregeln, mein "
+        "Lernstand und meine Angaben. Halte dich daran. Sage ich dir etwas über mein Lernen, das länger gilt, frag, "
+        "ob du es mit update_learning_profile festhalten sollst; trag keine eigenen Vermutungen ein.",
         f"- Verschaffe dir dann mit {overview} einen Überblick, wo ich stehe (Lernplan, „nochmal üben“, "
         "Dateien ohne Lernthema), und schlag mir einen konkreten nächsten Schritt für heute vor.",
         "- Inhalte nur aus meinen Unterlagen (read_file), immer mit Datei und Seitenzahl. Steht etwas nicht "
@@ -383,8 +386,8 @@ def read_learning_profile(
     section: Annotated[str | None, Field(description="Nur diesen Abschnitt, z. B. 'Allgemein' oder einen "
                                          "Kursnamen (optional)")] = None,
 ) -> dict:
-    """Lernprofil der Person (Markdown): Lernzeiten, bevorzugte Formate, Erklärstil, Schwächen, je Kurs eigene
-    Abschnitte. Vor dem Coachen lesen und danach handeln."""
+    """Angaben der Person (Markdown): Studiengang, welche Erklärung hilft, Sprache, je Kurs Vorwissen und Notizen. Nur
+    nötig, um sie zu ändern; zum Arbeiten reicht read_learning_context, dort sind sie ausgewählt enthalten."""
     try:
         return ki_kontext.read_profile(section)
     except ki_kontext.ProfileError as error:
@@ -400,7 +403,8 @@ def update_learning_profile(
                                    "Markdown, Stichpunkte; Überschriften nur ab ###")],
     append: Annotated[bool, Field(description="An den Abschnitt anhängen statt ihn zu ersetzen")] = False,
 ) -> dict:
-    """Pflegt das Lernprofil: einen Abschnitt ersetzen oder ergänzen. Nur nach Rückfrage bei der Person.
+    """Pflegt das Lernprofil: einen Abschnitt ersetzen oder ergänzen. Nur nach Rückfrage bei der Person, nur was sie
+    selbst gesagt hat; keine Vermutungen über Lerntyp, Motivation oder Gesundheit, keine Ergebnisse (save_study_result).
     Die vorige Fassung wird gesichert (projektpaket/versionen/)."""
     try:
         return ki_kontext.update_profile(section, markdown, append)
@@ -762,6 +766,13 @@ class StudyResult(BaseModel):
     quelle: Annotated[str, Field(max_length=300, description="Herkunft der Aufgabe, z. B. Übung 4, Aufgabe 2")] = ""
     thema: Annotated[str, Field(max_length=80, description="Thema der Aufgabe, bevorzugt aus read_learning_state "
                                 "(alle_themen); leer lassen, wenn unklar")] = ""
+    fehler: Annotated[str, Field(max_length=300, description="Nur bei falsch oder teilweise: der wichtigste Denkfehler "
+                                 "oder die wichtigste Lücke in einem Satz, ohne die Frage verständlich")] = ""
+    fehlerart: Annotated[Literal["", *learning.KINDS], Field(description="Passend zum Fehler; Unklar, wenn die "
+                                 "Antwort die Ursache nicht zeigt")] = ""
+    sicherheit: Annotated[Literal["", "sicher", "unsicher", "geraten"], Field(description="Nur wenn die Person es "
+                                  "selbst gesagt hat, sonst leer")] = ""
+    hilfe: Annotated[bool, Field(description="true, wenn die Person vor der Antwort einen Hinweis bekam")] = False
 
 
 @mcp.tool(annotations=WRITE)
@@ -791,6 +802,22 @@ def save_study_result(
 
 
 @mcp.tool(annotations=READ_ONLY)
+def read_learning_context(
+    course: Annotated[str, Field(description="Kursname wie in list_courses")],
+    task: Annotated[Literal["erklaeren", "ueben", "planen", "bewerten"], Field(description=
+                    "Was du gleich tust: eine Frage erklären, mit der Person üben, den nächsten Schritt planen oder "
+                    "eine Antwort bewerten (dann ohne Angaben zur Person, damit sie das Urteil nicht färben)")],
+    question: Annotated[str, Field(max_length=2000, description="Frage der Person oder Thema, zu dem es gleich geht; "
+                                   "danach richtet sich, welche Themen ausführlich dabei sind")] = "",
+) -> dict:
+    """Kurz und fertig ausgewählt: Arbeitsregeln für diese Aufgabe und, was dafür über Kurs, Lernstand und Angaben der
+    Person bekannt ist (höchstens 1.500 Zeichen, dieselbe Auswahl wie in der App). Vor dem Erklären, Üben, Planen oder
+    Bewerten in einem Kurs aufrufen. Einzelheiten stehen in read_learning_state und read_study_mistakes."""
+    return {"regeln": lernkontext.rules(task),
+            "kontext": lernkontext.build(_course_name(course), task, question).strip() or "Noch nichts bekannt."}
+
+
+@mcp.tool(annotations=READ_ONLY)
 def read_learning_state(course: Annotated[str, Field(description="Kursname wie in list_courses")]) -> dict:
     """Gemeinsamer Lernstand eines Kurses nach Thema: belegt (bewertete Antworten aus StudyHub
     und aus save_study_result) getrennt von gefragt (normale Fragen aus dem Chat, kein Beleg für Können), mit
@@ -798,12 +825,16 @@ def read_learning_state(course: Annotated[str, Field(description="Kursname wie i
     neutral oder positiv zu behandeln (Neugier, frisch Gelerntes), nie als Schwäche. „auffrischen“ nennt Themen, zu
     denen du ein Auffrischen vorgeschlagen hast und die jetzt dran sind: stelle bei Gelegenheit eine kurze
     Selbsttest-Frage und melde die bewertete Antwort mit save_study_result (thema). Erst sie zählt als Ergebnis.
-    Zuordnungen mit „vermutet“ sind abgeleitet und können falsch sein. alle_themen ist die Themenliste des Kurses:
-    Nutze diese Namen bei save_study_result (thema) und record_study_question, statt neue zu erfinden."""
+    Zuordnungen mit „vermutet“ sind abgeleitet und können falsch sein. themen enthält nur Themen mit Daten; alle_themen
+    ist die Themenliste des Kurses: Nutze diese Namen bei save_study_result (thema) und record_study_question, statt
+    neue zu erfinden."""
     from features.reader import lernstand
 
     name = _course_name(course)
-    return {**lernstand.state(core.APP_DIR / "reader", name), "hinweis": _reader_note()}
+    state = lernstand.state(core.APP_DIR / "reader", name)
+    # Themen ohne Daten stehen nur in alle_themen: Als leere Zeilen kosteten sie bei großen Kursen 10.000 Zeichen
+    state["themen"] = [row for row in state["themen"] if any(row["belegt"].values()) or row["fragen"]]
+    return {**state, "zuordnen": state["zuordnen"][:5], "hinweis": _reader_note()}
 
 
 @mcp.tool(annotations=WRITE)

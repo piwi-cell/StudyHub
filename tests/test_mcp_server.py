@@ -51,8 +51,8 @@ def test_tools_are_listed_without_send_and_only_pages_and_links_deletable():
                           "remove_course_link", "read_study_mistakes", "get_exam_layout", "save_exam_layout",
                           "save_exam_draft", "list_past_exams", "save_past_exam", "read_task_pool",
                           "read_learning_events", "read_course_context", "find_practice_tasks", "save_practice_session",
-                          "save_study_result", "read_learning_state", "record_study_question",
-                          "get_exam_profile", "read_exam_check"}
+                          "save_study_result", "read_learning_state", "read_learning_context",
+                          "record_study_question", "get_exam_profile", "read_exam_check"}
     writers = {name for name, t in tools.items() if not t.annotations.read_only_hint}
     assert writers == {"save_thema", "save_summary", "save_flashcards", "update_learning_profile", "log_change",
                        "build_project_package", "save_learning_page", "delete_learning_page", "add_course_link",
@@ -370,7 +370,7 @@ def test_guide_status_diagnose_profile_and_changes_over_mcp():
 
     _call("log_change", {"title": "Karten größer", "description": "Schrift", "undo": "git apply -R x.patch"})
     assert "Karten größer" in asyncio.run(mcp_server.mcp.call_tool("studyhub_guide", {})).content[0].text
-    assert "studyhub_guide" in mcp_server.mcp.instructions and "read_learning_profile" in mcp_server.coach_prompt()
+    assert "studyhub_guide" in mcp_server.mcp.instructions and "read_learning_context" in mcp_server.coach_prompt()
     assert "record_study_question" in mcp_server.mcp.instructions  # Lernstand ohne Zuruf der Person
 
 
@@ -409,5 +409,9 @@ def test_shared_learning_state_joins_results_and_questions_from_claude():
     assert [t["id"] for t in state["themen"]].count("ohne Zuordnung") == 1  # p-Wert-Frage ohne Thema
     assert "Hypothesentests" in _call("read_course_context", {"course": "Statistik I"})["lernstand"]
     assert lernstand.courses(HOME / "reader") == ["Statistik I"]
+    lernstand.record_results(HOME / "reader", "Statistik I", [{"frage": "x", "urteil": "offen", "thema": "Ohne Daten"}])
+    practice = _call("read_learning_context", {"course": "statistik i", "task": "ueben"})
+    assert "Arbeitsregeln" in practice["regeln"] and "Hypothesentests" in practice["kontext"]
+    assert _call("read_learning_context", {"course": "Statistik I", "task": "bewerten"})["kontext"].startswith("Noch")
     with pytest.raises(ToolError, match="nicht gefunden"):
         _call("record_study_question", {"course": "Erfunden", "question": "x"})

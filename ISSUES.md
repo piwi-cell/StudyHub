@@ -885,3 +885,15 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zusammenfassungen und Suchfragen zählen nicht als Nachfrage.
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
+
+### H85 · Lernkontext: eine Kontextschicht für alle Nutzer
+**Branch:** `claude/project-thread-j26k4x` · Wunsch Michael 01.01., Bau freigegeben 02.01. (ohne Vergleichstest) · `docs/lernkontext.md`
+
+- [x] Arbeitsregeln und Auswahl je Aufgabe an einer Stelle; die Bewertung bekommt nie Angaben oder Lernstand.
+- [x] Lernstand geht datiert, knapp und passend zur Frage mit, höchstens 1.500 Zeichen; die Einschätzung folgt aus den letzten Antworten.
+- [x] „Teste mich“ wählt Fragen nach offenen Fehlern und Themen mit Schwierigkeiten.
+- [x] Die Bewertung hält den konkreten Fehler und die Fehlerart fest; freiwillig „Sicher/Unsicher/Geraten“; Thema direkt darunter änderbar.
+- [x] Einstellungen zeigen, was wirklich mitgeht; Angaben änderbar, abschaltbar, löschbar.
+- [x] Claude Desktop bekommt dieselbe Auswahl (`read_learning_context`); `read_learning_state` ohne leere Themen.
+- [ ] Am Mac mit echter KI prüfen.
+- [ ] Später: Themen zusammenlegen, Probeklausur anschließen, wiederkehrende Muster (erst mit genug Daten).

@@ -24,6 +24,7 @@ Ergebnisse an.
 | `studyhub_guide` | KI-Einweisung (`docs/ki-einweisung.md`) mit den echten Pfaden dieser Installation und den letzten Änderungen |
 | `studyhub_status` | Version, letzter Abgleich, Kurse, Markdown-Abdeckung, eingerichtete Funktionen (nur ja/nein) |
 | `studyhub_diagnose` | Prüfungen (Einrichtung, Zielordner, Spiegel, Abgleich, Hintergrund-Job) und Abgleich der Protokolle mit `docs/fehlerbilder.md` |
+| `read_learning_context` | Arbeitsregeln und ausgewählter Lernkontext je Aufgabe (`erklaeren`, `ueben`, `planen`, `bewerten`), höchstens 1.500 Zeichen Kontext; Aufbau in `docs/lernkontext.md` |
 | `read_learning_profile` | Lernprofil der Person (`projektpaket/lernprofil.md` im Datenordner), ganz oder ein Abschnitt |
 | `update_learning_profile` | Abschnitt des Lernprofils ersetzen oder ergänzen; vorige Fassung wird gesichert (`projektpaket/versionen/`) |
 | `log_change` | Anpassung der Installation im Änderungsprotokoll festhalten (`projektpaket/aenderungen.md`) |

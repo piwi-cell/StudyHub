@@ -302,7 +302,7 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
         '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}`);
 
-    return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}${protokollKarte()}</div>`;
+    return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${LERNKONTEXT.karte()}${weitergabe}${importKarte()}${darstellung}${info}${protokollKarte()}</div>`;
   });
 };
 
@@ -722,6 +722,10 @@ document.addEventListener("change", async (e) => {
     } else if (name === "eco-abschrift") {
       EINSTELLUNGEN.ecoreps.einstellungen = await api("/api/ecoreps/einstellungen", { method: "PATCH", body: { abschrift: feld.checked } });
       zeigeToast(feld.checked ? "Abschrift beim nächsten Abgleich" : "Abschrift aus");
+    } else if (name === "lernkontext") {
+      await api("/api/lernkontext", { method: "PATCH", body: { an: feld.checked } });
+      zeigeToast(feld.checked ? "Lernstand und Angaben gehen mit" : "Lernstand und Angaben bleiben hier");
+      await LERNKONTEXT.laden();
     } else if (name.startsWith("baustein:")) {
       const katalog = await api(`/api/features/${name.slice(9)}`, { method: "PATCH", body: { enabled: feld.checked } });
       zeigeToast(`${katalog.features.find((b) => b.id === name.slice(9))?.name || "Baustein"} ${feld.checked ? "eingeschaltet" : "ausgeschaltet"}`);
