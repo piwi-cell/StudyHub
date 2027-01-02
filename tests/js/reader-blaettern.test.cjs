@@ -10,15 +10,25 @@ function reader() {
   const warten = [];
   const rahmen = [];
   const platz = {
-    dataset: {}, children: [], isConnected: true,
-    append(r) { this.children.push(r); }, replaceChildren(...neu) { this.children = neu; },
+    dataset: {}, children: [], 
+    prepend(r) { r.platz = this; this.children.unshift(r); },
+    closest: () => huelle,
+  };
+  const entfernt = [];
+  const huelle = {
+    classList: { add() {} }, querySelector: () => null, querySelectorAll: () => [], removeAttribute() {},
+    contains: () => false, focus() {}, remove() { entfernt.push("reader"); },
   };
   const feld = { value: 1 };
   const document = {
     activeElement: null, addEventListener() {}, querySelectorAll: () => [],
-    getElementById: (id) => ({ "reader-seite": platz, "reader-seitenfeld": feld })[id] || null,
+    body: { classList: { remove() {} } },
+    getElementById: (id) => ({ "reader-seite": platz, "reader-seitenfeld": feld, reader: huelle })[id] || null,
     createElement: () => {
-      const r = { addEventListener(_, f) { this.geladen = f; } };
+      const r = {
+        addEventListener(_, f) { this.geladen = f; },
+        remove() { this.platz.children = this.platz.children.filter((x) => x !== this); },
+      };
       rahmen.push(r);
       return r;
     },
@@ -32,7 +42,7 @@ function reader() {
   Object.assign(READER, { offen: true, pfad: "Kurs/VL.pdf", seiten: 44, leisteZeichnen() { leiste += 1; } });
   const ablaufen = (ms) => { for (const t of warten) if (t.ms === ms) { const f = t.f; t.f = () => {}; f(); } };
   const taste = (key, repeat) => READER.taste({ key, repeat, target: {}, preventDefault() {} });
-  return { READER, platz, rahmen, feld, ablaufen, taste, leiste: () => leiste };
+  return { READER, platz, rahmen, feld, entfernt, ablaufen, taste, leiste: () => leiste };
 }
 
 test("Gehaltene Pfeiltaste: ein Rahmen lädt, danach nur die zuletzt gewählte Seite", () => {
@@ -46,20 +56,23 @@ test("Gehaltene Pfeiltaste: ein Rahmen lädt, danach nur die zuletzt gewählte S
   r.ablaufen(150);
   assert.equal(r.leiste(), 2);
   r.rahmen[0].geladen();
-  r.ablaufen(120);
+  r.ablaufen(250);
   assert.equal(r.rahmen.length, 2);
   assert.match(r.rahmen[1].src, /#page=37$/);
   assert.equal(r.platz.children.length, 2); // die alte Folie bleibt stehen, bis die neue da ist
   r.rahmen[1].geladen();
-  r.ablaufen(120);
+  r.ablaufen(250);
   assert.deepEqual(r.platz.children, [r.rahmen[1]]);
   assert.equal(r.rahmen.length, 2);
 });
 
-test("Meldet die PDF-Anzeige das Laden nie, geht es nach der Frist weiter", () => {
+test("Schließen, während eine PDF lädt: der Rahmen wird erst nach dem Laden entfernt", async () => {
   const r = reader();
-  r.taste("ArrowRight", false);
-  r.taste("ArrowRight", false);
-  r.ablaufen(8000);
-  assert.match(r.rahmen[1].src, /#page=3$/);
+  r.READER.entwurfSenden = () => {};
+  r.READER.rahmenNeu();
+  await r.READER.schliessen();
+  assert.deepEqual(r.entfernt, []);
+  r.rahmen[0].geladen();
+  r.ablaufen(250);
+  assert.deepEqual(r.entfernt, ["reader"]);
 });

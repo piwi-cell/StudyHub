@@ -414,6 +414,12 @@ Ist eine KI-Antwort unvollständig oder nicht zuzuordnen (z. B. mehrere Einträg
   Auswerten oder in der Übersicht „Verwerfen“. Verworfene Versuche zählen nicht in der Rangliste.
 - „Aufgaben und Lösungen auf denselben Seiten“: Diese Altklausur lässt sich nicht ohne Lösungen drucken.
 
+### F50 · Folien im Reader werden beim schnellen Blättern weiß, die App reagiert nicht mehr
+- **Ursache:** Bis H85 lud jede Tastenwiederholung die PDF in einem neuen Rahmen und entfernte den alten, der noch lud. WebKit
+  (das Mac-Fenster) bleibt dabei dauerhaft hängen.
+- **Lösung:** App beenden und neu starten, dann aktualisieren. Im Code gilt: einen PDF-Rahmen nie entfernen oder umhängen,
+  solange er lädt (`READER.rahmenNeu`, `READER.huelleWeg` in `ui/studyhub/features/reader.js`).
+
 ### Tab „Fragen“ im Reader fehlt oder antwortet zur falschen Seite (H80)
 - **Tab fehlt:** Der Baustein „Chat mit Claude“ ist aus (Einstellungen › Bausteine) oder in diesem Fach abgeschaltet (Tab „+“ im Kurs).
 - **Antwort passt nicht zur Seite:** Es gilt die Seitenzahl im Feld über dem Gespräch, nicht die Stelle, an die in der PDF gescrollt wurde. Gemeint

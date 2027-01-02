@@ -890,5 +890,6 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 **Branch:** `claude/project-thread-auulbu` · Fehlermeldung Michael 01.01. (Themenbaum „Fehler bei Vorschau“)
 
 - [x] Gehaltene Pfeiltaste im Reader lädt nicht mehr je Seite einen neuen PDF-Rahmen; es lädt immer nur einer, danach die zuletzt gewählte Seite.
+- [x] Ein Rahmen, der noch lädt, wird nie entfernt, auch nicht beim Schließen des Readers (das ließ WebKit hängen).
 - [x] Bis die neue Folie geladen ist, bleibt die alte stehen; die Seitenzahl läuft sofort mit.
 - [ ] Am Mac im App-Fenster nachgestellt (vorher weiß, nachher nicht).

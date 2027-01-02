@@ -95,7 +95,7 @@ READER.schliessen = async function () {
   if (!READER.offen) return;
   READER.entwurfSenden();
   READER.offen = false;
-  readerEl()?.remove();
+  READER.huelleWeg();
   document.body.classList.remove("reader-offen");
   const fenster = window.pywebview?.api?.fullscreen;
   const war = READER.vollbild;
@@ -108,11 +108,25 @@ READER.schliessen = async function () {
   } catch (_) { /* Fenster bleibt im Vollbild, Esc oder grüner Knopf beenden es */ }
 };
 
+// Lädt gerade eine PDF, verschwindet der Reader erst nur aus dem Bild und wird nach dem Laden entfernt (siehe rahmenNeu).
+// Ohne IDs kommt er einem inzwischen neu geöffneten Reader nicht in die Quere.
+READER.huelleWeg = function () {
+  const huelle = readerEl();
+  if (!huelle) return;
+  const platz = document.getElementById("reader-seite");
+  if (!platz?.dataset.laedt) { huelle.remove(); return; }
+  platz.dataset.zu = "1";
+  huelle.classList.add("reader-alt");
+  huelle.inert = true;
+  huelle.querySelector(".reader-leiste")?.remove();
+  for (const el of [huelle, ...huelle.querySelectorAll("[id]")]) el.removeAttribute("id");
+};
+
 // Neuer Rahmen statt nur neuer Adressanker: nicht jede PDF-Anzeige springt bei geändertem #page.
 // Jeder Rahmen lädt die ganze PDF. Deshalb lädt immer nur einer: Blättert man währenddessen weiter (gehaltene Pfeiltaste),
 // folgt danach gleich die zuletzt gewählte Seite. Bis dahin bleibt die alte Folie stehen, statt dass es weiß wird.
-const RAHMEN_PAUSE = 120; // ms nach dem Laden: Zeit zum Zeichnen, bevor die alte Folie verschwindet
-const RAHMEN_FRIST = 8000; // ms, falls eine PDF-Anzeige das Laden nie meldet
+// Einen Rahmen, der noch lädt, nie entfernen: Im Mac-Fenster (WKWebView) hängt sich sonst die ganze Ansicht auf (F50).
+const RAHMEN_PAUSE = 250; // ms nach dem Laden: Zeit zum Zeichnen, bevor die alte Folie verschwindet
 
 READER.rahmenNeu = function () {
   const platz = document.getElementById("reader-seite");
@@ -124,21 +138,20 @@ READER.rahmenNeu = function () {
   rahmen.src = READER.url();
   platz.dataset.laedt = "1";
   const fertig = () => {
-    if (!platz.dataset.laedt || !platz.isConnected) return; // schon erledigt oder Reader inzwischen zu
     delete platz.dataset.laedt;
-    platz.replaceChildren(...[...platz.children].filter((r) => r === rahmen));
+    if (platz.dataset.zu) { platz.closest(".reader").remove(); return; } // inzwischen geschlossen
+    // Einzeln entfernen: replaceChildren würde auch den neuen Rahmen umhängen, und der lüde dann noch einmal
+    for (const alt of [...platz.children]) if (alt !== rahmen) alt.remove();
     if (READER.seite !== seite) READER.rahmenNeu();
   };
-  const frist = setTimeout(fertig, RAHMEN_FRIST);
   // Die PDF-Anzeige zieht den Fokus an sich und schluckt dann die Pfeiltasten: Fokus zurück an den Reader
   rahmen.addEventListener("load", () => {
     try { rahmen.contentDocument?.addEventListener("keydown", READER.taste); } catch (_) { /* fremde Herkunft */ }
     READER.fokus();
     setTimeout(READER.fokus, 300);
-    clearTimeout(frist);
     setTimeout(fertig, RAHMEN_PAUSE);
   }, { once: true });
-  platz.append(rahmen);
+  platz.prepend(rahmen); // unter die alte Folie
 };
 
 READER.fokus = function () {
