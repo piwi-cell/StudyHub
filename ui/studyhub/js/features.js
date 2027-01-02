@@ -24,6 +24,7 @@
 //   tasten:   (event, route) => true, wenn verbraucht
 //   ablage:   { ziel: (route) => bool, ablegen: (dateien, route) => {}, text }  Ziehen und Ablegen außerhalb eines Kurses
 //             (text: Hinweis im Ablegefeld)
+//   probieren: { ziel: (modulId) => "#/…", kurs?, hinweis?, danach? }  Knopf „Ausprobieren“ (js/tour.js); kurs: braucht einen Kurs
 //   tour:     [{ ziel: "#selektor", text: "…" }]               Schritte der geführten Tour (js/tour.js), nur wenn das Ziel sichtbar ist
 // Welche Bausteine eingeschaltet sind, sagt der Server (/api/studyhub → features). Ohne Server
 // (Beispieldaten) sind alle registrierten sichtbar. Eigener Zustand eines Bausteins: zustand.features.<id>.
@@ -149,6 +150,10 @@ const FEATURES = (() => {
     return sammeln("tour");
   }
 
+  function probieren(id) {
+    return alle.find((f) => f.id === id)?.probieren || null;
+  }
+
   // Topbar-Knöpfe der Panels; Panels abgeschalteter Bausteine bleiben verborgen
   function knoepfeZeichnen() {
     const ort = document.getElementById("feature-knoepfe");
@@ -164,7 +169,7 @@ const FEATURES = (() => {
   }
 
   return { register, eingeschaltet, aktive, setzeAktive, imKurs, fuerKurse, kursTabs, kursTab, kopfChips, plusAbschnitte, themaKnoepfe, dokumentKnoepfe, dateiHinweise, readerTabs, seiten, seite, aktion, tasten, ablage,
-           beiRoute, tour, knoepfeZeichnen };
+           beiRoute, tour, probieren, knoepfeZeichnen };
 })();
 
 // Modellwahl der Chats („Schnell“ = Sonnet, „Gründlich“ = Opus), gemeinsam für den Tab „Fragen“ und den Mini-Chat

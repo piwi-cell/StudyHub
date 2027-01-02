@@ -149,6 +149,8 @@ async function ecorepsZuPut(kurs, id, kapitel, von = "manuell") {
 
 FEATURES.register({
   id: "ecoreps",
+  probieren: { kurz: "ecoreps-Kurse offline als PDF mit Videos", ziel: () => "#/einstellungen", hinweis: "ecoreps braucht einen eigenen Zugang",
+    danach: () => [...document.querySelectorAll("#inhalt h2")].find((h) => h.textContent.trim() === "ecoreps")?.scrollIntoView() },
   name: "ecoreps",
   fehltImKurs: (d) => (ecorepsDa(d) ? "" : "Noch kein abgeglichener ecoreps-Kurs für dieses Fach (Einstellungen › ecoreps)"),
   kursTabs: [{

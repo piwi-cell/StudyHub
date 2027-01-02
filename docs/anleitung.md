@@ -17,7 +17,7 @@ Prüfe die Herkunft, da der Installer nicht notarisiert ist. Beachte die Hinweis
 Das Installationsprotokoll findest du unter `~/Library/Logs/StudyHub-Installation.log`.
 
 Die App liegt unter `~/Applications/StudyHub.app`. Wähle zuerst einen Kurs und starte den
-Abgleich. Über das Fragezeichen kannst du jederzeit den Startguide öffnen.
+Abgleich. Über das Fragezeichen findest du jederzeit den Rundgang und die Hilfe.
 „Claude (Abo)“ richtet KI innerhalb von StudyHub ein. Für einen Chat in Claude Desktop
 nutze zusätzlich [die MCP-Anleitung](mcp.md#einrichtung).
 

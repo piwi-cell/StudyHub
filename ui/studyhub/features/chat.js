@@ -379,6 +379,7 @@ document.addEventListener("keydown", (e) => {
 
 FEATURES.register({
   id: "chat",
+  probieren: { kurz: "Fragen zu Dokument oder Kurs, mit Quellen", ziel: (modul) => `#/modul/${modul}`, kurs: true, danach: () => document.getElementById("chat-knopf")?.click() },
   panels: [{
     id: "chat", element: "#chat",
     knopf: { id: "chat-knopf", icon: "chat", label: "Chat mit Claude", aktion: "chat-umschalten" },

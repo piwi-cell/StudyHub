@@ -150,7 +150,8 @@ function bausteineKarte() {
   const zeilen = liste.map((b) => zeile(
     esc(b.name),
     esc(b.description) + (b.missing.length ? ` · Auf diesem Gerät nicht verfügbar (${esc(b.missing.join(", "))})` : ""),
-    schalter(`baustein:${b.id}`, b.enabled, `${esc(b.name)} einschalten`, b.missing.length > 0 && !b.enabled),
+    (b.missing.length ? "" : `<button class="knopf-hell knopf-kompakt" data-probieren="${b.id}">Ausprobieren</button> `)
+      + schalter(`baustein:${b.id}`, b.enabled, `${esc(b.name)} einschalten`, b.missing.length > 0 && !b.enabled),
   )).join("");
   return karte("Bausteine", "uebersicht", zeilen || '<p class="klein">Noch keine Bausteine vorhanden.</p>',
     "StudyHub startet schlank. Schalte dazu, was du brauchst; ausgeschaltete Bausteine verschwinden aus der App, ihre Daten bleiben.");
@@ -299,8 +300,8 @@ EINSTELLUNGEN.seiteEinstellungen = function () {
       <div data-update-view="settings">${typeof UPDATES !== "undefined" ? UPDATES.view(true) : ""}</div>
       ${zeile("Programmordner", esc(s.code_dir), "")}
       ${zeile("Datenordner", esc(s.data_dir), "")}
-      ${zeile("Startguide", "Kurse einrichten, mit Unterlagen lernen und Klausuren üben",
-        '<button class="knopf-hell" data-tour-start>Startguide öffnen</button>')}`);
+      ${zeile("Hilfe", "Rundgang, Bausteine und Claude, auch über das ? oben",
+        '<button class="knopf-hell" data-tour-start>Hilfe öffnen</button>')}`);
 
     return `<div class="einst-raster">${zugang}${abgleich}${vpn}${bausteineKarte()}${ecorepsKarte()}${ki}${weitergabe}${importKarte()}${darstellung}${info}${protokollKarte()}</div>`;
   });

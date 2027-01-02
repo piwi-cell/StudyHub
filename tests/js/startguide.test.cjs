@@ -4,7 +4,7 @@ const vm = require("node:vm");
 const fs = require("node:fs");
 const code = name => fs.readFileSync("ui/studyhub/js/" + name + ".js", "utf8");
 
-test("Startguide ohne Kurs, aktive und inaktive Bausteine, Rückweg und Schließen", () => {
+test("Hilfe: Menü, Claude-Aufträge, Rückweg und Schließen", async () => {
   const events = {};
   let dialog, patches = 0;
   const document = {
@@ -15,19 +15,17 @@ test("Startguide ohne Kurs, aktive und inaktive Bausteine, Rückweg und Schließ
       querySelector: () => ({focus(){}}), close(){}, remove(){dialog=null;} }; }
   };
   const ctx = { document, window:{addEventListener(){}}, location:{hash:"#/"}, LIVE:{aktiv:true},
-    FEATURES:{eingeschaltet:id => id === "reader"}, icon:String, api:async()=>{patches++;} };
+    FEATURES:{eingeschaltet:() => true}, icon:String,
+    api:async(_, options)=>{ if (options?.method === "PATCH") patches++; return {target_dir:"/tmp/Ziel"}; } };
   const tour = vm.runInNewContext(code("tour")+"\nTOUR", ctx);
   const click = guide => events.click({target:{closest:s => s === "[data-guide]" ? {dataset:{guide}} : null}});
   tour.starten();
-  assert.match(dialog.innerHTML,/ersten Kurs/);
-  click("0");
-  assert.match(dialog.innerHTML,/ILIAS/);
+  assert.match(dialog.innerHTML,/Rundgang[^]*Bausteine[^]*Claude und StudyHub/);
+  click("claude");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.match(dialog.innerHTML,/Unterlagen einsortieren[^]*Lernstand übernehmen/);
   click("menue");
-  click("1");
-  assert.match(dialog.innerHTML,/Reader · Aktiv/);
-  assert.match(dialog.innerHTML,/Karteikarten · In Einstellungen/);
-  click("2");
-  assert.match(dialog.innerHTML,/Claude Desktop/);
+  assert.match(dialog.innerHTML,/So funktioniert StudyHub/);
   assert.equal(patches,0);
   click("ende");
   assert.equal(dialog, null);
