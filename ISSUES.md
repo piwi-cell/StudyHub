@@ -893,4 +893,4 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] „?“ enthält „Was StudyHub alles kann“ (Bausteine ausprobieren und ausschalten) und „Claude und StudyHub“ (Fragen zum Kopieren).
 - [x] Erststart: jeder Baustein einzeln wählbar, mit Hinweis, wo man das ändert.
 - [x] Nach dem ersten Abgleich Angebot, eigene Dateien einsortieren zu lassen (Baustein Eingang).
-- [ ] Offen: Claude Desktop sortiert einen Ordner selbst ein (neues MCP-Werkzeug, Entscheidung).
+- [x] Michael 02.01.: eine kurze Hilfe statt langem Startguide; Aufträge zum Übernehmen von Unterlagen, Artefakten und Lernstand.
