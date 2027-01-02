@@ -13,8 +13,9 @@ const TOUR = (() => {
     { ziel: "#sidebar .modul-link", text: "Deine Kurse aus ILIAS: je Kurs Dokumente, Zusammenfassungen und Lernplan." },
     { ziel: "#suche", text: "Suche in allen Dokumenten, auch im Text der PDFs." },
     { ziel: "#sync-knopf", text: "Abgleich mit ILIAS von Hand starten. Automatische Abgleiche kannst du unter Einstellungen aktivieren." },
-    { ziel: "#tour-knopf", text: "Diese Tour kannst du hier jederzeit wieder ansehen." },
+    { ziel: ".tab-plus", ort: () => kursOrt("dokumente"), text: "Das „+“ in jedem Kurs: neue Lernseite mit einem Satz bestellen (Formelsammlung, Übungen, Mindmap) und Bausteine je Kurs ein- oder ausblenden." },
     { ziel: "#avatar", text: "Einstellungen: Zugang, Zielordner, KI und Bausteine zum Dazuschalten." },
+    { ziel: "#tour-knopf", text: "Hinter dem ? steht alles, was StudyHub kann: zum Ausprobieren, und wie du Claude danach fragst." },
   ];
   let schritte = [];
   let nr = 0;
@@ -22,13 +23,36 @@ const TOUR = (() => {
 
   const sichtbar = (el) => el && el.getClientRects().length > 0 && getComputedStyle(el).visibility !== "hidden";
 
+  // Kurs zum Zeigen und Ausprobieren: der erste mit echten Daten
+  function beispielKurs() {
+    const module = alleModule();
+    return (module.find((m) => MODUL_DETAILS[m.id]?.live) || module[0])?.id;
+  }
+
+  const kursOrt = (tab) => (beispielKurs() ? `#/modul/${beispielKurs()}/${tab}` : null);
+
+  // Schritte mit `ort` liegen auf einer anderen Seite und werden dort erst beim Zeigen gesucht
   function sammeln() {
-    return [...KERN, ...FEATURES.tour()]
-      .map((s) => ({ ...s, el: document.querySelector(s.ziel) }))
-      .filter((s) => sichtbar(s.el));
+    const eigene = FEATURES.tour();
+    return [...KERN.slice(0, 3), ...eigene, ...KERN.slice(3)]
+      .filter((s) => (s.ort ? s.ort() : sichtbar(document.querySelector(s.ziel))));
   }
 
   function zeichnen() {
+    const schritt = schritte[nr];
+    const ort = schritt.ort ? schritt.ort() : "#/";
+    if ((location.hash || "#/") !== ort) {
+      location.hash = ort;
+      setTimeout(() => { if (schritte[nr] === schritt) zeichnen(); }, 250);
+      return;
+    }
+    const ziel = document.querySelector(schritt.ziel);
+    if (!sichtbar(ziel)) { // Ziel fehlt doch (z. B. Kurs ohne Tabs): Schritt auslassen
+      schritte.splice(nr, 1);
+      if (!schritte.length) return void beenden();
+      nr = Math.min(nr, schritte.length - 1);
+      return zeichnen();
+    }
     let ebene = document.getElementById("tour");
     if (!ebene) {
       ebene = document.createElement("div");
@@ -39,9 +63,9 @@ const TOUR = (() => {
       ebene.setAttribute("aria-label", "Kurze Tour durch StudyHub");
       document.body.appendChild(ebene);
     }
-    const s = schritte[nr];
-    s.el.scrollIntoView({ block: "nearest" });
-    const r = s.el.getBoundingClientRect();
+    const s = schritt;
+    ziel.scrollIntoView({ block: "nearest" });
+    const r = ziel.getBoundingClientRect();
     const rand = 6;
     const unten = r.bottom + 180 < window.innerHeight; // Blase unter dem Ziel, sonst darüber
     const links = Math.min(Math.max(12, r.left), window.innerWidth - 372);
@@ -89,6 +113,69 @@ const TOUR = (() => {
     return `<div class="klein">${name} · ${status}</div>`;
   }
 
+  // Fragen zum Kopieren für Claude Desktop (dort hat Claude über MCP die Einweisung zu StudyHub)
+  const PROMPTS = [
+    ["Erklär mir StudyHub", "Was kann StudyHub alles?", "Rufe zuerst studyhub_guide und studyhub_status auf. Erkläre mir dann kurz, was StudyHub auf meinem Mac kann, was davon ich schon nutze und welche drei Dinge sich für mich lohnen. Ändere nichts."],
+    ["Eine Lernseite bestellen", "Formelsammlung, Übungen, Mindmap", "Lies studyhub_guide. Frage mich nach Kurs und Wunsch und lege mir dann in StudyHub eine passende Lernseite an."],
+    ["StudyHub anpassen", "Nur mit Claude Code im Programmordner", "Lies docs/ki-einweisung.md, besonders „Was du ändern darfst“. Ich möchte StudyHub anpassen. Frage mich, was dich stört, schlage die Änderung vor und setze sie erst nach meinem Ja um, mit Sicherung als Patch."],
+  ];
+
+  let bausteine = []; // Katalog vom Server, beim Öffnen der Übersicht geladen
+
+  function alles() {
+    const kern = `<p>Immer dabei: Abgleich mit ILIAS, Suche auch im Text der PDFs, eigene Dateien, Lernplan, Zusammenfassungen (mit eingerichteter KI) und Weitergabe an Telegram, reMarkable, GoodNotes und Notion.</p>`;
+    if (!bausteine.length) return kern + `<p class="klein">Die Bausteine zum Dazuschalten stehen in den Einstellungen.</p>`;
+    return kern + `<p>Dazu diese Bausteine. „Ausprobieren“ schaltet ein und führt hin; „Ausschalten“ löscht nichts, deine Daten bleiben.</p>
+      <ul class="einst-liste">${bausteine.map((b) => `
+        <li class="einst-zeile"><div class="einst-text"><span class="einst-titel">${esc(b.name)}</span>
+          <span class="klein">${esc(b.description)}</span></div>
+          <div class="einst-rechts">${b.missing.length ? '<span class="klein">auf diesem Mac nicht verfügbar</span>'
+            : `${b.enabled ? `<button class="knopf-hell knopf-kompakt" data-baustein-aus="${b.id}">Ausschalten</button> ` : ""}
+            <button class="knopf-hell knopf-kompakt" data-probieren="${b.id}">Ausprobieren</button>`}</div></li>`).join("")}</ul>`;
+  }
+
+  function claude() {
+    return `<p>Ist Claude Desktop mit StudyHub verbunden, kennt dein Claude die App und deine Kurse. Du musst nichts auswendig wissen: frag einfach.</p>
+      <ul class="einst-liste">${PROMPTS.map(([titel, kurz], i) => `
+        <li class="einst-zeile"><div class="einst-text"><span class="einst-titel">${titel}</span><span class="klein">${kurz}</span></div>
+          <div class="einst-rechts"><button class="knopf-hell knopf-kompakt" data-prompt="${i}">Frage kopieren</button></div></li>`).join("")}</ul>
+      <p class="klein">Claude Desktop liest Unterlagen und legt Lernseiten, Karten, Zusammenfassungen und Links an. Einstellungen ändern und Dateien verschieben kann es nicht. Der Chat in StudyHub beantwortet Fragen zu deinen Unterlagen und ändert nichts.</p>
+      <div class="guide-kopf"><span class="klein">Noch nicht verbunden?</span><button class="knopf-hell" data-guide="ende" data-claude-verbinden>Claude Desktop verbinden</button></div>`;
+  }
+
+  async function ausprobieren(id) {
+    const wie = FEATURES.probieren(id);
+    if (!wie) return;
+    if (wie.kurs && !beispielKurs()) return zeigeToast("Richte zuerst einen Kurs ein");
+    try {
+      if (!FEATURES.eingeschaltet(id)) {
+        await bausteineUebernehmen(await api(`/api/features/${id}`, { method: "PATCH", body: { enabled: true } }));
+      }
+    } catch (fehler) {
+      return zeigeToast(fehler.message);
+    }
+    await beenden();
+    location.hash = wie.ziel(beispielKurs());
+    if (wie.hinweis) zeigeToast(wie.hinweis);
+    if (wie.danach) setTimeout(wie.danach, 400);
+  }
+
+  async function ausschalten(id) {
+    try {
+      const katalog = await api(`/api/features/${id}`, { method: "PATCH", body: { enabled: false } });
+      await bausteineUebernehmen(katalog);
+      bausteine = katalog.features;
+    } catch (fehler) {
+      return zeigeToast(fehler.message);
+    }
+    const oben = document.getElementById("startguide")?.scrollTop;
+    guide("alles");
+    const dialog = document.getElementById("startguide");
+    dialog.scrollTop = oben;
+  }
+
+  const EXTRA = { alles: ["Was StudyHub alles kann", alles], claude: ["Claude und StudyHub", claude] };
+
   function guide(index) {
     let dialog = document.getElementById("startguide");
     if (!dialog) {
@@ -99,17 +186,19 @@ const TOUR = (() => {
       document.body.appendChild(dialog);
       dialog.addEventListener("cancel", event => { event.preventDefault(); beenden(); });
     }
-    const liste = wege(), weg = liste[index];
+    const liste = wege(), weg = liste[index], extra = EXTRA[index];
     dialog.innerHTML = `
       <div class="guide-kopf"><span class="eyebrow">StudyHub · Startguide</span>
         <button class="knopf-hell" data-guide="ende">Schließen</button></div>
-      <h2 tabindex="-1" id="guide-titel">${weg ? weg.titel : "Was möchtest du zuerst machen?"}</h2>
-      ${weg ? `<ol>${weg.tipps.map(([titel, text, baustein]) =>
+      <h2 tabindex="-1" id="guide-titel">${weg ? weg.titel : extra ? extra[0] : "Was möchtest du zuerst machen?"}</h2>
+      ${extra ? `${extra[1]()}<div class="guide-kopf"><button class="knopf-hell" data-guide="menue">Zur Übersicht</button></div>` : weg ? `<ol>${weg.tipps.map(([titel, text, baustein]) =>
         `<li><strong>${titel}</strong>${hinweis(baustein)}<p>${text}</p></li>`).join("")}</ol>
         <div class="guide-kopf"><button class="knopf-hell" data-guide="menue">Zur Übersicht</button>
         ${LIVE.aktiv && !LIVE.sync?.demo ? `<button class="pille" data-guide="${index === 0 ? "kurse" : "einstellungen"}">${index === 0 ? "Kurse ansehen" : "Einstellungen öffnen"}</button>` : ""}</div>`
         : `<p>StudyHub sammelt deine Kursunterlagen auf dem Mac. Du kannst direkt mit dem Lesen beginnen und später Lernhilfen dazuschalten.</p>
         ${liste.map((w, i) => `<button class="guide-weg" data-guide="${i}">${icon(w.bild, 22)}<span><strong>${w.titel}</strong><small>${w.kurz}</small></span>${icon("pfeil", 16)}</button>`).join("")}
+        <button class="guide-weg" data-guide="alles">${icon("uebersicht", 22)}<span><strong>Was StudyHub alles kann</strong><small>Alle Bausteine ansehen und ausprobieren</small></span>${icon("pfeil", 16)}</button>
+        <button class="guide-weg" data-guide="claude">${icon("funken", 22)}<span><strong>Claude und StudyHub</strong><small>Frag Claude, statt zu suchen</small></span>${icon("pfeil", 16)}</button>
         <div class="guide-kopf"><span class="klein">Über das ? jederzeit wieder öffnen</span>
         <button class="knopf-hell" data-guide="tour">Kurzer Rundgang</button></div>`}
     `;
@@ -137,9 +226,11 @@ const TOUR = (() => {
   }
 
   async function beenden() {
+    const lief = document.getElementById("tour");
     schliessen();
-    document.getElementById("tour")?.remove();
+    lief?.remove();
     schritte = [];
+    if (lief && (location.hash || "#/") !== "#/") location.hash = "#/"; // zurück zum Start des Rundgangs
     if (LIVE.aktiv) await api("/api/settings", { method: "PATCH", body: { tour_gesehen: true } }).catch(() => {});
   }
 
@@ -162,9 +253,24 @@ const TOUR = (() => {
       starten();
       return;
     }
+    const probe = event.target.closest("[data-probieren]")?.dataset.probieren;
+    if (probe) return void ausprobieren(probe);
+    const aus = event.target.closest("[data-baustein-aus]")?.dataset.bausteinAus;
+    if (aus) return void ausschalten(aus);
+    const prompt = event.target.closest("[data-prompt]")?.dataset.prompt;
+    if (prompt !== undefined) {
+      const knopf = event.target.closest("[data-prompt]"); // Rückmeldung am Knopf: ein Toast läge hinter dem Dialog
+      navigator.clipboard.writeText(PROMPTS[prompt][2])
+        .then(() => { knopf.textContent = "Kopiert, in Claude einfügen"; })
+        .catch(() => { knopf.textContent = "Kopieren nicht möglich"; });
+      return;
+    }
     const auswahl = event.target.closest("[data-guide]")?.dataset.guide;
     if (auswahl !== undefined) {
       if (auswahl === "menue") guide();
+      else if (auswahl === "alles") {
+        api("/api/features").then((k) => { bausteine = k.features; }).catch(() => { bausteine = []; }).finally(() => guide("alles"));
+      } else if (auswahl === "claude") guide("claude");
       else if (auswahl === "tour") {
         schliessen();
         location.hash = "#/";

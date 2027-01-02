@@ -91,6 +91,7 @@ async function artNeuLaden() {
 
 FEATURES.register({
   id: "artefakte",
+  probieren: { ziel: () => "#/artefakte" },
   name: "Artefakte & Links",
   kopfChips: [{ id: "artefakte", rang: 20, zeichnen: chipsArtefakte }],
   plusAbschnitte: [{ rang: 20, zeichnen: abschnittArtefakte }],

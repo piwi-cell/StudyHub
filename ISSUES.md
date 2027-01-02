@@ -885,3 +885,12 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zusammenfassungen und Suchfragen zählen nicht als Nachfrage.
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
+
+### H85 · Verstehen, was StudyHub kann (Rundgang, „?“, Erststart)
+**Branch:** `claude/project-thread-io0a9p` · Wunsch Michael 02.01.
+
+- [x] Rundgang zeigt das „+“ im Kurs (neue Lernseite, Bausteine je Kurs) und verweist auf das „?“.
+- [x] „?“ enthält „Was StudyHub alles kann“ (Bausteine ausprobieren und ausschalten) und „Claude und StudyHub“ (Fragen zum Kopieren).
+- [x] Erststart: jeder Baustein einzeln wählbar, mit Hinweis, wo man das ändert.
+- [x] Nach dem ersten Abgleich Angebot, eigene Dateien einsortieren zu lassen (Baustein Eingang).
+- [ ] Offen: Claude Desktop sortiert einen Ordner selbst ein (neues MCP-Werkzeug, Entscheidung).

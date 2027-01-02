@@ -189,6 +189,7 @@ async function eingangKursSortieren(ds) {
 
 FEATURES.register({
   id: "eingang",
+  probieren: { ziel: () => "#/eingang" },
   dokumentKnoepfe: [{
     zeichnen: (m) => `<button class="knopf-hell knopf-kompakt" data-aktion="eg-kurs-sortieren" data-modul="${m.id}"
       title="Claude ordnet alle losen Dateien dieser Gruppe in Kategorien ein; Unsicheres wartet unter „Eingang“">${icon("funken", 16)} Von Claude einsortieren lassen</button>`,

@@ -123,7 +123,10 @@ function schrittUmfang() {
       <h2>${icon("plus", 22)} Wie viel StudyHub darf es sein?</h2>
       <p>StudyHub startet schlank: Dateien aus ILIAS holen und sortieren. Alles Weitere sind Bausteine, die du hier oder später unter Einstellungen › Bausteine dazuschaltest.</p>
       <div class="pakete" role="group" aria-label="Startpaket">${karten}</div>
-      ${aktuell ? "" : '<p class="klein">Eigene Auswahl aus den Einstellungen.</p>'}
+      <ul class="einst-liste">${liste.map((b) => `
+        <li class="einst-zeile"><div class="einst-text"><span class="einst-titel">${esc(b.name)}</span><span class="klein">${esc(b.description)}</span></div>
+          <div class="einst-rechts">${schalter(`baustein:${b.id}`, b.enabled, `${esc(b.name)} einschalten`, b.missing.length > 0 && !b.enabled)}</div></li>`).join("")}</ul>
+      <p class="klein">Nichts davon ist endgültig: Über das <b>?</b> oben rechts siehst du alles, was StudyHub kann, und schaltest es dort um.</p>
       <div class="einrichtung-knoepfe">
         <button class="knopf-hell" data-aktion="live-e-schritt" data-wert="2">Zurück</button>
         <button class="pille" data-aktion="live-e-schritt" data-wert="4">Weiter ${icon("pfeil", 18)}</button>
@@ -186,6 +189,10 @@ function schrittAbgleich(s) {
         <p>${a.fertig ? `${anzahl(a.dateien, "Datei ist", "Dateien sind")} da und nach Kursen sortiert.` : `${anzahl(a.dateien, "Datei", "Dateien")} bisher. Das kann beim ersten Mal ein paar Minuten dauern.`}</p>
         <div class="balken ${a.fertig ? "" : "balken-endlos"}"><span style="width:${a.fertig ? 100 : 35}%"></span></div>
         ${neu ? `<ul class="liste-zeilen einrichtung-dateien">${neu}</ul>` : ""}
+        ${a.fertig ? `<div class="hinweis-leiste glas-stark">
+          <p>Hast du schon eigene Unterlagen, z. B. aus GoodNotes exportiert? Claude kann lose Dateien in Kurse und Kategorien einsortieren.</p>
+          <button class="knopf-hell" data-probieren="eingang">Dateien einsortieren lassen</button>
+        </div>` : ""}
         ${a.fertig ? `<div class="einrichtung-knoepfe"><a class="pille" href="#/">Zu StudyHub ${icon("pfeil", 18)}</a></div>` : ""}
       </section>`;
   }
