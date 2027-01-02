@@ -22,7 +22,7 @@ function reader() {
     },
   };
   const ctx = {
-    document, LIVE: { token: "t" }, FEATURES: { register() {} }, window: {},
+    document, LIVE: { token: "t" }, FEATURES: { register() {} }, window: { addEventListener() {} },
     setTimeout: (f, ms) => warten.push({ f, ms }), clearTimeout: (id) => { if (id) warten[id - 1].f = () => {}; },
   };
   const READER = vm.runInNewContext(fs.readFileSync("ui/studyhub/features/reader.js", "utf8") + "\nREADER", ctx);
