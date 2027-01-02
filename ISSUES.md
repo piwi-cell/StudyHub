@@ -877,6 +877,7 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 **Branch:** `claude/project-thread-2ap8k7` · Wunsch Michael 30.12., Ansatz freigegeben 01.01.
 
 - [x] Bewertung getrennt in „Stimmt“, „Fehlt“ und „Falsch“, mit Bezug auf die eigene Formulierung; ältere Runden bleiben lesbar.
+- [x] Sachlich Richtiges, das nicht im Material steht, erscheint als „Passt, steht nicht im Material“ statt unter „Falsch“ und senkt das Urteil nicht (Michael 02.01.).
 - [x] Unter jeder bewerteten Aufgabe lässt sich nachfragen, mehrfach hin und her; der Verlauf bleibt bei der Aufgabe gespeichert, einzelne Rückfragen sind löschbar.
 - [x] Urteil und Fehlerliste ändern sich durch Rückfragen nicht; im Lernstand steht höchstens „nachgefragt“ je Aufgabe.
 - [x] Modellwahl „Schnell“ oder „Gründlich“ und Kontextwahl Seite oder ganzes Dokument, auch im Tab „Fragen“; Übungsaufgaben bringen ihre Quellseite mit.

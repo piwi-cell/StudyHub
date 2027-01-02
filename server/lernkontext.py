@@ -69,7 +69,7 @@ RULES = {
         "den Umfang nach der Zeit bis zur Klausur; rate kein Klausurformat. " + _USE),
     "bewerten": (
         "Arbeitsregeln: Bewerte nur, was dasteht, ohne Annahmen über die Person. Fachlich Richtiges ist nicht falsch, "
-        "nur weil es nicht im Material steht; sag dann, dass es aus dem Allgemeinwissen stimmt. Die Ursache eines "
+        "nur weil es nicht im Material steht. Die Ursache eines "
         "Fehlers nennst du nur, wenn die Antwort sie zeigt, sonst „Unklar“."),
 }
 

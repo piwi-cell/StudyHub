@@ -263,9 +263,9 @@ READER.themaSetzen = async function (feld) {
   }
 };
 
-// Gegliederte Rückmeldung (Stimmt, Fehlt, Falsch); ältere Runden haben nur den einen Text
+// Gegliederte Rückmeldung (Stimmt, Passt ohne Beleg, Fehlt, Falsch); ältere Runden haben nur den einen Text
 READER.rueckmeldung = function (urteil) {
-  const teile = [["stimmt", "Stimmt"], ["fehlt", "Fehlt"], ["falsch", "Falsch"]].filter(([k]) => urteil[k]);
+  const teile = [["stimmt", "Stimmt"], ["zusatz", "Passt, steht nicht im Material"], ["fehlt", "Fehlt"], ["falsch", "Falsch"]].filter(([k]) => urteil[k]);
   if (!teile.length) return `<b>${esc(urteil.urteil)}</b> · ${esc(urteil.rueckmeldung)}`;
   return `<b>${esc(urteil.urteil)}</b>${teile.map(([k, name]) => `<p><b>${name}:</b> ${esc(urteil[k])}</p>`).join("")}`;
 };
