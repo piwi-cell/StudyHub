@@ -885,3 +885,10 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zusammenfassungen und Suchfragen zählen nicht als Nachfrage.
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
+
+### H85 · Folien werden beim schnellen Blättern weiß
+**Branch:** `claude/project-thread-auulbu` · Fehlermeldung Michael 01.01. (Themenbaum „Fehler bei Vorschau“)
+
+- [x] Gehaltene Pfeiltaste im Reader lädt nicht mehr je Seite einen neuen PDF-Rahmen; es lädt immer nur einer, danach die zuletzt gewählte Seite.
+- [x] Bis die neue Folie geladen ist, bleibt die alte stehen; die Seitenzahl läuft sofort mit.
+- [ ] Am Mac im App-Fenster nachgestellt (vorher weiß, nachher nicht).

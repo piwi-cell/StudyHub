@@ -108,21 +108,37 @@ READER.schliessen = async function () {
   } catch (_) { /* Fenster bleibt im Vollbild, Esc oder grüner Knopf beenden es */ }
 };
 
-// Neuer Rahmen statt nur neuer Adressanker: nicht jede PDF-Anzeige springt bei geändertem #page
+// Neuer Rahmen statt nur neuer Adressanker: nicht jede PDF-Anzeige springt bei geändertem #page.
+// Jeder Rahmen lädt die ganze PDF. Deshalb lädt immer nur einer: Blättert man währenddessen weiter (gehaltene Pfeiltaste),
+// folgt danach gleich die zuletzt gewählte Seite. Bis dahin bleibt die alte Folie stehen, statt dass es weiß wird.
+const RAHMEN_PAUSE = 120; // ms nach dem Laden: Zeit zum Zeichnen, bevor die alte Folie verschwindet
+const RAHMEN_FRIST = 8000; // ms, falls eine PDF-Anzeige das Laden nie meldet
+
 READER.rahmenNeu = function () {
   const platz = document.getElementById("reader-seite");
-  if (!platz) return;
+  if (!platz || platz.dataset.laedt) return; // der ladende Rahmen zieht die neue Seite nach
+  const seite = READER.seite;
   const rahmen = document.createElement("iframe");
   rahmen.className = "reader-rahmen";
-  rahmen.title = `${readerName()}, Seite ${READER.seite}`;
+  rahmen.title = `${readerName()}, Seite ${seite}`;
   rahmen.src = READER.url();
+  platz.dataset.laedt = "1";
+  const fertig = () => {
+    if (!platz.dataset.laedt || !platz.isConnected) return; // schon erledigt oder Reader inzwischen zu
+    delete platz.dataset.laedt;
+    platz.replaceChildren(...[...platz.children].filter((r) => r === rahmen));
+    if (READER.seite !== seite) READER.rahmenNeu();
+  };
+  const frist = setTimeout(fertig, RAHMEN_FRIST);
   // Die PDF-Anzeige zieht den Fokus an sich und schluckt dann die Pfeiltasten: Fokus zurück an den Reader
   rahmen.addEventListener("load", () => {
     try { rahmen.contentDocument?.addEventListener("keydown", READER.taste); } catch (_) { /* fremde Herkunft */ }
     READER.fokus();
     setTimeout(READER.fokus, 300);
-  });
-  platz.replaceChildren(rahmen);
+    clearTimeout(frist);
+    setTimeout(fertig, RAHMEN_PAUSE);
+  }, { once: true });
+  platz.append(rahmen);
 };
 
 READER.fokus = function () {
@@ -136,10 +152,11 @@ READER.taste = function (e) {
   const schritt = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
   if (!schritt) return;
   e.preventDefault();
-  READER.seiteSetzen(READER.seite + schritt);
+  READER.seiteSetzen(READER.seite + schritt, e.repeat);
 };
 
-READER.seiteSetzen = function (nr) {
+// `gehalten`: Taste bleibt gedrückt. Dann läuft nur die Seitenzahl mit, der Rest der Leiste folgt nach dem Loslassen.
+READER.seiteSetzen = function (nr, gehalten = false) {
   const neu = Math.max(1, Math.min(READER.seiten || 9999, Math.round(Number(nr)) || 1));
   if (document.activeElement?.id === "reader-seitenfeld") document.activeElement.blur();
   if (neu === READER.seite) {
@@ -152,7 +169,16 @@ READER.seiteSetzen = function (nr) {
   READER.seite = neu;
   READER.fehler = "";
   READER.rahmenNeu();
-  READER.leisteZeichnen();
+  clearTimeout(READER.leisteSpaeter);
+  if (gehalten) {
+    const feld = document.getElementById("reader-seitenfeld");
+    if (feld) feld.value = neu;
+    READER.leisteSpaeter = setTimeout(() => {
+      if (!READER.offen) return;
+      READER.antwortenLesen();
+      READER.leisteZeichnen();
+    }, 150);
+  } else READER.leisteZeichnen();
   READER.fokus();
 };
 
