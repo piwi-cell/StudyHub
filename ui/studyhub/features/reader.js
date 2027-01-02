@@ -748,7 +748,7 @@ document.addEventListener("change", async (e) => {
 
 FEATURES.register({
   id: "reader",
-  probieren: { ziel: (modul) => `#/modul/${modul}/dokumente`, kurs: true, hinweis: "Klick eine PDF an, sie öffnet im Reader" },
+  probieren: { kurz: "PDF lesen, fragen, Probeklausuren", ziel: (modul) => `#/modul/${modul}/dokumente`, kurs: true, hinweis: "Klick eine PDF an, sie öffnet im Reader" },
   name: "Reader",
   kursTabs: [{
     id: "probeklausur", name: "Probeklausur", icon: "probeklausur", gruppe: "Lernen", rang: 40,

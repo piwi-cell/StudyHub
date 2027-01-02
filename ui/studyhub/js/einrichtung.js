@@ -191,7 +191,8 @@ function schrittAbgleich(s) {
         ${neu ? `<ul class="liste-zeilen einrichtung-dateien">${neu}</ul>` : ""}
         ${a.fertig ? `<div class="hinweis-leiste glas-stark">
           <p>Hast du schon eigene Unterlagen, z. B. aus GoodNotes exportiert? Claude kann lose Dateien in Kurse und Kategorien einsortieren.</p>
-          <button class="knopf-hell" data-probieren="eingang">Dateien einsortieren lassen</button>
+          <button class="knopf-hell" data-probieren="eingang">Dateien reinziehen</button>
+          <button class="knopf-hell" data-guide="claude">Von Claude übernehmen lassen</button>
         </div>` : ""}
         ${a.fertig ? `<div class="einrichtung-knoepfe"><a class="pille" href="#/">Zu StudyHub ${icon("pfeil", 18)}</a></div>` : ""}
       </section>`;

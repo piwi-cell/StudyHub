@@ -329,7 +329,7 @@ function kartenWeitergeben(m, d, t) {
 
 FEATURES.register({
   id: "cards",
-  probieren: { ziel: (modul) => `#/modul/${modul}/karteikarten`, kurs: true },
+  probieren: { kurz: "Wiederholen nach Plan, auch mit Anki", ziel: (modul) => `#/modul/${modul}/karteikarten`, kurs: true },
   kursTabs: [{ id: "karteikarten", name: "Karteikarten", icon: "karten", gruppe: "Lernen", rang: 10, zeichnen: tabKarteikarten }],
   name: "Karteikarten",
   kopfChips: [{ id: "karteikarten", rang: 10, zeichnen: chipKarten }],

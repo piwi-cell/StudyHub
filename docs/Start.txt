@@ -22,7 +22,7 @@ Willkommen bei StudyHub
    https://www.uni-mannheim.de/it/services-anleitungen/vpn/
 
 4  Lernen
-   Das ? oben in der App öffnet den Startguide. Unter Einstellungen › Bausteine
+   Das ? oben in der App öffnet die Hilfe. Unter Einstellungen › Bausteine
    kannst du etwa den Reader oder Karteikarten einschalten. Im Reader kannst
    du dich zu einer PDF-Seite abfragen lassen, wenn eine KI eingerichtet ist.
 

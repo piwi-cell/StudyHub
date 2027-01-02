@@ -319,7 +319,7 @@ document.addEventListener("change", async (e) => {
 
 FEATURES.register({
   id: "libraries",
-  probieren: { ziel: () => "#/bibliotheken" },
+  probieren: { kurz: "Freie Plätze in der UB", ziel: () => "#/bibliotheken" },
   seiten: [{ id: "bibliotheken", name: "Bibliotheken", icon: "bibliothek", zeichnen: seiteBibliotheken }],
   aktionen: Object.fromEntries(["bib-tag", "bib-messen", "bib-tg-senden", "bib-tg-bereich"]
     .map((name) => [name, (ds) => bibliothekenKlick(ds)])),

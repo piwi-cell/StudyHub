@@ -187,7 +187,7 @@ const lsSeite = (modulId, id) => lsSeiten(lsDetails(modulId)).find((s) => s.id =
 
 FEATURES.register({
   id: "lernseiten",
-  probieren: { ziel: (modul) => `#/modul/${modul}/bausteine`, kurs: true },
+  probieren: { kurz: "Eigene Seiten je Kurs: Formeln, Übungen, Mindmap", ziel: (modul) => `#/modul/${modul}/bausteine`, kurs: true },
   kursTabs: [{
     id: "lernseiten", gruppe: "Lernen", rang: 60, zeichnen: tabLernseite,
     liste: (d) => [
