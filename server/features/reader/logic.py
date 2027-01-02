@@ -66,7 +66,8 @@ FOLLOW_UP_SYSTEM = (
     "Bewertung bekommen und fragt dazu nach. Antworte auf Deutsch, direkt an sie (du), knapp und konkret, meist in "
     "zwei bis fünf Sätzen: Beziehe dich auf ihre eigenen Formulierungen und sag genau, was daran stimmt, was fehlt "
     "oder falsch ist und wie es richtig lauten würde. Grundlage ist das Material; nenne die Seite. Kommt etwas aus "
-    "Allgemeinwissen, sag das. War die Bewertung zu streng oder falsch, räum das klar ein; gib ihr aber nicht nur "
+    "Allgemeinwissen, sag das. Was sachlich richtig ist und zur Frage passt, aber nicht im Material steht, "
+    "ist     "nicht falsch: Sag, dass es passt, aber nicht im Material steht. War die Bewertung zu streng oder falsch, räum das klar ein; gib ihr aber nicht nur "
     "deshalb recht, weil sie widerspricht. Das gespeicherte Urteil kannst du nicht ändern. Formeln in einfacher "
     "Textschreibweise.\n"
     "<lernstand> und <lernprofil> sagen, was die Person schon belegt kann, wo sie nachgefragt hat und wie sie lernt: "
@@ -105,9 +106,10 @@ GRADE_SCHEMA = {
     "properties": {"bewertung": {"type": "array", "items": {
         "type": "object",
         "properties": {"urteil": {"type": "string", "enum": VERDICTS}, "stimmt": {"type": "string"},
-                       "fehlt": {"type": "string"}, "falsch": {"type": "string"}, "musterantwort": {"type": "string"},
-                       "thema": {"type": "string"}},
-        "required": ["urteil", "stimmt", "fehlt", "falsch", "musterantwort", "thema"], "additionalProperties": False}}},
+                       "zusatz": {"type": "string"}, "fehlt": {"type": "string"}, "falsch": {"type": "string"},
+                       "musterantwort": {"type": "string"}, "thema": {"type": "string"}},
+        "required": ["urteil", "stimmt", "zusatz", "fehlt", "falsch", "musterantwort", "thema"],
+        "additionalProperties": False}}},
     "required": ["bewertung"],
     "additionalProperties": False,
 }
@@ -216,8 +218,8 @@ def questions(path: Path, relative: str, page: int, count: int, provider: str, m
 
 def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[str], provider: str,
           model: str | None = None, topics: list[str] | None = None) -> dict:
-    """Bewertet die Antworten. Liefert {bewertung: [{urteil, rueckmeldung, musterantwort, stimmt?, fehlt?, falsch?}],
-    richtig, gesamt}. „rueckmeldung“ fasst die drei Teile für Fehlerliste und MCP in einem Text zusammen."""
+    """Bewertet die Antworten. Liefert {bewertung: [{urteil, rueckmeldung, musterantwort, stimmt?, zusatz?,
+    fehlt?, falsch?}], richtig, gesamt}. „rueckmeldung“ fasst diese Teile für Fehlerliste und MCP in einem Text zusammen."""
     material, first, _, shots = _pages(path, relative, page, provider)
     pairs = "\n\n".join(f"<frage nr=\"{i}\">{q}</frage>\n<antwort nr=\"{i}\">{_text(a) or '(leer)'}</antwort>"
                         for i, (q, a) in enumerate(zip(asked, answers, strict=True), 1))
@@ -226,8 +228,11 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
               f"Bewerte jede Antwort gegen das Material, in der Reihenfolge der Fragen (genau {len(asked)} "
               f"Einträge). „urteil“: richtig, teilweise, falsch oder offen (leere Antwort). Rückmeldung getrennt, "
               f"direkt an die Person (du): „stimmt“ = was an ihrer Antwort richtig ist; „fehlt“ = was für die volle "
-              f"Antwort nicht dasteht; „falsch“ = welche ihrer Aussagen nicht stimmt, mit ihren Worten zitiert und "
-              f"was stattdessen gilt. Je höchstens zwei Sätze; trifft ein Teil nicht zu, bleibt er leer. "
+              f"Antwort nicht dasteht; „falsch“ = welche ihrer Aussagen sachlich nicht stimmt, mit ihren Worten "
+              f"zitiert und was stattdessen gilt; „zusatz“ = was sachlich richtig ist und zur Frage passt, aber nicht "
+              f"im Material steht (z. B. ein eigenes Beispiel). So etwas ist nie „falsch“ und senkt das Urteil nicht, "
+              f"ersetzt aber nicht, was die Frage ausdrücklich aus dem Material verlangt. Je höchstens zwei Sätze; "
+              f"trifft ein Teil nicht zu, bleibt er leer. "
               f"„musterantwort“: die richtige Antwort in zwei bis drei Sätzen mit Seitenangabe. „thema“: der "
               f"passende Eintrag aus <themen>, sonst ein kurzer Themenname (höchstens vier Wörter).")
     started = time.monotonic()
@@ -240,7 +245,8 @@ def grade(path: Path, relative: str, page: int, asked: list[str], answers: list[
     return {"bewertung": rated, "richtig": sum(1 for r in rated if r["urteil"] == "richtig"), "gesamt": len(rated)}
 
 
-FEEDBACK_PARTS = (("stimmt", "Stimmt"), ("fehlt", "Fehlt"), ("falsch", "Falsch"))
+FEEDBACK_PARTS = (("stimmt", "Stimmt"), ("zusatz", "Passt, steht nicht im Material"), ("fehlt", "Fehlt"),
+                  ("falsch", "Falsch"))
 
 
 def _rated(item: dict) -> dict:
