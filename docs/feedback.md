@@ -12,9 +12,11 @@ App-Version an einen kleinen eigenen Dienst. Gesendet wird nur auf Klick; im Dem
 ## Lesen
 
 `https://studyhub-feedback.juliuspiwaronas.workers.dev` im Browser öffnen. Benutzername beliebig, Passwort ist das
-Secret `PASSWORT`. Einträge lassen sich dort löschen. Eine Benachrichtigung bei neuem Feedback gibt es nicht.
+Secret `PASSWORT` (auf dem Mac des Entwicklers im Schlüsselbund, Eintrag `StudyHubFeedback`). Einträge lassen sich dort löschen. Eine Benachrichtigung bei neuem Feedback gibt es nicht.
 
 ## Einmalig einrichten
+
+Erledigt am 02.01.2027. Die Schritte gelten für einen Neuaufbau; Änderungen am Dienst brauchen nur Schritt 4.
 
 Braucht Node.js und das Cloudflare-Konto der Webseite. Im Ordner `tools/feedback`:
 

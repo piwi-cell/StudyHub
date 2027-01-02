@@ -11,4 +11,4 @@ enabled = false
 [[d1_databases]]
 binding = "DB"
 database_name = "studyhub-feedback"
-database_id = "BEI-DER-EINRICHTUNG-EINTRAGEN" # wrangler d1 create gibt sie aus; kein Geheimnis
+database_id = "0745dc49-281a-4c89-8d8a-cee943debea6"
