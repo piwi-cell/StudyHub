@@ -4,6 +4,8 @@ const assert = require("node:assert/strict");
 const vm = require("node:vm");
 const fs = require("node:fs");
 
+const code = fs.readFileSync("ui/studyhub/features/reader.js", "utf8");
+
 function reader() {
   const warten = [];
   const rahmen = [];
@@ -25,7 +27,7 @@ function reader() {
     document, LIVE: { token: "t" }, FEATURES: { register() {} }, window: { addEventListener() {} },
     setTimeout: (f, ms) => warten.push({ f, ms }), clearTimeout: (id) => { if (id) warten[id - 1].f = () => {}; },
   };
-  const READER = vm.runInNewContext(fs.readFileSync("ui/studyhub/features/reader.js", "utf8") + "\nREADER", ctx);
+  const READER = vm.runInNewContext(code.slice(0, code.indexOf("FEATURES.register(")) + "\nREADER", ctx);
   let leiste = 0;
   Object.assign(READER, { offen: true, pfad: "Kurs/VL.pdf", seiten: 44, leisteZeichnen() { leiste += 1; } });
   const ablaufen = (ms) => { for (const t of warten) if (t.ms === ms) { const f = t.f; t.f = () => {}; f(); } };
