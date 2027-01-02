@@ -7,7 +7,7 @@ from pathlib import Path
 import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
-FILES = sorted(p.name for p in (ROOT / "tests/js").glob("*.test.cjs") if p.name != "aufgabenpool-dienst.test.cjs")
+FILES = sorted(p.name for p in (ROOT / "tests/js").glob("*.test.cjs") if not p.name.endswith("-dienst.test.cjs"))
 
 
 @pytest.mark.parametrize("name", FILES)

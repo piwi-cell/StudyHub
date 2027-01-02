@@ -886,3 +886,13 @@ Diese Ziele bleiben gültig, sind für heute aber bewusst zurückgestellt:
 - [x] Zusammenfassungen und Suchfragen zählen nicht als Nachfrage.
 - [ ] Am Mac mit echter KI prüfen.
 - [ ] Später: dasselbe in Probeklausur und „Meine Fehler“.
+
+### H85 · Feedback aus der App
+**Branch:** `claude/project-thread-yhva9z` · Wunsch Michael 02.01.
+
+- [x] Knopf „Feedback geben“ oben rechts und unter Einstellungen › Über die App; ein nicht gesendeter Entwurf bleibt erhalten.
+- [x] Gesendet werden nur Nachricht, freiwilliger Kontakt und App-Version, und nur auf Klick. Im Demo-Modus nichts.
+- [x] Eigener Dienst (`tools/feedback`) mit passwortgeschützter Ansicht, ohne Kennung und IP-Adressen.
+- [x] Dienst eingerichtet, Datenschutzseite ergänzt, echt gegen den Dienst gesendet (02.01.).
+- [ ] Offen: den Knopf in der installierten App ansehen.
+- Nicht enthalten: Zählung der Nutzer (zurückgestellt).

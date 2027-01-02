@@ -14,6 +14,8 @@ echten Pfade dieser Installation; `studyhub_status` und `studyhub_diagnose` zeig
 - KI-Anbieter: Claude (Abo über Claude Code oder API-Key), ChatGPT, Gemini, Gemma (lokal über Ollama oder
   Google AI Studio). Über den MCP-Server arbeitet Claude Desktop mit dem normalen Claude-Abo.
 - Nur macOS. Windows ist zurückgestellt.
+- Wünsche und Fehler an den Entwickler: Knopf „Feedback geben“ oben rechts bzw. unter Einstellungen › Über die App
+  (sendet nur Text, freiwilligen Kontakt und Version; `docs/feedback.md`). Du sendest dort nichts selbst.
 
 Die Build-Kennung unter Einstellungen › Über die App identifiziert den geladenen Programmcode auch ohne Git.
 
